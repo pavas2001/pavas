@@ -256,6 +256,40 @@ test('a flipped cube makes no request while the café is closed, and is told it 
   }
 });
 
+test('a counter hub lists open requests and can mark one done', async () => {
+  const pair = await call('POST', '/api/signal/devices', { kind: 'hub', name: 'Counter' });
+  assert.equal(pair.status, 201);
+  assert.equal(pair.body.device.kind, 'hub');
+  const hub = pair.body.key;
+
+  // only hubs read the board; hubs can't send faces
+  assert.equal((await call('POST', '/api/device/board', {}, { key })).status, 400);
+  assert.equal((await call('POST', '/api/device/face', { face: 'water' }, { key: hub })).status, 400);
+  assert.equal((await call('POST', '/api/device/board', {}, { key: 'pbd_nope' })).status, 401);
+
+  await call('POST', '/api/device/face', { face: 'order' }, { key });
+  const b = await call('POST', '/api/device/board', { rssi: -55, firmware: 'hub-0.1.0' }, { key: hub });
+  assert.equal(b.status, 200);
+  assert.equal(b.body.open, true);
+  assert.equal(typeof b.body.chime, 'boolean');
+  const r = b.body.requests.find(x => x.table === 'T2' && x.type === 'order');
+  assert.ok(r, 'the cube request shows on the hub');
+  assert.equal(r.label, 'Ready to order');
+  assert.equal(r.claimed, false);
+  assert.equal(get('SELECT firmware FROM signal_devices WHERE id = ?', pair.body.device.id).firmware, 'hub-0.1.0');
+
+  const d = await call('POST', `/api/device/requests/${r.id}/done`, {}, { key: hub });
+  assert.equal(d.status, 200);
+  assert.equal(d.body.status, 'done');
+  assert.ok(get(`SELECT id FROM audit_log WHERE action = 'signal.done' AND entity_id = ? AND user_name = 'Counter'`, r.id));
+  assert.ok(!(await call('POST', '/api/device/board', {}, { key: hub })).body.requests.some(x => x.id === r.id));
+  // the cube goes dark again
+  assert.equal((await call('POST', '/api/device/heartbeat', {}, { key })).body.request, null);
+  // cubes can't mark requests done
+  assert.equal((await call('POST', `/api/device/requests/${r.id}/done`, {}, { key })).status, 400);
+  assert.equal((await call('POST', '/api/device/requests/999999/done', {}, { key: hub })).status, 404);
+});
+
 test('removing a cube stops its key working', async () => {
   assert.equal((await call('DELETE', `/api/signal/devices/${deviceId}`)).status, 200);
   assert.equal((await call('POST', '/api/device/heartbeat', {}, { key })).status, 401);

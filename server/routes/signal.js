@@ -182,4 +182,29 @@ device.post('/cancel', (req, res) => {
   res.json({ cancelled: n, ...S.cubeState(req.device) });
 });
 
+// ---------- Counter hub (an ESP32 with an LED matrix, buzzer and button at the counter) ----------
+const hubOnly = (req, _res, next) => next(req.device.kind === 'hub' ? undefined : U.httpError(400, 'Only a counter hub can do this'));
+// What the hub shows: open requests, oldest first. Also its health report (rssi, firmware), like a heartbeat.
+device.post('/board', hubOnly, (req, res) => {
+  seen(req.device, req.body);
+  const cfg = U.getSetting('signal');
+  const open = U.isOpenNow().open;
+  const requests = open ? S.openRequests(req.device.branch_id).slice(0, 16).map(x => ({
+    id: x.id, table: x.table_label || '?', type: x.type, label: x.label, age_s: x.age_s, late: x.late,
+    claimed: !!x.claimed_by, by: x.claimed_by_name || null,
+  })) : [];
+  res.json({ open, chime: !!cfg.chime, requests });
+});
+// The hub's button: mark a request done from the counter
+device.post('/requests/:id/done', hubOnly, (req, res) => {
+  const d = req.device;
+  seen(d, req.body);
+  const who = { id: null, name: d.name || 'Counter hub' };
+  const out = S.resolve(Number(req.params.id), null, d.branch_id);
+  U.audit(who, 'signal.done', 'service_requests', out.id, { via: 'hub', device_id: d.id });
+  changed(d.branch_id);
+  U.emit('table.updated', { branch_id: d.branch_id });
+  res.json({ id: out.id, status: out.status });
+});
+
 module.exports = { router: r, device };

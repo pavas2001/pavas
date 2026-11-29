@@ -77,12 +77,23 @@ Guests ask for something by flipping a **Signal Cube** on their table (Service, 
 
 Every call returns what the cube's light should do: `{ "light": "off" | "request" | "acknowledged" | "late" | "candle", "request": { "type", "acknowledged", "late" } | null, "evening_mode", "table" }`.
 
+**Counter hub (LED sign with a buzzer):** pair it under **Cubes › Pair a counter hub**. It uses its own key:
+
+| Call | Body | When |
+| --- | --- | --- |
+| `POST /api/device/board` | `{ "rssi": -60, "firmware": "hub-0.1.0" }` | Every 3 s. Returns `{ "open", "chime", "requests": [{ "id", "table", "type", "label", "age_s", "late", "claimed", "by" }] }`, oldest first |
+| `POST /api/device/requests/:id/done` | `{}` | The hub's button is held to mark a request done |
+
+Firmware and wiring: [`firmware/signal-hub/`](firmware/signal-hub/README.md).
+
 **No hardware yet?** `npm run seed` prints a demo key for each table's cube. Then:
 
 ```bash
 npm run cube -- <key> water      # flip to Water
 npm run cube -- <key> cancel     # shake to cancel
 npm run cube -- <key> heartbeat 15 off   # report 15% battery, lifted off the coaster
+npm run cube -- <hub key> board          # what a counter hub would show
+npm run cube -- <hub key> done 12        # the hub's button: mark request 12 done
 ```
 
 Set `PIXBERRY_URL` if the server isn't on `http://localhost:3000`.
@@ -91,7 +102,7 @@ Set `PIXBERRY_URL` if the server isn't on `http://localhost:3000`.
 
 **Store app and counter screens:** [`mobile/`](mobile/README.md) builds the Android/iPhone app. On GitHub, *Actions › Android app* produces an installable `.apk`. Any phone or tablet with the app can be switched to the counter display. For a Windows PC at the counter, use [`scripts/windows/signal-display.cmd`](scripts/windows/signal-display.cmd).
 
-**Firmware:** the prototype cube firmware (ESP32-C3, accelerometer, LED ring) is in [`firmware/signal-cube`](firmware/signal-cube/README.md), with parts, wiring, flashing and setup steps.
+**Firmware:** the prototype cube firmware (ESP32-C3, accelerometer, LED ring) is in [`firmware/signal-cube`](firmware/signal-cube/README.md), with parts, wiring, flashing and setup steps. The counter LED sign (ESP32, MAX7219 matrix, buzzer, button) is in [`firmware/signal-hub`](firmware/signal-hub/README.md).
 
 ## What's included
 
@@ -180,6 +191,7 @@ public/
 scripts/          seed, backup, restore, cube-sim (Signal Cube simulator)
 firmware/
   signal-cube/    ESP32-C3 firmware for the Signal Cube (PlatformIO)
+  signal-hub/     ESP32 firmware for the counter LED sign (PlatformIO)
 mobile/           Android/iPhone store app (Capacitor)
 windows/          Windows installer: runs Pixberry as a service on the café's own PC
 Dockerfile, railway.json   cloud hosting
