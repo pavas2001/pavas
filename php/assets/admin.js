@@ -1,234 +1,651 @@
-// Back office (PHP edition): kitchen, counter & bills, menu with photos, tables & QR codes, sales, setup.
+// Pixberry back office (PHP edition) — dashboard, POS billing, live tables, kitchen, bills, menu, stock, customers, reports, QR, setup.
 (() => {
-  const $ = s => document.querySelector(s);
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const toast = (m, bad) => { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = m; $('#toasts').append(t); setTimeout(() => t.remove(), 4000); };
+  const toast = (m, kind = '') => { const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = m; $('#toasts').append(t); setTimeout(() => t.remove(), 4200); };
+  const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* off */ } } };
   let ME = null, cur = '₹';
-  const money = n => cur + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const money = n => cur + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const money2 = n => cur + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtTime = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const fmtDate = iso => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const ago = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
+  const kindLabel = k => ({ dine_in: 'Dine-in', takeaway: 'Takeaway', delivery: 'Delivery' }[k] || k);
+
   async function api(a, body, { form, query = '' } = {}) {
     const opt = { credentials: 'same-origin', headers: {} };
     if (body || form) { opt.method = 'POST'; opt.headers['X-CSRF'] = ME?.csrf || ''; if (form) opt.body = form; else { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); } }
-    const r = await fetch(`api.php?a=${a}${query}`, opt);
-    const d = await r.json().catch(() => ({ error: 'Unexpected response from the server.' }));
-    if (r.status === 401 && a !== 'login') { showLogin(); throw new Error('Please sign in.'); }
+    let r;
+    try { r = await fetch(`api.php?a=${a}${query}`, opt); } catch { throw new Error("Can't reach the server. Check your internet connection."); }
+    const d = await r.json().catch(() => ({ error: 'Unexpected response from the server. Reload the page.' }));
+    if (r.status === 401 && a !== 'login' && a !== 'me') { showLogin(); throw new Error('Please sign in again.'); }
     if (!r.ok) throw Object.assign(new Error(d.error || 'Request failed'), { status: r.status });
     return d;
   }
-  const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, true); } };
+  const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, 'bad'); } };
 
-  // ---------- login ----------
-  function showLogin() { $('#app').hidden = true; $('#login').hidden = false; $('#lu').focus(); }
+  // ---------- icons ----------
+  const P = {
+    dashboard: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 7h6V4h-6z"/>',
+    pos: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/>',
+    floor: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+    kitchen: '<path d="M6 13.9A5 5 0 0 1 7 4a5 5 0 0 1 10 0 5 5 0 0 1 1 9.9V20H6z"/><path d="M6 17h12"/>',
+    bills: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    stock: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    customers: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3"/>',
+    reports: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+    setup: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15.6H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    print: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+    wa: '<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.5-1.5-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+  };
+  const icon = (k, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || ''}</svg>`;
+  const pic = i => i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy">` : PBArt.svg(i);
+  const diet = d => `<span class="diet ${esc(d)}" title="${d === 'nonveg' ? 'Non-veg' : d === 'egg' ? 'Egg' : 'Veg'}"></span>`;
+
+  // ---------- navigation ----------
+  const VIEWS = [
+    ['dashboard', 'Dashboard', 'sales', 'Run'], ['pos', 'New bill (POS)', 'counter', 'Run'], ['floor', 'Tables', 'counter', 'Run'],
+    ['kitchen', 'Kitchen', 'kitchen', 'Run'], ['bills', 'Bills & history', 'counter', 'Run'],
+    ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'],
+    ['reports', 'Reports', 'sales', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'],
+  ];
+  let view = null, cleanup = [];
+  const allowed = () => VIEWS.filter(v => ME.areas.includes(v[2]));
+  function renderNav() {
+    let grp = '';
+    $('#nav').innerHTML = allowed().map(([k, label, , g]) => {
+      const h = g !== grp ? `<div class="nav-grp">${g}</div>` : ''; grp = g;
+      return `${h}<a href="#${k}" data-v="${k}">${icon(k)}<span>${label}</span><span class="badge" id="b-${k}" hidden></span></a>`;
+    }).join('');
+  }
+  addEventListener('hashchange', route);
+  function route() {
+    if (!ME) return;
+    const h = location.hash.slice(1).split('?')[0];
+    const list = allowed();
+    view = list.some(v => v[0] === h) ? h : list[0][0];
+    $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === view));
+    $('#title').textContent = VIEWS.find(v => v[0] === view)[1];
+    document.title = `${$('#title').textContent} · ${ME.cafe}`;
+    $('#side').classList.remove('open');
+    cleanup.forEach(f => f()); cleanup = [];
+    $('#view').innerHTML = '<div class="empty">Loading…</div>';
+    ({ dashboard, pos, floor, kitchen, bills, menu, stock, customers, reports, qr, setup })[view]();
+  }
+  const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
+  $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+  $('#side').addEventListener('click', e => { if (e.target === $('#side')) $('#side').classList.remove('open'); });
+  $('#themeBtn').onclick = () => { const d = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = d; store.set('pb.theme', d); };
+
+  // ---------- login & boot ----------
+  function showLogin() { ME = null; $('#app').hidden = true; $('#login').hidden = false; $('#lu').focus(); }
   $('#lf').addEventListener('submit', async e => {
     e.preventDefault(); $('#le').textContent = '';
     try { await api('login', { username: $('#lu').value.trim(), password: $('#lp').value }); $('#lp').value = ''; await boot(); }
     catch (err) { $('#le').textContent = err.message; }
   });
   $('#logout').onclick = async () => { await api('logout', {}).catch(() => {}); location.reload(); };
-
-  // ---------- shell & routing ----------
-  const VIEWS = { kitchen: 'Kitchen', counter: 'Counter & bills', menu: 'Menu', tables: 'Tables & QR codes', sales: 'Sales', setup: 'Setup' };
-  let view = null, timer = null;
   async function boot() {
     try { ME = await api('me'); } catch { return showLogin(); }
     cur = ME.currency || '₹';
     $('#login').hidden = true; $('#app').hidden = false;
     $('#cafeName').textContent = ME.cafe; $('#who').textContent = `${ME.user.name} · ${ME.user.role}`;
-    $('#tabs').innerHTML = ME.areas.map(k => `<a href="#${k}" data-v="${k}">${VIEWS[k]}<span class="badge" id="b-${k}" hidden></span></a>`).join('');
-    route();
+    renderNav(); route(); watchOrders();
   }
-  addEventListener('hashchange', route);
-  function route() {
-    if (!ME) return;
-    const h = location.hash.slice(1); view = ME.areas.includes(h) ? h : ME.areas[0];
-    document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === view));
-    clearInterval(timer); timer = null;
-    ({ kitchen: kitchen, counter: counter, menu: menu, tables: tables, sales: sales, setup: setup })[view]();
-  }
-  const poll = (fn, ms = 8000) => { fn(); timer = setInterval(() => { if (!document.hidden) fn(); }, ms); };
 
-  // ---------- orders (kitchen + counter) ----------
-  let seenNew = null, audio;
+  // ---------- live order watch: badges + chime ----------
+  let seenNew = null, audio = null, liveOrders = [];
   function chime() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); const t = audio.currentTime; [880, 1320].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(.0001, t + i * .18); g.gain.exponentialRampToValueAtTime(.25, t + i * .18 + .02); g.gain.exponentialRampToValueAtTime(.0001, t + i * .18 + .3); o.start(t + i * .18); o.stop(t + i * .18 + .32); }); } catch { /* no audio */ } }
-  async function loadOrders() {
-    const orders = await api('orders');
-    const ids = new Set(orders.filter(o => o.status === 'new').map(o => o.id));
-    if (seenNew && [...ids].some(id => !seenNew.has(id))) { chime(); toast('New order received'); }
-    seenNew = ids;
-    const nb = $('#b-kitchen'); if (nb) { nb.hidden = !ids.size; nb.textContent = ids.size; }
-    const alerts = orders.filter(o => !o.paid && o.status !== 'cancelled' && (o.bill_requested || o.waiter_called)).length;
-    const cb = $('#b-counter'); if (cb) { cb.hidden = !alerts; cb.textContent = alerts; }
+  async function refreshOrders() {
+    if (!ME || !ME.areas.includes('kitchen')) return [];
+    const orders = await api('orders'); liveOrders = orders;
+    const fresh = new Set(orders.filter(o => o.status === 'new' && !o.paid).map(o => o.id + ':' + o.kot));
+    if (seenNew && [...fresh].some(k => !seenNew.has(k))) { chime(); if (view !== 'kitchen') toast('New order for the kitchen'); }
+    seenNew = fresh;
+    const setB = (k, n) => { const b = $('#b-' + k); if (b) { b.hidden = !n; b.textContent = n; } };
+    setB('kitchen', orders.filter(o => o.status === 'new' && !o.paid).length);
+    setB('floor', orders.filter(o => !o.paid && o.status !== 'cancelled' && (o.bill_requested || o.waiter_called)).length);
     return orders;
   }
-  const age = o => Math.floor((Date.now() - Date.parse(o.created_at)) / 60000);
-  function kitchen() {
-    $('#view').innerHTML = `<p class="hint">Tickets older than ${ME.late_min} minutes turn red. Keep this screen open: new orders appear automatically (tap anywhere once to enable the sound).</p><div class="board" id="kb"></div>`;
-    const draw = guard(async () => {
-      const os = (await loadOrders()).filter(o => ['new', 'preparing', 'ready'].includes(o.status) && !o.paid);
-      const col = (st, label, next, btn) => { const list = os.filter(o => o.status === st).sort((a, b) => a.created_at.localeCompare(b.created_at));
-        return `<div><div class="colh"><span>${label}</span><span>${list.length}</span></div>${list.map(o => `<div class="ticket ${st} ${st !== 'ready' && age(o) >= ME.late_min ? 'late' : ''}">
-          <div class="row between"><span class="where">${esc(o.table)}</span><span class="faint num">#${o.number} · ${age(o)} min</span></div>
-          ${o.customer ? `<div class="muted">${esc(o.customer)}</div>` : ''}<ul>${o.items.map(i => `<li><b>${i.qty}×</b> ${esc(i.name)}</li>`).join('')}</ul>${o.note ? `<div class="note">“${esc(o.note)}”</div>` : ''}
-          <div class="row">${st !== 'new' ? `<button class="btn sm" data-id="${o.id}" data-st="${st === 'ready' ? 'preparing' : 'new'}" aria-label="Move back">↩</button>` : ''}<button class="btn primary" style="flex:1" data-id="${o.id}" data-st="${next}">${btn}</button></div></div>`).join('') || `<div class="empty">${st === 'new' ? 'Waiting for orders…' : 'Nothing here'}</div>`}</div>`; };
-      const kb = $('#kb'); if (!kb) return;
-      kb.innerHTML = col('new', 'New', 'preparing', 'Start') + col('preparing', 'Preparing', 'ready', 'Ready') + col('ready', 'Ready to serve', 'served', 'Served');
-    });
-    $('#kb').onclick = guard(async e => { const b = e.target.closest('[data-st]'); if (!b) return; b.disabled = true; await api('order_status', { id: Number(b.dataset.id), status: b.dataset.st }); draw(); });
-    poll(draw);
+  function watchOrders() { refreshOrders().catch(() => {}); setInterval(() => { if (!document.hidden) refreshOrders().catch(() => {}); }, 12000); }
+
+  // ---------- money rules (mirror of the server) ----------
+  function calc(sub, discount = 0) {
+    const r = (ME.gst?.rate || 0) / 100; discount = Math.max(0, Math.min(discount, sub)); const base = sub - discount;
+    if (ME.gst?.mode === 'inclusive') { const tax = Math.round((base - base / (1 + r)) * 100) / 100; return { sub, discount, tax, total: Math.round(base * 100) / 100 }; }
+    const tax = Math.round(base * r * 100) / 100; return { sub, discount, tax, total: Math.round((base + tax) * 100) / 100 };
   }
-  function counter() {
-    $('#view').innerHTML = `<div class="card"><div class="row between"><h2>Open bills</h2><span class="muted" id="csum"></span></div><div id="cl"></div></div>`;
-    const draw = guard(async () => {
-      const open = (await loadOrders()).filter(o => !o.paid && o.status !== 'cancelled');
-      if (!$('#cl')) return;
-      $('#csum').textContent = open.length ? `${open.length} open · ${money(open.reduce((s, o) => s + o.total, 0))} to collect` : '';
-      $('#cl').innerHTML = open.length ? `<div class="tbl"><table><thead><tr><th>Order</th><th>Items</th><th>Status</th><th class="r">Total</th><th>Take payment</th></tr></thead><tbody>${open.map(o => `<tr>
-        <td><b>${esc(o.table)}</b> <span class="faint num">#${o.number}</span>${o.customer ? `<div class="muted">${esc(o.customer)}</div>` : ''}${o.waiter_called ? `<div><span class="chip alert">Waiter called</span> <button class="btn sm" data-done="${o.id}">Done</button></div>` : ''}</td>
-        <td class="muted">${o.items.map(i => `${i.qty}× ${esc(i.name)}`).join(', ')}${o.note ? `<div class="note">“${esc(o.note)}”</div>` : ''}</td>
-        <td><span class="chip ${o.status}">${o.status}</span>${o.bill_requested ? ' <span class="chip alert">Bill requested</span>' : ''}</td>
-        <td class="r num"><b>${money(o.total)}</b><div class="faint">GST ${money(o.tax)}</div></td>
-        <td><div class="row">${['Cash', 'UPI', 'Card'].map(m => `<button class="btn sm ${m === 'UPI' ? 'primary' : ''}" data-pay="${o.id}" data-m="${m}">${m}</button>`).join('')}<button class="btn sm danger" data-cancel="${o.id}">Cancel</button></div></td></tr>`).join('')}</tbody></table></div>`
-        : '<div class="empty">No open bills. Orders from the table QR menus appear here.</div>';
-    });
-    let arm = null;
-    $('#cl').onclick = guard(async e => {
-      const p = e.target.closest('[data-pay]'), c = e.target.closest('[data-cancel]'), d = e.target.closest('[data-done]');
-      if (p) { await api('pay', { id: Number(p.dataset.pay), method: p.dataset.m }); toast(`Paid by ${p.dataset.m}`); draw(); }
-      if (d) { await api('waiter_done', { id: Number(d.dataset.done) }); draw(); }
-      if (c) { if (arm !== c.dataset.cancel) { arm = c.dataset.cancel; c.textContent = 'Tap again'; return; } arm = null; await api('cancel', { id: Number(c.dataset.cancel) }); toast('Order cancelled'); draw(); }
-    });
-    poll(draw);
+  const upiUri = o => ME.upi_id ? `upi://pay?pa=${encodeURIComponent(ME.upi_id)}&pn=${encodeURIComponent(ME.cafe)}&am=${o.total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + o.number)}` : '';
+  const qrSvg = text => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
+
+  // ---------- printing (80 mm thermal friendly) ----------
+  function printHtml(body) {
+    const f = $('#printFrame'), d = f.contentDocument;
+    d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Print</title><style>
+      @page { size: 80mm auto; margin: 3mm; } body { font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #000; width: 72mm; margin: 0; }
+      h1 { font-size: 16px; text-align: center; margin: 0 0 2px; } .c { text-align: center; } .r { text-align: right; } hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+      table { width: 100%; border-collapse: collapse; } td { vertical-align: top; padding: 1px 0; } .big { font-size: 15px; font-weight: 700; } .logo { max-width: 40mm; max-height: 20mm; display: block; margin: 0 auto 4px; }
+      .qr svg { width: 34mm; height: 34mm; } .kot li { font-size: 15px; font-weight: 700; margin: 3px 0; } ul { padding-left: 14px; margin: 4px 0; }
+    </style></head><body>${body}</body></html>`); d.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 250);
+  }
+  function billHtml(o) {
+    const b = ME.bill || {};
+    const rows = o.items.map(l => `<tr><td>${esc(l.name)}<br>${l.qty} × ${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('');
+    const pays = (o.payments || []).map(p => `<tr><td>Paid · ${esc(p.method)}</td><td class="r">${money2(p.amount)}</td></tr>`).join('');
+    const gst = ME.gst || {};
+    return `${b.logo ? `<img class="logo" src="${location.href.replace(/admin\.php.*$/, '') + esc(b.logo)}" alt="">` : ''}<h1>${esc(ME.cafe)}</h1>
+      <div class="c">${esc(b.address || '')}${b.phone ? '<br>Ph: ' + esc(b.phone) : ''}${b.gstin ? '<br>GSTIN: ' + esc(b.gstin) : ''}</div><hr>
+      <table><tr><td>Bill #${o.number}</td><td class="r">${fmtDate(o.created_at)}</td></tr><tr><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr>
+      ${o.customer || o.phone ? `<tr><td colspan="2">${esc(o.customer || '')} ${esc(o.phone || '')}</td></tr>` : ''}</table><hr>
+      <table>${rows}</table><hr><table><tr><td>Subtotal</td><td class="r">${money2(o.sub)}</td></tr>${o.discount ? `<tr><td>Discount</td><td class="r">−${money2(o.discount)}</td></tr>` : ''}
+      ${o.tax ? `<tr><td>CGST ${gst.rate / 2}%</td><td class="r">${money2(o.tax / 2)}</td></tr><tr><td>SGST ${gst.rate / 2}%</td><td class="r">${money2(o.tax / 2)}</td></tr>` : ''}
+      <tr class="big"><td>TOTAL</td><td class="r">${money2(o.total)}</td></tr>${gst.mode === 'inclusive' ? '<tr><td colspan="2">(prices include GST)</td></tr>' : ''}${pays}</table>
+      ${!o.paid && ME.upi_id ? `<hr><div class="c">Scan to pay by UPI<div class="qr">${qrSvg(upiUri(o))}</div>${esc(ME.upi_id)}</div>` : ''}
+      <hr><div class="c">${esc(b.footer || 'Thank you!')}</div>`;
+  }
+  function kotHtml(o, kotNo) {
+    const lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo);
+    return `<h1>KOT ${kotNo || ''}</h1><div class="c big">${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</div>
+      <div class="c">Order #${o.number} · ${fmtTime(new Date().toISOString())}</div><hr><ul class="kot">${lines.map(l => `<li>${l.qty} × ${esc(l.name)}${l.note ? `<br><small>— ${esc(l.note)}</small>` : ''}</li>`).join('')}</ul>
+      ${o.note ? `<hr><b>Note:</b> ${esc(o.note)}` : ''}`;
+  }
+  function waLink(o) {
+    const text = `${ME.cafe}\nBill #${o.number} · ${fmtDate(o.created_at)}\n` + o.items.map(l => `${l.qty} × ${l.name} — ${money2(l.qty * l.price)}`).join('\n') +
+      `\n${o.discount ? `Discount: −${money2(o.discount)}\n` : ''}GST: ${money2(o.tax)}\nTotal: ${money2(o.total)}${o.paid ? ' (paid)' : ''}` +
+      (!o.paid && ME.upi_id ? `\nPay by UPI: ${ME.upi_id}` : '') + `\n${ME.bill?.footer || 'Thank you!'}`;
+    return `https://wa.me/${o.phone ? '91' + o.phone : ''}?text=${encodeURIComponent(text)}`;
   }
 
-  // ---------- menu ----------
+  // ---------- modal & command palette ----------
+  function modal(html, { wide } = {}) {
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) close(); });
+    document.addEventListener('keydown', onKey);
+    document.body.append(ov);
+    return { el: ov.firstElementChild, close };
+  }
+  async function palette() {
+    if (!ME) return;
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    ov.innerHTML = `<div class="palette"><input placeholder="Jump to a screen, table, bill number or dish…" aria-label="Search"><ul></ul></div>`;
+    document.body.append(ov);
+    const inp = $('input', ov), ul = $('ul', ov);
+    let items = allowed().map(([k, l]) => ({ label: l, hint: 'Screen', go: () => { location.hash = k; } }));
+    if (ME.areas.includes('counter')) {
+      try {
+        const f = await api('floor');
+        items = items.concat(f.tables.map(t => ({ label: `Table ${t.label}`, hint: t.order ? `Open bill · ${money(t.order.total)}` : 'Free', go: () => openPos({ table: t.label }) })));
+        items.push({ label: 'New takeaway bill', hint: 'POS', go: () => openPos({ kind: 'takeaway' }) }, { label: 'New delivery bill', hint: 'POS', go: () => openPos({ kind: 'delivery' }) });
+      } catch { /* offline */ }
+    }
+    let sel = 0, list = items;
+    const draw = () => { ul.innerHTML = list.slice(0, 12).map((x, i) => `<li data-i="${i}" class="${i === sel ? 'on' : ''}">${esc(x.label)}<small>${esc(x.hint)}</small></li>`).join('') || '<li>No matches</li>'; };
+    const pick = i => { const x = list[i]; ov.remove(); if (x) x.go(); };
+    inp.oninput = () => { const q = inp.value.trim().toLowerCase(); sel = 0;
+      list = items.filter(x => (x.label + ' ' + x.hint).toLowerCase().includes(q));
+      if (/^\d+$/.test(q)) list.unshift({ label: `Find bill #${q}`, hint: 'Bills', go: () => { location.hash = 'bills'; setTimeout(() => { const s = $('#bq'); if (s) { s.value = q; s.dispatchEvent(new Event('input')); } }, 300); } });
+      draw(); };
+    inp.onkeydown = e => { if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, list.length - 1); draw(); e.preventDefault(); } if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); } if (e.key === 'Enter') pick(sel); if (e.key === 'Escape') ov.remove(); };
+    ul.onclick = e => { const li = e.target.closest('[data-i]'); if (li) pick(Number(li.dataset.i)); };
+    ov.onclick = e => { if (e.target === ov) ov.remove(); };
+    draw(); inp.focus();
+  }
+  $('#palBtn').onclick = palette;
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); } });
+
+  // ---------- charts ----------
+  function bars(data, { h = 170, fmt = v => v, hlLast = false } = {}) {
+    const w = 600, pad = 26, max = Math.max(1, ...data.map(d => d.value)), bw = (w - pad) / data.length;
+    const ticks = [0, .5, 1].map(f => ({ y: h - 18 - f * (h - 34), v: max * f }));
+    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Chart">${ticks.map(t => `<line class="grid-l" x1="${pad}" x2="${w}" y1="${t.y}" y2="${t.y}"/><text x="0" y="${t.y + 3}">${esc(String(fmt(Math.round(t.v))))}</text>`).join('')}
+      ${data.map((d, i) => { const bh = (d.value / max) * (h - 34); const x = pad + i * bw + bw * .18; return `<rect class="bar ${hlLast && i === data.length - 1 ? 'today' : ''}" x="${x}" y="${h - 18 - bh}" width="${bw * .64}" height="${Math.max(bh, d.value ? 2 : 0)}" rx="4"><title>${esc(d.label)}: ${esc(String(fmt(d.value)))}</title></rect>${data.length <= 14 || i % Math.ceil(data.length / 12) === 0 ? `<text x="${x + bw * .32}" y="${h - 4}" text-anchor="middle">${esc(d.label)}</text>` : ''}`; }).join('')}</svg>`;
+  }
+  const hbars = (entries, fmt) => { const max = Math.max(1, ...entries.map(e => e[1])); return entries.map(([k, v]) => `<div class="hbar"><span>${esc(k)}</span><div class="t"><i style="width:${(v / max) * 100}%"></i></div><span class="num">${esc(fmt(v))}</span></div>`).join('') || '<p class="faint">Nothing yet.</p>'; };
+
+  // =========================================================== DASHBOARD
+  function dashboard() {
+    const draw = guard(async () => {
+      const d = await api('dashboard');
+      const pct = d.yesterday.sales ? Math.round((d.today.sales - d.yesterday.sales) / d.yesterday.sales * 100) : null;
+      const hrs = d.hours.map((v, i) => ({ label: i % 3 === 0 ? `${(i % 12) || 12}${i < 12 ? 'a' : 'p'}` : '', value: v })).slice(7, 24);
+      $('#view').innerHTML = `<div class="grid">
+        <div class="kpis">
+          <div class="kpi hero"><div class="l">Sales today</div><div class="v">${money(d.today.sales)}</div><div class="d">${pct === null ? 'No sales yesterday' : `<span class="${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '▲' : '▼'} ${Math.abs(pct)}%</span> vs yesterday (${money(d.yesterday.sales)})`}</div></div>
+          <div class="kpi"><div class="l">Bills paid</div><div class="v">${d.today.orders}</div><div class="d">Yesterday ${d.yesterday.orders}</div></div>
+          <div class="kpi"><div class="l">Average bill</div><div class="v">${money(d.today.avg)}</div><div class="d">Per paid bill today</div></div>
+          <div class="kpi"><div class="l">Running bills</div><div class="v">${d.open.orders}</div><div class="d">${money(d.open.value)} still to collect</div></div>
+        </div>
+        <div class="split"><div class="card"><div class="card-h"><h2>Last 7 days</h2><span class="muted">Paid sales per day</span></div>${bars(d.week.map(w => ({ label: new Date(w.day + 'T12:00').toLocaleDateString([], { weekday: 'short' }), value: w.sales })), { fmt: money, hlLast: true })}</div>
+          <div class="card"><h2>Quick actions</h2><div class="quick">
+            ${ME.areas.includes('counter') ? `<a href="#pos">${icon('plus')}New bill</a><a href="#floor">${icon('floor')}Tables</a>` : ''}<a href="#kitchen">${icon('kitchen')}Kitchen</a>${ME.areas.includes('menu') ? `<a href="#menu">${icon('menu')}Edit menu</a>` : ''}
+            ${ME.areas.includes('sales') ? `<a href="#reports">${icon('reports')}Reports</a>` : ''}${ME.areas.includes('tables') ? `<a href="#qr">${icon('qr')}Print QR codes</a>` : ''}</div></div></div>
+        <div class="g3">
+          <div class="card"><div class="card-h"><h2>Orders by hour</h2><span class="muted">Today</span></div>${bars(hrs, { h: 140 })}</div>
+          <div class="card"><h2>Best sellers today</h2>${hbars(Object.entries(d.top), v => v + ' sold')}</div>
+          <div class="card"><h2>Where orders came from</h2>${hbars([['Guest QR menu', d.source.qr || 0], ['Staff POS', d.source.pos || 0]], v => v + ' orders')}
+            <div class="muted">${d.customers} saved customer${d.customers === 1 ? '' : 's'}</div></div>
+        </div>
+        ${d.low_stock.length ? `<div class="card"><div class="card-h"><h2>Running low</h2><a class="btn sm" href="#stock">Update stock</a></div><div class="row">${d.low_stock.map(i => `<span class="chip alert">${esc(i.name)} · ${i.stock} left</span>`).join('')}</div></div>` : ''}
+      </div>`;
+    });
+    draw(); every(draw, 30000);
+  }
+
+  // =========================================================== POS
+  const posState = { kind: 'dine_in', table: '', order: null, cart: new Map(), cat: '', q: '', phone: '', customer: '', note: '', discType: 'pct', discVal: 0 };
+  function openPos(opts = {}) {
+    Object.assign(posState, { kind: 'dine_in', table: '', order: null, cart: new Map(), phone: '', customer: '', note: '', discVal: 0 }, opts);
+    if (location.hash === '#pos') pos(); else location.hash = 'pos';
+  }
+  let ITEMS = [];
+  async function pos() {
+    const S = posState;
+    ITEMS = await api('items').catch(e => { toast(e.message, 'bad'); return []; });
+    let tables = [];
+    try { tables = (await api('floor')).tables; } catch { /* ignore */ }
+    if (S.kind === 'dine_in' && !S.table && !S.order) S.table = tables.find(t => !t.order)?.label || tables[0]?.label || '';
+    if (S.order_id) { try { S.order = await api('order_get', null, { query: '&id=' + S.order_id }); S.kind = S.order.kind; S.table = S.order.table; } catch { S.order = null; } S.order_id = null; }
+    else if (S.kind === 'dine_in' && S.table && !S.order) S.order = tables.find(t => t.label === S.table)?.order || null;
+    const cats = [...new Set(ITEMS.map(i => i.cat))];
+    $('#view').innerHTML = `<div class="pos">
+      <div class="grid" style="gap:12px">
+        <div class="pos-search">${icon('search')}<input id="pq" placeholder="Search dishes… (press / to focus, Enter to add)" value="${esc(S.q)}" autocomplete="off"></div>
+        <div class="cats" id="pcats"><button data-c="" class="${S.cat ? '' : 'on'}">All</button>${cats.map(c => `<button data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>
+        <div class="tiles" id="tiles"></div>
+      </div>
+      <aside class="card ticket-panel" id="ticket"></aside><button class="btn primary lg" id="jumpBill" hidden></button></div>`;
+    $('#jumpBill').onclick = () => $('#ticket').scrollIntoView({ behavior: 'smooth' });
+    const tileHtml = i => { const n = S.cart.get(i.id)?.qty || 0; const out = i.sold_out || (i.stock !== null && i.stock <= 0);
+      return `<button class="tile ${out ? 'out' : ''}" data-add="${i.id}" ${out ? 'disabled' : ''}><div class="ph">${pic(i)}</div><div class="bd"><div class="nm">${diet(i.diet)}<span>${esc(i.name)}</span></div><div class="pr">${money(i.price)}</div></div>
+        ${n ? `<span class="qty">${n}</span>` : ''}${i.stock !== null ? `<span class="stk">${out ? 'Out' : i.stock + ' left'}</span>` : ''}</button>`; };
+    const visible = () => { const q = S.q.trim().toLowerCase(); return ITEMS.filter(i => (!S.cat || i.cat === S.cat) && (!q || i.name.toLowerCase().includes(q))); };
+    const drawTiles = () => { $('#tiles').innerHTML = visible().map(tileHtml).join('') || '<div class="empty" style="grid-column:1/-1">No dishes found. Add them in Menu.</div>'; };
+    const drawTicket = () => {
+      const o = S.order, sent = o ? o.items : [];
+      const newLines = [...S.cart].map(([id, v]) => ({ ...ITEMS.find(i => i.id === id), ...v }));
+      const sub = sent.reduce((s, l) => s + l.price * l.qty, 0) + newLines.reduce((s, l) => s + l.price * l.qty, 0);
+      const disc = S.discType === 'pct' ? Math.round(sub * Math.min(100, S.discVal) / 100 * 100) / 100 : Math.min(S.discVal, sub);
+      const c = calc(sub, disc);
+      $('#ticket').innerHTML = `
+        <div class="seg" role="group" aria-label="Order type">${['dine_in', 'takeaway', 'delivery'].map(k => `<button data-kind="${k}" class="${S.kind === k ? 'on' : ''}" ${o ? 'disabled' : ''}>${kindLabel(k)}</button>`).join('')}</div>
+        ${S.kind === 'dine_in' ? `<label>Table<select id="ptable" ${o && o.source === 'pos' && !tables.length ? 'disabled' : ''}>${tables.map(t => `<option value="${esc(t.label)}" ${t.label === S.table ? 'selected' : ''}>${esc(t.label)}${t.order ? ` · running ${money(t.order.total)}` : ''}</option>`).join('')}</select></label>` : ''}
+        <div class="g2"><label>Customer phone<input id="pphone" inputmode="tel" maxlength="14" value="${esc(o ? o.phone : S.phone)}" placeholder="For WhatsApp bill & points"></label><label>Name<input id="pname" maxlength="80" value="${esc(o ? o.customer : S.customer)}"></label></div>
+        <div id="custHint" class="hint"></div>
+        ${!o ? `<label>${S.kind === 'delivery' ? 'Delivery address' : 'Note for the kitchen'}<input id="pnote" maxlength="200" value="${esc(S.note)}" placeholder="${S.kind === 'delivery' ? 'House, street, landmark' : 'e.g. birthday, serve together'}"></label>` : o.note ? `<div class="banner info">📝 ${esc(o.note)}</div>` : ''}
+        ${o ? `<div class="banner info">Running bill #${o.number} · ${o.items.length} item(s) sent to the kitchen</div>` : ''}
+        <div class="lines">
+          ${sent.map((l, idx) => `<div class="line sent"><div><div class="nm">${esc(l.name)}</div><div class="sub">KOT ${l.kot || 1} · ${money(l.price)} each</div></div><span class="step"><button data-sq="${idx}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-sq="${idx}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
+          ${newLines.map(l => `<div class="line"><div><div class="nm">${esc(l.name)} <span class="chip new">new</span></div><div class="sub">${money(l.price)} each${l.note ? ' · ' + esc(l.note) : ''} · <a href="#" data-note="${l.id}">${l.note ? 'edit note' : 'add note'}</a></div></div><span class="step"><button data-nq="${l.id}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-nq="${l.id}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
+          ${!sent.length && !newLines.length ? '<div class="empty">Tap dishes to add them to the bill.</div>' : ''}
+        </div>
+        <div class="row"><div class="seg"><button data-dt="pct" class="${S.discType === 'pct' ? 'on' : ''}">%</button><button data-dt="amt" class="${S.discType === 'amt' ? 'on' : ''}">${esc(cur)}</button></div><input id="pdisc" type="number" min="0" step="any" value="${S.discVal || ''}" placeholder="Discount" style="width:120px;flex:1"></div>
+        <div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}
+          <div class="muted"><span>GST ${ME.gst.rate}%${ME.gst.mode === 'inclusive' ? ' (included)' : ''}</span><span class="num">${money2(c.tax)}</span></div><div class="grand"><span>Total</span><span class="num">${money2(c.total)}</span></div></div>
+        <div class="g2"><button class="btn violet lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send KOT</button><button class="btn primary lg" id="payBtn" ${sent.length || newLines.length ? '' : 'disabled'}>Settle ${money(c.total)}</button></div>
+        <div class="row">${o ? `<button class="btn sm" id="pPrint">${icon('print')} Print bill</button><button class="btn sm" id="pKot">${icon('print')} Reprint KOT</button>` : ''}<button class="btn sm ghost" id="pClear">${o ? 'Start a new bill' : 'Clear'}</button></div>`;
+      S._disc = disc;
+      const n = sent.length + newLines.reduce((a, l) => a + l.qty, 0), jb = $('#jumpBill');
+      if (jb) { jb.hidden = !n; jb.innerHTML = `<span>${newLines.length ? newLines.reduce((a, l) => a + l.qty, 0) + ' new item(s)' : 'Bill #' + (o?.number || '')}</span><span>${money2(c.total)} · View bill ↓</span>`; }
+    };
+    const sendKot = async ({ silent } = {}) => {
+      if (!S.cart.size) return S.order;
+      const body = { kind: S.kind, table: S.table, items: [...S.cart].map(([id, v]) => ({ id, qty: v.qty, note: v.note || '' })), phone: $('#pphone').value, customer: $('#pname').value, note: S.note, order_id: S.order?.id || null };
+      const o = await api('pos_order', body);
+      if ((body.phone || body.customer) && (o.phone !== body.phone.replace(/\D/g, '').slice(-10) || o.customer !== body.customer)) await api('order_customer', { id: o.id, phone: body.phone, customer: body.customer }).catch(() => {});
+      S.order = o; S.cart.clear();
+      if (!silent) { toast(`KOT ${o.kot} sent to the kitchen · Bill #${o.number}`, 'ok'); if (store.get('pb.autoKot', false)) printHtml(kotHtml(o, o.kot)); }
+      ITEMS = await api('items').catch(() => ITEMS); refreshOrders().catch(() => {});
+      return o;
+    };
+    drawTiles(); drawTicket();
+    const lookup = async () => { const ph = $('#pphone').value.replace(/\D/g, ''); if (ph.length < 10) { $('#custHint').textContent = ''; return; }
+      try { const [c] = await api('customers', null, { query: '&q=' + ph }); if (c) { $('#custHint').textContent = `Returning customer · ${c.visits} visit(s) · ${money(c.spent)} spent · ${c.points} points${c.notes ? ' · ' + c.notes : ''}`; if (!$('#pname').value) $('#pname').value = c.name; } else $('#custHint').textContent = 'New customer: they will be saved when the bill is paid.'; } catch { /* ignore */ } };
+    const v = $('#view').firstElementChild;   // fresh element each render, so handlers never stack
+    v.addEventListener('click', guard(async e => {
+      const t = e.target;
+      const add = t.closest('[data-add]'); if (add) { const id = Number(add.dataset.add); const it = ITEMS.find(i => i.id === id); const c = S.cart.get(id) || { qty: 0, note: '' }; if (it.stock !== null && c.qty + 1 > it.stock) return toast(`Only ${it.stock} × ${it.name} left`, 'bad'); c.qty++; S.cart.set(id, c); drawTiles(); drawTicket(); return; }
+      const cat = t.closest('[data-c]'); if (cat) { S.cat = cat.dataset.c; $$('#pcats button').forEach(b => b.classList.toggle('on', b === cat)); drawTiles(); return; }
+      const k = t.closest('[data-kind]'); if (k) { S.kind = k.dataset.kind; S.order = null; if (S.kind === 'dine_in') S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); return; }
+      const nq = t.closest('[data-nq]'); if (nq) { const id = Number(nq.dataset.nq), c = S.cart.get(id); c.qty += Number(nq.dataset.d); if (c.qty <= 0) S.cart.delete(id); drawTiles(); drawTicket(); return; }
+      const sq = t.closest('[data-sq]'); if (sq) { const idx = Number(sq.dataset.sq); const nqv = S.order.items[idx].qty + Number(sq.dataset.d); S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: nqv } }); ITEMS = await api('items'); drawTiles(); drawTicket(); if (nqv <= 0) toast('Item removed from the bill'); return; }
+      const note = t.closest('[data-note]'); if (note) { e.preventDefault(); const id = Number(note.dataset.note); const c = S.cart.get(id); const m = modal(`<h2>Note for ${esc(ITEMS.find(i => i.id === id).name)}</h2><input id="nt" maxlength="80" value="${esc(c.note)}" placeholder="e.g. less spicy, no ice"><div class="row" style="justify-content:flex-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ntok">Save</button></div>`); $('#nt', m.el).focus(); $('#ntok', m.el).onclick = () => { c.note = $('#nt', m.el).value.trim(); m.close(); drawTicket(); }; return; }
+      const dt = t.closest('[data-dt]'); if (dt) { S.discType = dt.dataset.dt; drawTicket(); return; }
+      if (t.closest('#kotBtn')) { await sendKot(); drawTiles(); drawTicket(); return; }
+      if (t.closest('#payBtn')) { const o = await sendKot({ silent: S.cart.size === 0 }); if (o) settle(o, S._disc, () => { openPos({ kind: S.kind }); }); return; }
+      if (t.closest('#pPrint')) { printHtml(billHtml(S.order)); return; }
+      if (t.closest('#pKot')) { printHtml(kotHtml(S.order, S.order.kot)); return; }
+      if (t.closest('#pClear')) { openPos({ kind: S.kind }); return; }
+    }));
+    v.addEventListener('change', e => {
+      if (e.target.id === 'ptable') { S.table = e.target.value; S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); }
+      if (e.target.id === 'pphone') { S.phone = e.target.value; lookup(); }
+      if (e.target.id === 'pname') S.customer = e.target.value;
+      if (e.target.id === 'pnote') S.note = e.target.value;
+    });
+    v.addEventListener('input', e => {
+      if (e.target.id === 'pq') { S.q = e.target.value; drawTiles(); }
+      if (e.target.id === 'pdisc') { S.discVal = Math.max(0, Number(e.target.value) || 0); const pos = e.target.selectionStart; drawTicket(); const d = $('#pdisc'); d.focus(); try { d.setSelectionRange(pos, pos); } catch { /* number input */ } }
+    });
+    $('#pq').addEventListener('keydown', e => { if (e.key === 'Enter') { const first = visible().find(i => !i.sold_out && !(i.stock !== null && i.stock <= 0)); if (first) { $(`[data-add="${first.id}"]`)?.click(); e.target.select(); } } });
+    const slash = e => { if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#pq')?.focus(); } };
+    document.addEventListener('keydown', slash); cleanup.push(() => document.removeEventListener('keydown', slash));
+    if (S.phone || S.order?.phone) lookup();
+  }
+
+  // ---------- settle (payment) ----------
+  function settle(o, discount, done) {
+    let disc = discount ?? o.discount ?? 0, mode = 'UPI', split = false;
+    const m = modal(`<div class="card-h"><h2>Settle bill #${o.number}</h2><button class="btn sm ghost" data-close>Close</button></div><div id="payBody"></div>`, { wide: true });
+    const draw = () => {
+      const c = calc(o.sub, disc);
+      $('#payBody', m.el).innerHTML = `
+        <div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}<div class="muted"><span>GST</span><span class="num">${money2(c.tax)}</span></div><div class="grand"><span>To collect</span><span class="num">${money2(c.total)}</span></div></div>
+        <div class="row"><label class="check"><input type="checkbox" id="splitChk" ${split ? 'checked' : ''}> Split between payment methods</label></div>
+        ${split ? `<div class="g3">${['Cash', 'UPI', 'Card'].map(k => `<label>${k}<input type="number" min="0" step="any" data-split="${k}" placeholder="0"></label>`).join('')}</div><p class="hint" id="splitHint"></p>`
+          : `<div class="pay-methods">${['Cash', 'UPI', 'Card'].map(k => `<button data-m="${k}" class="${mode === k ? 'on' : ''}">${k}</button>`).join('')}</div>
+             ${mode === 'Cash' ? `<div class="g2"><label>Cash received<input id="tendered" type="number" min="0" step="any" placeholder="${c.total}"></label><div><div class="hint">Change to return</div><div id="change" style="font-size:24px;font-weight:800">${money2(0)}</div></div></div>` : ''}
+             ${mode === 'UPI' ? (ME.upi_id ? `<div class="upi-box"><div class="code">${qrSvg(upiUri({ ...o, total: c.total }))}</div><div><b>Ask the customer to scan with any UPI app</b><div class="hint">Amount ${money2(c.total)} is filled in. Pays to ${esc(ME.upi_id)}. Check the payment arrived, then confirm.</div></div></div>` : '<p class="banner warn">Add your UPI ID in Setup to show a payment QR here.</p>') : ''}`}
+        <div class="row" style="justify-content:flex-end"><button class="btn lg" data-close>Cancel</button><button class="btn primary lg" id="confirmPay">Confirm payment · ${money2(c.total)}</button></div>`;
+    };
+    draw();
+    m.el.addEventListener('click', guard(async e => {
+      const b = e.target.closest('[data-m]'); if (b) { mode = b.dataset.m; draw(); return; }
+      if (e.target.id === 'confirmPay') {
+        const c = calc(o.sub, disc);
+        let payments;
+        if (split) { payments = $$('[data-split]', m.el).map(i => ({ method: i.dataset.split, amount: Number(i.value) || 0 })).filter(p => p.amount > 0); }
+        else payments = [{ method: mode, amount: mode === 'Cash' && Number($('#tendered', m.el)?.value) > c.total ? Number($('#tendered', m.el).value) : c.total }];
+        e.target.disabled = true;
+        try {
+          const r = await api('pay', { id: o.id, discount: disc, payments });
+          m.close(); refreshOrders().catch(() => {});
+          const done2 = modal(`<h2>Paid ✓</h2><p class="banner ok">Bill #${o.number} settled · ${money2(r.order.total)}${r.change ? ` · give back <b>${money2(r.change)}</b> change` : ''}</p>
+            <div class="row"><button class="btn violet" id="dPrint">${icon('print')} Print bill</button>${r.order.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Send on WhatsApp</a>` : `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Share on WhatsApp</a>`}<button class="btn primary" data-close>Done</button></div>`);
+          $('#dPrint', done2.el).onclick = () => printHtml(billHtml(r.order));
+          done && done();
+        } finally { e.target.disabled = false; }
+      }
+    }));
+    m.el.addEventListener('change', e => { if (e.target.id === 'splitChk') { split = e.target.checked; draw(); } });
+    m.el.addEventListener('input', e => {
+      const c = calc(o.sub, disc);
+      if (e.target.id === 'tendered') $('#change', m.el).textContent = money2(Math.max(0, (Number(e.target.value) || 0) - c.total));
+      if (e.target.dataset.split) { const s = $$('[data-split]', m.el).reduce((a, i) => a + (Number(i.value) || 0), 0); $('#splitHint', m.el).textContent = s >= c.total - 0.009 ? `Covered ✓ ${s > c.total ? '· change ' + money2(s - c.total) : ''}` : `Remaining: ${money2(c.total - s)}`; }
+    });
+  }
+
+  // =========================================================== TABLES (floor)
+  function floor() {
+    const draw = guard(async () => {
+      const f = await api('floor');
+      const st = o => !o ? ['', 'Free'] : o.bill_requested ? ['bill', 'Bill requested'] : o.waiter_called ? ['bill', 'Calling waiter'] : o.status === 'ready' ? ['ready', 'Food ready'] : ['busy', o.status === 'served' ? 'Served' : 'Ordered'];
+      $('#view').innerHTML = `<div class="grid"><div class="card-h"><div class="legend"><span><i style="background:var(--line-2)"></i>Free</span><span><i style="background:var(--violet)"></i>Occupied</span><span><i style="background:var(--pista-2)"></i>Food ready</span><span><i style="background:var(--bad)"></i>Needs attention</span></div>
+        <div class="row"><button class="btn" data-new="takeaway">${icon('plus')} Takeaway</button><button class="btn" data-new="delivery">${icon('plus')} Delivery</button></div></div>
+        <div class="floor">${f.tables.map(t => { const [cls, label] = st(t.order); return `<button class="tcard ${cls}" data-t="${esc(t.label)}"><div class="row between"><span class="lb">${esc(t.label)}</span>${t.order ? `<span class="faint num">${ago(t.order.created_at)}m</span>` : ''}</div><div class="st">${label}</div>${t.order ? `<div class="amt">${money(t.order.total)} · #${t.order.number}</div>` : '<div class="faint">Tap to start a bill</div>'}</button>`; }).join('') || '<div class="empty">No tables yet. Add them in QR codes.</div>'}</div>
+        <div class="card"><h2>Takeaway & delivery in progress</h2>${f.others.length ? `<div class="tbl"><table><tbody>${f.others.map(o => `<tr class="click" data-o="${o.id}"><td><b>#${o.number}</b> ${esc(kindLabel(o.kind))}</td><td>${esc(o.customer || o.phone || '')}</td><td><span class="chip ${o.status}">${o.status}</span></td><td class="r num"><b>${money(o.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="faint">None right now.</p>'}</div></div>`;
+      $$('[data-t]').forEach(b => b.onclick = () => { const o = f.tables.find(t => t.label === b.dataset.t).order; if (o && (o.waiter_called)) api('waiter_done', { id: o.id }).catch(() => {}); openPos({ kind: 'dine_in', table: b.dataset.t }); });
+      $$('[data-new]').forEach(b => b.onclick = () => openPos({ kind: b.dataset.new }));
+      $$('[data-o]').forEach(r => r.onclick = () => openPos({ order_id: Number(r.dataset.o) }));
+    });
+    draw(); every(draw, 8000);
+  }
+
+  // =========================================================== KITCHEN
+  function kitchen() {
+    $('#view').innerHTML = `<div class="row between" style="margin-bottom:12px"><p class="hint" style="margin:0">Tickets older than ${ME.late_min} min turn red. New orders chime (tap the page once to allow sound).</p><label class="check"><input type="checkbox" id="autoKot" ${store.get('pb.autoKot', false) ? 'checked' : ''}> Print KOT automatically from POS</label></div><div class="board" id="kb"></div>`;
+    $('#autoKot').onchange = e => store.set('pb.autoKot', e.target.checked);
+    const draw = guard(async () => {
+      const os = (await refreshOrders()).filter(o => ['new', 'preparing', 'ready'].includes(o.status) && !o.paid);
+      const col = (st, label, next, btn) => { const list = os.filter(o => o.status === st).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+        return `<div><div class="colh"><span>${label}</span><span>${list.length}</span></div>${list.map(o => `<div class="ticket ${st} ${st !== 'ready' && ago(o.created_at) >= ME.late_min ? 'late' : ''}">
+          <div class="row between"><span class="where">${esc(o.kind === 'dine_in' ? o.table : kindLabel(o.kind))}</span><span class="faint num">#${o.number} · KOT ${o.kot} · ${ago(o.created_at)}m</span></div>
+          ${o.customer ? `<div class="muted">${esc(o.customer)}</div>` : ''}
+          <ul>${o.items.map(l => `<li class="${o.kot > 1 && (l.kot || 1) < o.kot && st === 'new' ? 'old' : ''}"><b>${l.qty}×</b> ${esc(l.name)}${l.note ? ` <span class="note">— ${esc(l.note)}</span>` : ''}</li>`).join('')}</ul>${o.note ? `<div class="note">“${esc(o.note)}”</div>` : ''}
+          <div class="row"><button class="btn sm" data-print="${o.id}" aria-label="Print KOT">${icon('print')}</button>${st !== 'new' ? `<button class="btn sm" data-id="${o.id}" data-st="${st === 'ready' ? 'preparing' : 'new'}" aria-label="Move back">↩</button>` : ''}<button class="btn primary" style="flex:1" data-id="${o.id}" data-st="${next}">${btn}</button></div></div>`).join('') || `<div class="empty">${st === 'new' ? 'Waiting for orders…' : 'Nothing here'}</div>`}</div>`; };
+      $('#kb').innerHTML = col('new', 'New', 'preparing', 'Start') + col('preparing', 'Preparing', 'ready', 'Ready') + col('ready', 'Ready to serve', 'served', 'Served');
+    });
+    $('#kb').onclick = guard(async e => {
+      const p = e.target.closest('[data-print]'); if (p) { const o = liveOrders.find(x => x.id === Number(p.dataset.print)); printHtml(kotHtml(o, null)); return; }
+      const b = e.target.closest('[data-st]'); if (!b) return; b.disabled = true; await api('order_status', { id: Number(b.dataset.id), status: b.dataset.st }); draw();
+    });
+    draw(); every(draw, 8000);
+  }
+
+  // =========================================================== BILLS
+  function bills() {
+    const today = ME.today;
+    $('#view').innerHTML = `<div class="card"><div class="row"><label>From<input type="date" id="bf" value="${today}" max="${today}"></label><label>To<input type="date" id="bt" value="${today}" max="${today}"></label><label class="grow">Search<input id="bq" placeholder="Bill no., phone, name or table"></label></div><div class="tbl" id="bl"></div></div>`;
+    let rows = [];
+    const draw = guard(async () => {
+      rows = await api('bills', null, { query: `&from=${$('#bf').value}&to=${$('#bt').value}&q=${encodeURIComponent($('#bq').value.trim())}` });
+      $('#bl').innerHTML = rows.length ? `<table><thead><tr><th>Bill</th><th>When</th><th>Type</th><th>Customer</th><th>Status</th><th>Paid by</th><th class="r">Total</th></tr></thead><tbody>${rows.map(o => `<tr class="click" data-o="${o.id}">
+        <td><b>#${o.number}</b></td><td class="muted">${fmtDate(o.created_at)}</td><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''} <span class="chip">${o.source === 'qr' ? 'QR' : 'POS'}</span></td>
+        <td>${esc(o.customer || '')} <span class="faint">${esc(o.phone || '')}</span></td><td>${o.status === 'cancelled' ? '<span class="chip cancelled">Cancelled</span>' : o.paid ? '<span class="chip paid">Paid</span>' : '<span class="chip new">Open</span>'}</td>
+        <td>${esc(o.method || '')}</td><td class="r num"><b>${money(o.total)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No bills in this range.</div>';
+    });
+    $('#bl').onclick = e => { const r = e.target.closest('[data-o]'); if (r) billModal(rows.find(o => o.id === Number(r.dataset.o)), draw); };
+    $('#bf').onchange = draw; $('#bt').onchange = draw;
+    let t; $('#bq').oninput = () => { clearTimeout(t); t = setTimeout(draw, 300); };
+    draw();
+  }
+  function billModal(o, after) {
+    const m = modal(`<div class="card-h"><h2>Bill #${o.number}</h2><button class="btn sm ghost" data-close>Close</button></div>
+      <div class="muted">${fmtDate(o.created_at)} · ${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''} · ${o.source === 'qr' ? 'Guest QR order' : 'Staff POS'}${o.distance_m != null ? ` · ordered ${o.distance_m} m from café` : ''}</div>
+      <div class="tbl"><table><tbody>${o.items.map(l => `<tr><td>${l.qty} × ${esc(l.name)}${l.note ? ` <span class="note">${esc(l.note)}</span>` : ''}</td><td class="r num">${money2(l.qty * l.price)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="totals"><div><span>Subtotal</span><span>${money2(o.sub)}</span></div>${o.discount ? `<div><span>Discount</span><span>−${money2(o.discount)}</span></div>` : ''}<div class="muted"><span>GST</span><span>${money2(o.tax)}</span></div><div class="grand"><span>Total</span><span>${money2(o.total)}</span></div>
+        ${(o.payments || []).map(p => `<div class="muted"><span>Paid · ${esc(p.method)}</span><span>${money2(p.amount)}</span></div>`).join('')}</div>
+      <div class="row"><button class="btn" id="mPrint">${icon('print')} Print bill</button><button class="btn" id="mKot">${icon('print')} KOT</button><a class="btn" target="_blank" rel="noopener" href="${esc(waLink(o))}">${icon('wa')} WhatsApp</a>
+        ${!o.paid && o.status !== 'cancelled' ? `<button class="btn violet" id="mEdit">Open in POS</button><button class="btn primary" id="mPay">Settle</button><button class="btn danger" id="mCancel">Cancel bill</button>` : ''}</div>`, { wide: true });
+    $('#mPrint', m.el).onclick = () => printHtml(billHtml(o));
+    $('#mKot', m.el).onclick = () => printHtml(kotHtml(o, null));
+    if ($('#mEdit', m.el)) $('#mEdit', m.el).onclick = () => { m.close(); openPos({ order_id: o.id }); };
+    if ($('#mPay', m.el)) $('#mPay', m.el).onclick = () => { m.close(); settle(o, o.discount, after); };
+    let arm = false;
+    if ($('#mCancel', m.el)) $('#mCancel', m.el).onclick = guard(async e => { if (!arm) { arm = true; e.target.textContent = 'Tap again to cancel'; return; } await api('cancel', { id: o.id }); m.close(); toast('Bill cancelled. Stock was put back.'); after && after(); });
+  }
+
+  // =========================================================== MENU
   function menu() {
-    $('#view').innerHTML = `<div class="cols"><div class="card"><div class="row between"><h2>Items</h2><span class="hint">“Sold out” hides an item from guests at once.</span></div><div class="tbl" id="ml"></div></div>
-      <form class="card" id="mf"><h2 id="mt">Add an item</h2><input type="hidden" id="mid">
-        <label>Name<input id="mname" required maxlength="80"></label><label>Description<input id="mdesc" maxlength="200"></label>
-        <div class="g2"><label>Price (${esc(cur)})<input id="mprice" type="number" min="0" step="0.01" required></label><label>Category<input id="mcat" list="mcats" maxlength="40" placeholder="Coffee"></label></div>
-        <datalist id="mcats"></datalist><label>Diet<select id="mdiet"><option value="veg">Veg</option><option value="egg">Contains egg</option><option value="nonveg">Non-veg</option></select></label>
-        <div class="row" id="photoRow" hidden><span class="pic lg" id="mpic"></span><div class="grid" style="gap:6px"><label>Product photo (JPG, PNG or WebP)<input type="file" id="mphoto" accept="image/jpeg,image/png,image/webp"></label><button class="btn sm" type="button" id="mphotoDel">Remove photo</button></div></div>
-        <p class="hint" id="photoHint">Save the item first, then you can add its photo.</p>
-        <div class="row"><button class="btn primary" id="msave">Add item</button><button class="btn" type="button" id="mcancel" hidden>Cancel</button></div></form></div>`;
-    let items = [];
-    const pic = i => i.photo ? `<img src="${esc(i.photo)}" alt="">` : PBArt.svg(i);
+    $('#view').innerHTML = `<div class="split"><div class="card"><div class="card-h"><h2>Dishes</h2><input id="mq" placeholder="Search…" style="max-width:220px"></div><div class="tbl" id="ml"></div></div>
+      <div class="grid"><form class="card" id="mf"><h2 id="mt">Add a dish</h2><input type="hidden" id="mid">
+        <label>Name<input id="mname" required maxlength="80"></label><label>Description<input id="mdesc" maxlength="200" placeholder="Shown on the guest menu"></label>
+        <div class="g2"><label>Price (${esc(cur)})<input id="mprice" type="number" min="0" step="0.01" required></label><label>Category<input id="mcat" list="mcats" maxlength="40" placeholder="Coffee"></label></div><datalist id="mcats"></datalist>
+        <div class="g2"><label>Type<select id="mdiet"><option value="veg">Veg</option><option value="egg">Contains egg</option><option value="nonveg">Non-veg</option></select></label><label>Stock count<input id="mstock" type="number" min="0" placeholder="Leave empty: not tracked"></label></div>
+        <div class="row" id="photoRow" hidden><span class="pic lg" id="mpic"></span><div class="grid" style="gap:6px"><label>Photo (JPG, PNG or WebP)<input type="file" id="mphoto" accept="image/jpeg,image/png,image/webp"></label><button class="btn sm" type="button" id="mphotoDel">Remove photo</button></div></div>
+        <p class="hint" id="photoHint">Save the dish, then you can add its photo.</p>
+        <div class="row"><button class="btn primary" id="msave">Add dish</button><button class="btn" type="button" id="mcancel" hidden>Cancel</button></div></form>
+        <div class="card"><h2>Import many dishes at once</h2><p class="hint">Paste from Excel or Google Sheets: one dish per line as <b>name, price, category, veg/egg/nonveg, description</b>. Existing dishes with the same name and category are updated.</p>
+          <textarea id="imp" placeholder="Cappuccino, 160, Coffee, veg, Double shot&#10;Chicken sandwich, 220, Food, nonveg"></textarea><button class="btn violet" id="impBtn">Import</button></div></div></div>`;
+    let items = [], q = '';
     const draw = guard(async () => {
       items = await api('items');
       $('#mcats').innerHTML = [...new Set(items.map(i => i.cat))].map(c => `<option value="${esc(c)}">`).join('');
-      $('#ml').innerHTML = items.length ? `<table><thead><tr><th>Item</th><th>Category</th><th class="r">Price</th><th></th></tr></thead><tbody>${items.map(i => `<tr>
-        <td><div class="row" style="flex-wrap:nowrap"><span class="pic">${pic(i)}</span><span><b>${esc(i.name)}</b>${i.sold_out ? ' <span class="chip alert">Sold out</span>' : ''}</span></div></td>
+      const list = items.filter(i => !q || (i.name + ' ' + i.cat).toLowerCase().includes(q));
+      $('#ml').innerHTML = list.length ? `<table><thead><tr><th>Dish</th><th>Category</th><th class="r">Price</th><th></th></tr></thead><tbody>${list.map(i => `<tr>
+        <td><div class="row" style="flex-wrap:nowrap"><span class="pic">${pic(i)}</span><span>${diet(i.diet)} <b>${esc(i.name)}</b>${i.sold_out ? ' <span class="chip alert">Sold out</span>' : ''}${i.stock !== null ? ` <span class="chip">${i.stock} in stock</span>` : ''}</span></div></td>
         <td class="muted">${esc(i.cat)}</td><td class="r num">${money(i.price)}</td>
-        <td><div class="row" style="justify-content:flex-end"><button class="btn sm" data-sold="${i.id}">${i.sold_out ? 'Back in stock' : 'Sold out'}</button><button class="btn sm" data-edit="${i.id}">Edit</button><button class="btn sm danger" data-del="${i.id}">Delete</button></div></td></tr>`).join('')}</tbody></table>`
-        : '<div class="empty">No items yet. Add your first dish with the form.</div>';
+        <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-sold="${i.id}">${i.sold_out ? 'Available' : 'Sold out'}</button><button class="btn sm" data-edit="${i.id}">Edit</button><button class="btn sm danger" data-del="${i.id}" aria-label="Delete">✕</button></div></td></tr>`).join('')}</tbody></table>`
+        : `<div class="empty">${items.length ? 'No dishes match.' : 'No dishes yet. Add one, or paste your whole menu into Import.'}</div>`;
     });
-    const reset = () => { $('#mf').reset(); $('#mid').value = ''; $('#mt').textContent = 'Add an item'; $('#msave').textContent = 'Add item'; $('#mcancel').hidden = true; $('#photoRow').hidden = true; $('#photoHint').hidden = false; };
-    const edit = i => { $('#mid').value = i.id; $('#mname').value = i.name; $('#mdesc').value = i.desc; $('#mprice').value = i.price; $('#mcat').value = i.cat; $('#mdiet').value = i.diet; $('#mt').textContent = 'Edit item'; $('#msave').textContent = 'Save changes'; $('#mcancel').hidden = false; $('#photoRow').hidden = false; $('#photoHint').hidden = true; $('#mpic').innerHTML = pic(i); $('#mphotoDel').hidden = !i.photo; $('#mname').focus(); };
+    const reset = () => { $('#mf').reset(); $('#mid').value = ''; $('#mt').textContent = 'Add a dish'; $('#msave').textContent = 'Add dish'; $('#mcancel').hidden = true; $('#photoRow').hidden = true; $('#photoHint').hidden = false; };
+    const edit = i => { $('#mid').value = i.id; $('#mname').value = i.name; $('#mdesc').value = i.desc; $('#mprice').value = i.price; $('#mcat').value = i.cat; $('#mdiet').value = i.diet; $('#mstock').value = i.stock ?? '';
+      $('#mt').textContent = 'Edit dish'; $('#msave').textContent = 'Save changes'; $('#mcancel').hidden = false; $('#photoRow').hidden = false; $('#photoHint').hidden = true; $('#mpic').innerHTML = pic(i); $('#mphotoDel').hidden = !i.photo; $('#mname').focus(); };
     let arm = null;
+    $('#mq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
     $('#ml').onclick = guard(async e => {
       const s = e.target.closest('[data-sold]'), ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
       if (s) { const i = items.find(x => x.id === Number(s.dataset.sold)); await api('item_soldout', { id: i.id, sold_out: !i.sold_out }); draw(); }
       if (ed) edit(items.find(x => x.id === Number(ed.dataset.edit)));
-      if (dl) { if (arm !== dl.dataset.del) { arm = dl.dataset.del; dl.textContent = 'Tap again'; return; } arm = null; await api('item_delete', { id: Number(dl.dataset.del) }); toast('Item deleted'); reset(); draw(); }
+      if (dl) { if (arm !== dl.dataset.del) { arm = dl.dataset.del; dl.textContent = 'Sure?'; return; } arm = null; await api('item_delete', { id: Number(dl.dataset.del) }); toast('Dish deleted'); reset(); draw(); }
     });
     $('#mcancel').onclick = reset;
     $('#mf').onsubmit = guard(async e => {
       e.preventDefault();
-      const r = await api('item_save', { id: Number($('#mid').value) || null, name: $('#mname').value, desc: $('#mdesc').value, price: Number($('#mprice').value), cat: $('#mcat').value, diet: $('#mdiet').value, sold_out: items.find(i => i.id === Number($('#mid').value))?.sold_out || false });
-      toast($('#mid').value ? 'Item saved' : 'Item added. You can add a photo now.');
-      await draw(); edit(r);
+      const prev = items.find(i => i.id === Number($('#mid').value));
+      const r = await api('item_save', { id: prev?.id || null, name: $('#mname').value, desc: $('#mdesc').value, price: Number($('#mprice').value), cat: $('#mcat').value, diet: $('#mdiet').value, stock: $('#mstock').value, low_stock: prev?.low_stock ?? 5, sold_out: prev?.sold_out || false });
+      toast(prev ? 'Dish saved' : 'Dish added. You can add a photo now.', 'ok'); await draw(); edit(r);
     });
     $('#mphoto').onchange = guard(async () => {
       const f = $('#mphoto').files[0]; if (!f) return;
       const fd = new FormData(); fd.append('id', $('#mid').value); fd.append('photo', f);
       $('#mpic').innerHTML = '<span class="faint" style="font-size:12px;padding:8px;display:block">Uploading…</span>';
-      const r = await api('item_photo', null, { form: fd }); $('#mphoto').value = '';
-      await draw(); edit(items.find(i => i.id === Number($('#mid').value))); toast('Photo saved');
-      void r;
+      await api('item_photo', null, { form: fd }); $('#mphoto').value = ''; await draw(); edit(items.find(i => i.id === Number($('#mid').value))); toast('Photo saved', 'ok');
     });
     $('#mphotoDel').onclick = guard(async () => { const fd = new FormData(); fd.append('id', $('#mid').value); fd.append('remove', '1'); await api('item_photo', null, { form: fd }); await draw(); edit(items.find(i => i.id === Number($('#mid').value))); });
+    $('#impBtn').onclick = guard(async () => { const r = await api('items_import', { csv: $('#imp').value }); toast(`Imported: ${r.added} new, ${r.updated} updated`, 'ok'); if (r.errors.length) toast(r.errors.join(' · '), 'bad'); if (r.added || r.updated) $('#imp').value = ''; draw(); });
     draw();
   }
 
-  // ---------- tables & QR ----------
-  function tables() {
+  // =========================================================== STOCK
+  function stock() {
+    $('#view').innerHTML = `<div class="grid"><p class="banner info">Track stock only for dishes that run out (cakes, bottled drinks, specials). Every sale takes them off automatically, and a dish is marked sold out at zero. Cancelled bills put stock back.</p><div class="card" id="sv"></div></div>`;
+    const draw = guard(async () => {
+      const items = await api('items');
+      const tracked = items.filter(i => i.stock !== null), not = items.filter(i => i.stock === null);
+      $('#sv').innerHTML = `<div class="card-h"><h2>Tracked dishes</h2><span class="muted">${tracked.filter(i => i.stock <= i.low_stock).length} running low</span></div>
+        ${tracked.length ? `<div class="tbl"><table><thead><tr><th>Dish</th><th>In stock</th><th>Adjust</th><th></th></tr></thead><tbody>${tracked.map(i => `<tr>
+          <td><b>${esc(i.name)}</b> ${i.stock <= i.low_stock ? '<span class="chip alert">Low</span>' : ''}</td><td><input type="number" min="0" value="${i.stock}" data-set="${i.id}" style="width:100px"></td>
+          <td><div class="row" style="flex-wrap:nowrap"><button class="btn sm" data-adj="${i.id}" data-d="-1">−1</button><button class="btn sm" data-adj="${i.id}" data-d="10">+10</button><button class="btn sm" data-adj="${i.id}" data-d="25">+25</button></div></td>
+          <td class="r"><button class="btn sm ghost" data-untrack="${i.id}">Stop tracking</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="faint">No dishes tracked yet.</p>'}
+        ${not.length ? `<h3 style="margin-top:6px">Start tracking</h3><div class="row">${not.map(i => `<button class="btn sm" data-track="${i.id}">${icon('plus')} ${esc(i.name)}</button>`).join('')}</div>` : ''}`;
+      const set = async (id, v) => { await api('stock_set', { id, stock: v }); draw(); };
+      $$('[data-set]').forEach(inp => inp.onchange = guard(() => set(Number(inp.dataset.set), Math.max(0, Number(inp.value) || 0))));
+      $$('[data-adj]').forEach(b => b.onclick = guard(() => { const i = tracked.find(x => x.id === Number(b.dataset.adj)); return set(i.id, Math.max(0, i.stock + Number(b.dataset.d))); }));
+      $$('[data-track]').forEach(b => b.onclick = guard(() => set(Number(b.dataset.track), 0)));
+      $$('[data-untrack]').forEach(b => b.onclick = guard(() => set(Number(b.dataset.untrack), null)));
+    });
+    draw();
+  }
+
+  // =========================================================== CUSTOMERS
+  function customers() {
+    $('#view').innerHTML = `<div class="card"><div class="card-h"><input id="cq" placeholder="Search by phone or name" style="max-width:320px"><button class="btn violet" id="cnew">${icon('plus')} Add customer</button></div><div class="tbl" id="cl"></div>
+      <p class="hint">Customers are saved automatically when a bill with their phone number is paid. They earn loyalty points on every ₹100.</p></div>`;
+    let rows = [];
+    const draw = guard(async () => {
+      rows = await api('customers', null, { query: '&q=' + encodeURIComponent($('#cq').value.trim()) });
+      $('#cl').innerHTML = rows.length ? `<table><thead><tr><th>Customer</th><th class="r">Visits</th><th class="r">Spent</th><th class="r">Points</th><th>Last visit</th><th></th></tr></thead><tbody>${rows.map((c, i) => `<tr>
+        <td><b>${esc(c.name || 'Guest')}</b><div class="faint">${esc(c.phone)}${c.notes ? ' · ' + esc(c.notes) : ''}</div></td><td class="r num">${c.visits}</td><td class="r num">${money(c.spent)}</td><td class="r num">${c.points}</td>
+        <td class="muted">${c.last_visit ? fmtDate(c.last_visit) : '—'}</td><td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/91${esc(c.phone)}">${icon('wa')}</a><button class="btn sm" data-e="${i}">Edit</button></div></td></tr>`).join('')}</tbody></table>`
+        : '<div class="empty">No customers yet.</div>';
+    });
+    const edit = c => { const m = modal(`<h2>${c ? 'Edit customer' : 'Add customer'}</h2><div class="g2"><label>Phone<input id="ep" value="${esc(c?.phone || '')}" ${c ? 'readonly' : ''} inputmode="tel"></label><label>Name<input id="en" value="${esc(c?.name || '')}"></label></div>
+      <label>Notes<input id="eo" maxlength="200" value="${esc(c?.notes || '')}" placeholder="e.g. birthday 12 Mar, likes oat milk"></label>${c ? `<label>Loyalty points<input id="ept" type="number" min="0" value="${c.points}"></label>` : ''}
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="esave">Save</button></div>`);
+      $('#esave', m.el).onclick = guard(async () => { await api('customer_save', { phone: $('#ep', m.el).value, name: $('#en', m.el).value, notes: $('#eo', m.el).value, ...(c ? { points: Number($('#ept', m.el).value) } : {}) }); m.close(); toast('Customer saved', 'ok'); draw(); }); };
+    $('#cl').onclick = e => { const b = e.target.closest('[data-e]'); if (b) edit(rows[Number(b.dataset.e)]); };
+    $('#cnew').onclick = () => edit(null);
+    let t; $('#cq').oninput = () => { clearTimeout(t); t = setTimeout(draw, 300); };
+    draw();
+  }
+
+  // =========================================================== REPORTS
+  function reports() {
+    const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const td = new Date(ME.today + 'T12:00');
+    const presets = { today: [td, td], yesterday: [new Date(td - 864e5), new Date(td - 864e5)], week: [new Date(td - 6 * 864e5), td], month: [new Date(td.getFullYear(), td.getMonth(), 1, 12), td] };
+    $('#view').innerHTML = `<div class="grid"><div class="card"><div class="row"><div class="seg" id="rp">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days'], ['month', 'This month']].map(([k, l]) => `<button data-p="${k}" class="${k === 'week' ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <label>From<input type="date" id="rf" max="${ME.today}"></label><label>To<input type="date" id="rt" max="${ME.today}"></label><span class="grow"></span><a class="btn violet" id="csv">Download CSV (for your accountant)</a></div></div><div id="rv" class="grid"></div></div>`;
+    const setRange = k => { const [a, b] = presets[k]; $('#rf').value = iso(a); $('#rt').value = iso(b); };
+    setRange('week');
+    const draw = guard(async () => {
+      const qs = `&from=${$('#rf').value}&to=${$('#rt').value}`;
+      $('#csv').href = 'api.php?a=report&csv=1' + qs;
+      const r = await api('report', null, { query: qs });
+      const days = Object.entries(r.by.day).map(([d, v]) => ({ label: new Date(d + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }), value: v }));
+      const hours = r.by.hour.map((v, i) => ({ label: i % 3 === 0 ? `${(i % 12) || 12}${i < 12 ? 'a' : 'p'}` : '', value: Math.round(v) })).slice(7, 24);
+      $('#rv').innerHTML = `<div class="kpis"><div class="kpi hero"><div class="l">Net sales</div><div class="v">${money(r.gross)}</div><div class="d">${r.orders} paid bills</div></div><div class="kpi"><div class="l">Average bill</div><div class="v">${money(r.avg)}</div></div>
+        <div class="kpi"><div class="l">GST collected</div><div class="v">${money(r.tax)}</div><div class="d">CGST ${money(r.tax / 2)} + SGST ${money(r.tax / 2)}</div></div><div class="kpi"><div class="l">Discounts given</div><div class="v">${money(r.discount)}</div></div>
+        <div class="kpi"><div class="l">Cancelled</div><div class="v">${r.cancelled}</div><div class="d">${money(r.cancelled_value)} value</div></div></div>
+        <div class="card"><h2>Sales by day</h2>${days.length ? bars(days, { fmt: money }) : '<p class="faint">No paid bills in this range.</p>'}</div>
+        <div class="g3"><div class="card"><h2>Payment methods</h2>${hbars(Object.entries(r.by.method), money)}</div><div class="card"><h2>By category</h2>${hbars(Object.entries(r.by.cat), money)}</div>
+          <div class="card"><h2>Order type & source</h2>${hbars(Object.entries(r.by.kind).map(([k, v]) => [kindLabel(k), v]), money)}<hr style="border:0;border-top:1px solid var(--line)">${hbars(Object.entries(r.by.source).map(([k, v]) => [k === 'qr' ? 'Guest QR menu' : 'Staff POS', v]), money)}</div></div>
+        <div class="split"><div class="card"><h2>Dish-wise sales</h2><div class="tbl"><table><thead><tr><th>Dish</th><th class="r">Qty</th><th class="r">Sales</th></tr></thead><tbody>${Object.entries(r.by.item).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r num">${v.qty}</td><td class="r num">${money(v.sales)}</td></tr>`).join('') || '<tr><td colspan="3" class="faint">Nothing sold.</td></tr>'}</tbody></table></div></div>
+          <div class="card"><h2>Busy hours</h2>${bars(hours, { h: 150, fmt: money })}<p class="hint">Plan staff shifts around your peak hours.</p></div></div>`;
+    });
+    $('#rp').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; $$('#rp button').forEach(x => x.classList.toggle('on', x === b)); setRange(b.dataset.p); draw(); };
+    $('#rf').onchange = $('#rt').onchange = () => { $$('#rp button').forEach(x => x.classList.remove('on')); draw(); };
+    draw();
+  }
+
+  // =========================================================== QR CODES
+  function qr() {
     const base = location.href.replace(/admin\.php.*$/, '').replace(/#.*$/, '');
-    $('#view').innerHTML = `<div class="card noprint"><div class="row between"><h2>Tables &amp; QR codes</h2><div class="row"><label class="row" style="grid-auto-flow:column">Tables <input type="number" id="tcount" min="1" max="60" style="width:90px"></label><button class="btn" id="tsave">Update</button><button class="btn primary" onclick="print()">Print QR codes</button></div></div>
-      ${location.protocol !== 'https:' ? '<p class="banner bad">This site is not on https yet. Turn on SSL for your domain before printing: guests\' phones only share location on https links.</p>' : ''}
-      <p class="hint">Each table has its own QR code. “New code” makes an old printed QR stop working. The Counter code is for takeaway orders.</p></div><div class="qrs" id="qrs" style="margin-top:14px"></div>`;
+    $('#view').innerHTML = `<div class="card"><div class="card-h"><h2>Table QR codes</h2><div class="row"><label class="row" style="grid-auto-flow:column">Tables <input type="number" id="tcount" min="1" max="60" style="width:90px"></label><button class="btn" id="tsave">Update</button><button class="btn primary" id="qprint">${icon('print')} Print all</button></div></div>
+      ${location.protocol !== 'https:' ? '<p class="banner bad">This site is not on https yet. Turn on SSL before printing: phones only share location on https links.</p>' : ''}
+      <p class="hint">Each table has its own QR code. “New code” makes an old printed QR stop working. The Takeaway code is for counter / pickup orders.</p></div><div class="qrs" id="qrs" style="margin-top:14px"></div>`;
     let rows = [];
     const draw = guard(async () => {
       rows = await api('tables');
       $('#tcount').value = rows.filter(r => r.kind === 'table').length;
-      $('#qrs').innerHTML = rows.map(r => `<div class="qr"><strong>${esc(ME.cafe)}</strong><div class="code" id="qr${r.id}"></div><b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b><span>Scan to view menu &amp; order</span>
-        <small>${esc(base)}menu.php?t=${esc(r.token)}</small><div class="row noprint"><a class="btn sm" href="menu.php?t=${encodeURIComponent(r.token)}" target="_blank" rel="noopener">Open</a><button class="btn sm" data-regen="${r.id}">New code</button></div></div>`).join('');
-      for (const r of rows) {
-        const el = document.getElementById('qr' + r.id);
-        const qr = qrcode(0, 'M'); qr.addData(`${base}menu.php?t=${r.token}`); qr.make();
-        el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-      }
+      $('#qrs').innerHTML = rows.map(r => `<div class="qr"><strong>${esc(ME.cafe)}</strong><div class="code">${qrSvg(`${base}menu.php?t=${r.token}`)}</div><b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b><span>Scan to view menu &amp; order</span>
+        <small>${esc(base)}menu.php?t=${esc(r.token)}</small><div class="row"><a class="btn sm" href="menu.php?t=${encodeURIComponent(r.token)}" target="_blank" rel="noopener">Open</a><button class="btn sm" data-regen="${r.id}">New code</button></div></div>`).join('');
     });
     let arm = null;
     $('#qrs').onclick = guard(async e => { const b = e.target.closest('[data-regen]'); if (!b) return; if (arm !== b.dataset.regen) { arm = b.dataset.regen; b.textContent = 'Tap again'; return; } arm = null; await api('table_regen', { id: Number(b.dataset.regen) }); toast('New QR code made. Reprint it.'); draw(); });
-    $('#tsave').onclick = guard(async () => { await api('tables_count', { count: Number($('#tcount').value) }); toast('Tables updated'); draw(); });
+    $('#tsave').onclick = guard(async () => { await api('tables_count', { count: Number($('#tcount').value) }); toast('Tables updated', 'ok'); draw(); });
+    $('#qprint').onclick = () => { const f = $('#printFrame'), d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}.q{border:2px solid #5b2d9e;border-radius:6mm;padding:5mm;text-align:center;break-inside:avoid}.q svg{width:45mm;height:45mm}b{font-size:18px;display:block}small{color:#555}</style></head><body><div class="g">${rows.map(r => `<div class="q"><div>${esc(ME.cafe)}</div>${qrSvg(`${base}menu.php?t=${r.token}`)}<b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b><small>Scan to view menu & order</small></div>`).join('')}</div></body></html>`); d.close(); setTimeout(() => f.contentWindow.print(), 300); };
     draw();
   }
 
-  // ---------- sales ----------
-  function sales() {
-    $('#view').innerHTML = `<div class="row" style="margin-bottom:12px"><label class="row" style="grid-auto-flow:column">Day <input type="date" id="sday" style="width:auto"></label></div><div id="sv"></div>`;
-    const draw = guard(async () => {
-      const s = await api('sales', null, { query: $('#sday').value ? '&day=' + $('#sday').value : '' });
-      if (!$('#sday').value) { $('#sday').value = s.day; $('#sday').max = s.day; }
-      const bars = (obj, fmt) => { const e = Object.entries(obj), max = Math.max(1, ...e.map(x => x[1])); return e.map(([k, v]) => `<div class="hbar"><span>${esc(k)}</span><div class="t"><i style="width:${v / max * 100}%"></i></div><span class="num">${fmt(v)}</span></div>`).join('') || '<p class="faint">No paid orders.</p>'; };
-      $('#sv').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Sales</div><div class="v">${money(s.gross)}</div></div><div class="kpi"><div class="l">Paid orders</div><div class="v">${s.orders}</div></div><div class="kpi"><div class="l">Average order</div><div class="v">${money(s.avg)}</div></div><div class="kpi"><div class="l">GST collected</div><div class="v">${money(s.tax)}</div></div><div class="kpi"><div class="l">Cancelled</div><div class="v">${s.cancelled}</div></div></div>
-        <div class="cols" style="margin-top:14px"><div class="card"><h2>Best sellers</h2>${bars(s.items, v => v + ' sold')}</div><div class="card"><h2>Payment methods</h2>${bars(s.methods, money)}</div></div>`;
-    });
-    $('#sday').onchange = draw; draw();
-  }
-
-  // ---------- setup ----------
+  // =========================================================== SETUP
   function setup() {
-    $('#view').innerHTML = '<div class="empty">Loading…</div>';
     (guard(async () => {
       const s = await api('settings'), staff = await api('staff');
-      $('#view').innerHTML = `<div class="cols">
+      $('#view').innerHTML = `<div class="split">
         <div class="grid">
           <div class="card"><h2>📍 Café location &amp; ordering radius</h2>
-            <p class="banner info">Guests can browse the menu anywhere, but orders (and waiter / bill requests) are accepted only when their phone is inside this radius. The server checks it on every order.</p>
+            <p class="banner info">Guests can browse the menu anywhere, but QR orders (and waiter / bill requests) are accepted only inside this radius. The server checks it on every order.</p>
             <div class="g2"><label>Latitude<input id="slat" type="number" step="any" value="${s.lat ?? ''}"></label><label>Longitude<input id="slng" type="number" step="any" value="${s.lng ?? ''}"></label></div>
             <div class="row"><button class="btn" id="here">📍 Use my current location</button><button class="btn" id="test">Test from where I am</button></div><p class="hint" id="geomsg">Stand at the café entrance when you use your location.</p>
             <div class="g2"><label>Ordering radius (m)<input id="srad" type="number" min="10" max="50000" value="${s.radius_m}"></label><label>GPS error allowance (m)<input id="stol" type="number" min="0" max="500" value="${s.tolerance_m}"></label>
               <label>Reject fixes less precise than (m)<input id="smax" type="number" min="20" max="10000" value="${s.max_accuracy_m}"></label><label>Kitchen: flag tickets after (min)<input id="slate" type="number" min="1" max="120" value="${s.late_min}"></label></div>
-            <label class="check"><input type="checkbox" id="sgeo" ${s.geofence ? 'checked' : ''}> Only accept orders within the radius</label></div>
-          <div class="card"><h2>Bill</h2><div class="g2"><label>GST rate (%)<input id="sgst" type="number" min="0" max="28" step="0.5" value="${s.gst}"></label><label>Menu prices are<select id="smode"><option value="exclusive" ${s.gst_mode === 'exclusive' ? 'selected' : ''}>before GST (GST added)</option><option value="inclusive" ${s.gst_mode === 'inclusive' ? 'selected' : ''}>including GST</option></select></label></div></div>
+            <label class="check"><input type="checkbox" id="sgeo" ${s.geofence ? 'checked' : ''}> Only accept QR orders within the radius</label></div>
+          <div class="card"><h2>Billing &amp; payments</h2>
+            <div class="g2"><label>GST rate (%)<input id="sgst" type="number" min="0" max="28" step="0.5" value="${s.gst}"></label><label>Menu prices are<select id="smode"><option value="exclusive" ${s.gst_mode === 'exclusive' ? 'selected' : ''}>before GST (GST added)</option><option value="inclusive" ${s.gst_mode === 'inclusive' ? 'selected' : ''}>including GST</option></select></label>
+              <label>UPI ID (for payment QR)<input id="supi" value="${esc(s.upi_id)}" placeholder="yourcafe@okaxis"></label><label>Loyalty points per ₹100<input id="sloy" type="number" min="0" max="100" value="${s.loyalty_per_100}"></label>
+              <label>GSTIN (printed on bill)<input id="sgstin" maxlength="20" value="${esc(s.gstin)}"></label><label>Phone (printed on bill)<input id="sphone" maxlength="20" value="${esc(s.phone)}"></label></div>
+            <label>Address (printed on bill)<input id="saddr" maxlength="200" value="${esc(s.address)}"></label><label>Bill footer<input id="sfoot" maxlength="120" value="${esc(s.bill_footer)}"></label>
+            <p class="hint">UPI payments go straight to your bank: no payment-gateway fees. The guest scans the QR with any UPI app, and you confirm when it arrives.</p></div>
         </div>
         <div class="grid">
-          <div class="card"><h2>QR menu page</h2>
-            <div class="row"><span class="pic lg" style="background:#fff">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="Logo" style="object-fit:contain">` : '<span class="faint" style="display:grid;place-items:center;height:100%">No logo</span>'}</span><label>Café logo<input type="file" id="slogo" accept="image/jpeg,image/png,image/webp"></label></div>
+          <div class="card"><h2>Guest QR menu page</h2>
+            <div class="row"><span class="pic lg" style="background:#fff">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="Logo" style="object-fit:contain">` : '<span class="faint" style="display:grid;place-items:center;height:100%;font-size:12px">No logo</span>'}</span><label class="grow">Café logo<input type="file" id="slogo" accept="image/jpeg,image/png,image/webp"></label></div>
             <label>Café name<input id="sname" maxlength="80" value="${esc(s.cafe_name)}"></label>
             <div class="g2"><label>Big title<input id="stitle" maxlength="40" value="${esc(s.title)}"></label><label>Accent colour<input id="saccent" type="color" value="${esc(s.accent)}"></label></div>
-            <label>Welcome line ({cafe} = café name)<input id="swel" maxlength="120" value="${esc(s.welcome)}"></label>
-            <label>Tagline<input id="stag" maxlength="200" value="${esc(s.tagline)}"></label>
+            <label>Welcome line ({cafe} = café name)<input id="swel" maxlength="120" value="${esc(s.welcome)}"></label><label>Tagline<input id="stag" maxlength="200" value="${esc(s.tagline)}"></label>
             <label>Instagram handle (optional)<input id="sig" maxlength="60" value="${esc(s.instagram)}"></label></div>
-          <div class="card"><h2>Staff logins</h2><div class="tbl"><table><tbody>${staff.map(u => `<tr><td><b>${esc(u.name)}</b><div class="faint">@${esc(u.username)}</div></td><td><span class="chip">${esc(u.role)}</span>${u.active ? '' : ' <span class="chip alert">disabled</span>'}</td><td class="r"><button class="btn sm" data-u="${u.id}">Edit</button></td></tr>`).join('')}</tbody></table></div>
-            <form class="grid" id="uf"><input type="hidden" id="uid"><div class="g2"><label>Name<input id="uname" required maxlength="100"></label><label>Username<input id="uuser" maxlength="40" autocomplete="off"></label>
-              <label>Role<select id="urole"><option value="cashier">Cashier (kitchen, counter, sales)</option><option value="kitchen">Kitchen only</option><option value="admin">Admin (everything)</option></select></label><label>Password<input id="upass" type="password" autocomplete="new-password" placeholder="8+ characters"></label></div>
+          <div class="card"><h2>Staff logins</h2><div class="tbl"><table><tbody>${staff.map(u => `<tr><td><b>${esc(u.name)}</b><div class="faint">@${esc(u.username)}</div></td><td><span class="chip">${esc(u.role)}</span>${Number(u.active) ? '' : ' <span class="chip alert">disabled</span>'}</td><td class="r"><button class="btn sm" data-u="${u.id}">Edit</button></td></tr>`).join('')}</tbody></table></div>
+            <form class="grid" id="uf" style="gap:10px"><input type="hidden" id="uid"><div class="g2"><label>Name<input id="uname" required maxlength="100"></label><label>Username<input id="uuser" maxlength="40" autocomplete="off"></label>
+              <label>Role<select id="urole"><option value="cashier">Cashier (POS, tables, kitchen, sales)</option><option value="kitchen">Kitchen only</option><option value="admin">Admin (everything)</option></select></label><label>Password<input id="upass" type="password" autocomplete="new-password" placeholder="8+ characters"></label></div>
               <label class="check" id="uactiveRow" hidden><input type="checkbox" id="uactive" checked> Account active</label>
-              <div class="row"><button class="btn primary" id="usave">Add staff login</button><button class="btn" type="button" id="ucancel" hidden>Cancel</button></div></form></div>
+              <div class="row"><button class="btn violet" id="usave">Add staff login</button><button class="btn" type="button" id="ucancel" hidden>Cancel</button></div></form></div>
         </div></div>
-        <div class="row" style="margin-top:14px;position:sticky;bottom:12px"><button class="btn primary" id="ssave" style="min-height:46px;padding:0 26px">Save setup</button></div>`;
-      const pos = () => new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error('This browser cannot share location.')); navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), e => rej(new Error(e.code === 1 ? 'Location permission denied. Allow it for this site (needs https).' : 'Could not get your location.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); });
-      $('#here').onclick = async () => { $('#geomsg').textContent = 'Getting your location…'; try { const p = await pos(); $('#slat').value = p.lat.toFixed(6); $('#slng').value = p.lng.toFixed(6); $('#geomsg').textContent = `Filled in (±${Math.round(p.accuracy)} m). Press Save setup.`; } catch (e) { $('#geomsg').textContent = e.message; } };
-      $('#test').onclick = async () => { $('#geomsg').textContent = 'Checking…'; try { const r = await api('geofence_test', await pos()); $('#geomsg').textContent = r.allowed ? `✅ An order from here would be accepted${r.distance_m != null ? ` (${r.distance_m} m away)` : ''}.` : `🚫 Blocked: ${r.reason}`; } catch (e) { $('#geomsg').textContent = e.message; } };
-      $('#slogo').onchange = guard(async () => { const f = $('#slogo').files[0]; if (!f) return; const fd = new FormData(); fd.append('logo', f); await api('logo', null, { form: fd }); toast('Logo saved'); setup(); });
+        <div class="row" style="position:sticky;bottom:14px;margin-top:14px"><button class="btn primary lg" id="ssave">Save setup</button></div>`;
+      const pos2 = () => new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error('This browser cannot share location.')); navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), e => rej(new Error(e.code === 1 ? 'Location permission denied. Allow it for this site (needs https).' : 'Could not get your location.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); });
+      $('#here').onclick = async () => { $('#geomsg').textContent = 'Getting your location…'; try { const p = await pos2(); $('#slat').value = p.lat.toFixed(6); $('#slng').value = p.lng.toFixed(6); $('#geomsg').textContent = `Filled in (±${Math.round(p.accuracy)} m). Press Save setup.`; } catch (e) { $('#geomsg').textContent = e.message; } };
+      $('#test').onclick = async () => { $('#geomsg').textContent = 'Checking…'; try { const r = await api('geofence_test', await pos2()); $('#geomsg').textContent = r.allowed ? `✅ An order from here would be accepted${r.distance_m != null ? ` (${r.distance_m} m away)` : ''}.` : `🚫 Blocked: ${r.reason}`; } catch (e) { $('#geomsg').textContent = e.message; } };
+      $('#slogo').onchange = guard(async () => { const f = $('#slogo').files[0]; if (!f) return; const fd = new FormData(); fd.append('logo', f); await api('logo', null, { form: fd }); toast('Logo saved', 'ok'); ME = await api('me'); setup(); });
       $('#ssave').onclick = guard(async () => {
         await api('settings_save', { lat: $('#slat').value, lng: $('#slng').value, radius_m: $('#srad').value, tolerance_m: $('#stol').value, max_accuracy_m: $('#smax').value, late_min: $('#slate').value, geofence: $('#sgeo').checked,
-          gst: $('#sgst').value, gst_mode: $('#smode').value, cafe_name: $('#sname').value, title: $('#stitle').value, accent: $('#saccent').value, welcome: $('#swel').value, tagline: $('#stag').value, instagram: $('#sig').value });
-        ME = await api('me'); $('#cafeName').textContent = ME.cafe; toast('Setup saved');
+          gst: $('#sgst').value, gst_mode: $('#smode').value, upi_id: $('#supi').value, loyalty_per_100: $('#sloy').value, gstin: $('#sgstin').value, phone: $('#sphone').value, address: $('#saddr').value, bill_footer: $('#sfoot').value,
+          cafe_name: $('#sname').value, title: $('#stitle').value, accent: $('#saccent').value, welcome: $('#swel').value, tagline: $('#stag').value, instagram: $('#sig').value });
+        ME = await api('me'); $('#cafeName').textContent = ME.cafe; toast('Setup saved', 'ok');
       });
       const ureset = () => { $('#uf').reset(); $('#uid').value = ''; $('#uuser').disabled = false; $('#usave').textContent = 'Add staff login'; $('#ucancel').hidden = true; $('#uactiveRow').hidden = true; };
-      document.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const u = staff.find(x => x.id == b.dataset.u); $('#uid').value = u.id; $('#uname').value = u.name; $('#uuser').value = u.username; $('#uuser').disabled = true; $('#urole').value = u.role; $('#upass').value = ''; $('#upass').placeholder = 'Leave blank to keep'; $('#uactive').checked = !!Number(u.active); $('#uactiveRow').hidden = false; $('#usave').textContent = 'Save login'; $('#ucancel').hidden = false; });
+      $$('[data-u]').forEach(b => b.onclick = () => { const u = staff.find(x => x.id == b.dataset.u); $('#uid').value = u.id; $('#uname').value = u.name; $('#uuser').value = u.username; $('#uuser').disabled = true; $('#urole').value = u.role; $('#upass').value = ''; $('#upass').placeholder = 'Leave blank to keep'; $('#uactive').checked = !!Number(u.active); $('#uactiveRow').hidden = false; $('#usave').textContent = 'Save login'; $('#ucancel').hidden = false; });
       $('#ucancel').onclick = ureset;
-      $('#uf').onsubmit = guard(async e => { e.preventDefault(); await api('staff_save', { id: Number($('#uid').value) || null, name: $('#uname').value, username: $('#uuser').value, role: $('#urole').value, password: $('#upass').value, active: $('#uactive').checked }); toast('Staff login saved'); setup(); });
+      $('#uf').onsubmit = guard(async e => { e.preventDefault(); await api('staff_save', { id: Number($('#uid').value) || null, name: $('#uname').value, username: $('#uuser').value, role: $('#urole').value, password: $('#upass').value, active: $('#uactive').checked }); toast('Staff login saved', 'ok'); setup(); });
     }))();
   }
 

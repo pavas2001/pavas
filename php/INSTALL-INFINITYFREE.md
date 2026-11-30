@@ -1,5 +1,30 @@
 # Pixberry Café: PHP edition on InfinityFree
 
+## Already installed? Updating to the new version
+1. File manager → **pixberryerp.rf.gd → htdocs** (your site's htdocs).
+2. **Upload → Zip & Extract** → choose the new **pixberry-infinityfree.zip** → overwrite when asked.
+   Your `config.php`, database, menu, orders and photos are **kept**.
+3. Open `https://yoursite/admin.php` and sign in. The database upgrades itself on first load.
+4. If `install.php` came back with the zip, delete it again.
+5. **Setup → Billing & payments:** add your **UPI ID**, address, phone and GSTIN so they print on bills.
+
+### What's new in this version
+- **New design:** sidebar app with a **Dashboard** (today's sales vs yesterday, 7-day chart, busy hours, best sellers, low stock) and light/dark mode.
+- **New bill (POS):** fast staff billing for dine-in, takeaway and delivery. It has dish search (press `/`, Enter adds), photo tiles, per-dish notes, discount (% or ₹) and customer phone lookup.
+- **Running table bills:** add more items any time; each round is a numbered **KOT** for the kitchen. Guests ordering by QR at the same table join the same bill.
+- **Settle:** Cash (with change), **UPI with a scan-to-pay QR** for the exact amount (no gateway fees), Card, or **split** between them.
+- **Printing:** 80 mm thermal-printer bills (with GSTIN, CGST/SGST and a UPI QR on unpaid bills) and KOT slips. Bills can also be shared on **WhatsApp**.
+- **Tables:** a live map: free / occupied / food ready / bill requested.
+- **Bills & history:** search by bill number, phone or name. Reprint, settle or cancel.
+- **Stock:** track only the dishes that run out. Sales deduct automatically; a dish marks itself sold out at zero.
+- **Customers:** saved automatically from bills, with visits, spend and loyalty points. One tap to WhatsApp them.
+- **Reports:** any date range: sales by day, dish, category, payment method, order type and hour; GST split; **CSV export** for your accountant.
+- **Menu import:** paste your whole menu from Excel or Sheets.
+- **Ctrl + K:** jump to any screen, table or bill.
+- **Guests:** can pay by UPI from their phone and leave their number for WhatsApp bills and points.
+
+## Fresh install
+
 This version runs on free PHP + MySQL hosting such as InfinityFree. It includes:
 - **Guest QR menu:** photos, cart, notes, order status, and "call waiter" / "ask for bill" buttons.
 - **Café distance check, enforced by the server:** orders from outside your radius are refused.

@@ -14,6 +14,8 @@ const PB_DEFAULTS = [
     'tagline' => 'Tap an item, place your order, and enjoy every bite with comfort & happiness ✨', 'accent' => '#a8d672', 'instagram' => '',
     'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
     'gst' => 5, 'gst_mode' => 'exclusive', 'late_min' => 15, 'currency' => '₹',
+    'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
+    'loyalty_per_100' => 1, 'schema_v' => 1,
 ];
 
 function db(): PDO {
@@ -35,13 +37,28 @@ function schema(): array {
         "CREATE TABLE IF NOT EXISTS pb_tables (id INT AUTO_INCREMENT PRIMARY KEY, label VARCHAR(40) NOT NULL, token VARCHAR(40) NOT NULL UNIQUE, kind VARCHAR(10) NOT NULL DEFAULT 'table',
            active TINYINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_items (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, descr VARCHAR(200) NOT NULL DEFAULT '', price DECIMAL(10,2) NOT NULL,
-           cat VARCHAR(40) NOT NULL DEFAULT 'Menu', diet VARCHAR(10) NOT NULL DEFAULT 'veg', sold_out TINYINT NOT NULL DEFAULT 0, photo VARCHAR(120) NOT NULL DEFAULT '', sort INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+           cat VARCHAR(40) NOT NULL DEFAULT 'Menu', diet VARCHAR(10) NOT NULL DEFAULT 'veg', sold_out TINYINT NOT NULL DEFAULT 0, photo VARCHAR(120) NOT NULL DEFAULT '', sort INT NOT NULL DEFAULT 0,
+           stock INT NULL, low_stock INT NOT NULL DEFAULT 5) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_orders (id INT AUTO_INCREMENT PRIMARY KEY, day DATE NOT NULL, number INT NOT NULL, okey VARCHAR(40) NOT NULL UNIQUE, client_ref VARCHAR(64) NULL UNIQUE,
            table_label VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'dine_in', customer VARCHAR(80) NOT NULL DEFAULT '', items TEXT NOT NULL, note VARCHAR(200) NOT NULL DEFAULT '',
            status VARCHAR(12) NOT NULL DEFAULT 'new', paid TINYINT NOT NULL DEFAULT 0, method VARCHAR(12) NOT NULL DEFAULT '', sub DECIMAL(10,2) NOT NULL, tax DECIMAL(10,2) NOT NULL, total DECIMAL(10,2) NOT NULL,
            bill_requested TINYINT NOT NULL DEFAULT 0, waiter_called TINYINT NOT NULL DEFAULT 0, distance_m INT NULL, source VARCHAR(10) NOT NULL DEFAULT 'qr',
+           phone VARCHAR(20) NOT NULL DEFAULT '', discount DECIMAL(10,2) NOT NULL DEFAULT 0, payments TEXT NULL, kot INT NOT NULL DEFAULT 1, staff_id INT NULL,
            created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, paid_at DATETIME NULL, INDEX (day), INDEX (status, paid)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS pb_customers (phone VARCHAR(20) PRIMARY KEY, name VARCHAR(80) NOT NULL DEFAULT '', visits INT NOT NULL DEFAULT 0, spent DECIMAL(12,2) NOT NULL DEFAULT 0,
+           points INT NOT NULL DEFAULT 0, notes VARCHAR(200) NOT NULL DEFAULT '', last_visit DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
+}
+
+/** Upgrades an existing install's tables in place (safe to run many times). */
+function migrate(): void {
+    if ((int)(settings()['schema_v'] ?? 1) >= 2) return;
+    foreach (schema() as $sql) db()->exec($sql);
+    $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
+    $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5'],
+            'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL']];
+    foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
+    save_settings(['schema_v' => 2]);
 }
 
 // ---------- settings ----------
@@ -116,18 +133,53 @@ function geofence($loc): array {
 }
 
 // ---------- bill ----------
-function bill(float $sub): array {
+/** [sub, tax, total, discount]: discount comes off before GST. */
+function bill(float $sub, float $discount = 0): array {
     $s = settings(); $r = (float)$s['gst'] / 100;
-    if ($s['gst_mode'] === 'inclusive') { $tax = round($sub - $sub / (1 + $r), 2); return [$sub, $tax, $sub]; }
-    $tax = round($sub * $r, 2);
-    return [$sub, $tax, round($sub + $tax, 2)];
+    $discount = round(max(0, min($discount, $sub)), 2);
+    $base = $sub - $discount;
+    if ($s['gst_mode'] === 'inclusive') { $tax = round($base - $base / (1 + $r), 2); return [$sub, $tax, round($base, 2), $discount]; }
+    $tax = round($base * $r, 2);
+    return [$sub, $tax, round($base + $tax, 2), $discount];
+}
+/** Price cart lines from the database (never from the browser). Returns [lines, subtotal]. */
+function price_lines(array $in, int $kot = 1): array {
+    $lines = [];
+    foreach (array_slice($in, 0, 60) as $l) {
+        $it = q('SELECT * FROM pb_items WHERE id = ?', [(int)($l['id'] ?? 0)])->fetch();
+        if (!$it) fail('An item is no longer on the menu. Please refresh.', 409);
+        if ($it['sold_out']) fail("{$it['name']} is sold out.", 409);
+        $qty = max(1, min(50, (int)($l['qty'] ?? 1)));
+        if ($it['stock'] !== null && (int)$it['stock'] < $qty) fail("Only {$it['stock']} × {$it['name']} left in stock.", 409);
+        $lines[] = ['id' => (int)$it['id'], 'name' => $it['name'], 'price' => (float)$it['price'], 'qty' => $qty, 'kot' => $kot,
+                    'note' => mb_substr(trim((string)($l['note'] ?? '')), 0, 80)];
+    }
+    if (!$lines) fail('Add at least one item.');
+    return [$lines, array_sum(array_map(fn($l) => $l['price'] * $l['qty'], $lines))];
+}
+/** Take sold quantities out of tracked stock; mark sold out at zero. */
+function deduct_stock(array $lines, int $dir = -1): void {
+    foreach ($lines as $l) {
+        q('UPDATE pb_items SET stock = GREATEST(0, stock + ?) WHERE id = ? AND stock IS NOT NULL', [$dir * $l['qty'], $l['id']]);
+        if ($dir < 0) q('UPDATE pb_items SET sold_out = 1 WHERE id = ? AND stock IS NOT NULL AND stock <= 0', [$l['id']]);
+    }
+}
+function clean_phone(string $p): string { $d = preg_replace('/\D/', '', $p); return strlen($d) >= 10 ? substr($d, -10) : ''; }
+/** Update the customer's visits, spend and loyalty points when a bill is paid. */
+function credit_customer(string $phone, string $name, float $total): void {
+    if ($phone === '') return;
+    $pts = (int)floor($total / 100) * (int)settings()['loyalty_per_100'];
+    q('INSERT INTO pb_customers (phone, name, visits, spent, points, last_visit) VALUES (?, ?, 1, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE name = IF(VALUES(name) = \'\', name, VALUES(name)), visits = visits + 1, spent = spent + VALUES(spent), points = points + VALUES(points), last_visit = VALUES(last_visit)',
+      [$phone, mb_substr($name, 0, 80), round($total, 2), $pts, now()]);
 }
 function public_order(array $o): array {
     return ['key' => $o['okey'], 'number' => (int)$o['number'], 'table' => $o['table_label'], 'items' => json_decode($o['items'], true), 'note' => $o['note'],
             'status' => $o['status'], 'paid' => (bool)$o['paid'], 'sub' => (float)$o['sub'], 'tax' => (float)$o['tax'], 'total' => (float)$o['total'],
-            'bill_requested' => (bool)$o['bill_requested'], 'created_at' => $o['created_at'] . 'Z'];
+            'bill_requested' => (bool)$o['bill_requested'], 'discount' => (float)($o['discount'] ?? 0), 'kind' => $o['kind'], 'created_at' => $o['created_at'] . 'Z'];
 }
 function staff_order(array $o): array {
     return public_order($o) + ['id' => (int)$o['id'], 'method' => $o['method'], 'waiter_called' => (bool)$o['waiter_called'], 'distance_m' => $o['distance_m'] === null ? null : (int)$o['distance_m'],
-            'source' => $o['source'], 'customer' => $o['customer'], 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z'];
+            'source' => $o['source'], 'customer' => $o['customer'], 'phone' => $o['phone'] ?? '', 'kot' => (int)($o['kot'] ?? 1),
+            'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z'];
 }

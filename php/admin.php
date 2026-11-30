@@ -1,27 +1,37 @@
 <?php require __DIR__ . '/lib.php'; $s = settings(); ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#2b1f47"><title><?= h($s['cafe_name']) ?> — Back office</title>
-<link rel="stylesheet" href="assets/admin.css"></head>
+<meta name="theme-color" content="#241a3d"><title><?= h($s['cafe_name']) ?> · Pixberry</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/admin.css">
+<script>try { const t = localStorage.getItem('pb.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script></head>
 <body>
 <div id="login" class="center" hidden>
   <form class="card narrow" id="lf">
-    <div class="row"><div class="mark">P</div><div><h1><?= h($s['cafe_name']) ?></h1><div class="muted">Back office sign in</div></div></div>
+    <div class="row"><div class="mark">P</div><div><h1><?= h($s['cafe_name']) ?></h1><div class="muted">Sign in to the back office</div></div></div>
     <label>Username<input id="lu" autocomplete="username" required></label>
     <label>Password<input id="lp" type="password" autocomplete="current-password" required></label>
-    <p class="hint" id="le" role="alert" style="color:var(--bad)"></p>
-    <button class="btn primary">Sign in</button>
+    <p class="hint" id="le" role="alert" style="color:var(--bad);margin:0"></p>
+    <button class="btn primary lg">Sign in</button>
   </form>
 </div>
-<div id="app" hidden>
-  <header class="head"><div class="in">
-    <div class="mark">P</div>
-    <div class="grow"><h1 id="cafeName"></h1><div class="sub" id="who"></div></div>
-    <button class="btn light sm" id="logout">Sign out</button>
-  </div></header>
-  <nav class="tabs" id="tabs"></nav>
-  <main id="view"></main>
+<div id="app" class="shell" hidden>
+  <aside class="side" id="side">
+    <div class="brand"><div class="mark">P</div><div><b id="cafeName"></b><small>Pixberry café ERP</small></div></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="foot"><span id="who"></span><button class="btn sm" id="logout" style="background:var(--side-2);color:var(--side-ink);border-color:var(--side-2)">Sign out</button></div>
+  </aside>
+  <div class="main">
+    <header class="top"><div class="in">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <h1 id="title"></h1>
+      <button class="kbd-btn" id="palBtn" aria-label="Search and jump (Ctrl+K)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search or jump to…</span><span class="kbd">Ctrl K</span></button>
+      <button class="icon-btn" id="themeBtn" aria-label="Switch light / dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    </div></header>
+    <main id="view"></main>
+  </div>
 </div>
 <div id="toasts" aria-live="polite"></div>
+<iframe id="printFrame" title="Print" style="position:fixed;width:0;height:0;border:0;right:0;bottom:0"></iframe>
 <script src="assets/qrcode.js"></script>
 <script src="assets/art.js"></script>
 <script src="assets/admin.js"></script>

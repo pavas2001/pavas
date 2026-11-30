@@ -118,6 +118,7 @@
     const counter = S.ctx.table.kind === 'counter';
     bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="row"><h2>Your order</h2><button class="btn" data-x>Close</button></div><div id="lines"></div>
       ${counter ? `<label>Your name (for pickup)<input id="cn" maxlength="80" autocomplete="name" value="${esc(ls.get('pbg.name', ''))}"></label>` : ''}
+      <label>Phone (optional): for your bill on WhatsApp &amp; loyalty points<input id="ph" type="tel" inputmode="tel" maxlength="14" autocomplete="tel" value="${esc(ls.get('pbg.phone', ''))}"></label>
       <label>Note for the kitchen<input id="note" maxlength="200" placeholder="e.g. less spicy, no onion"></label>
       <div id="sum"></div><div id="sloc"></div><button class="btn primary lg" id="place">Place order</button>
       <p class="muted" style="text-align:center;margin:0">${S.ctx.geofence.enabled ? `Orders are accepted only within ${S.ctx.geofence.radius_m} m of the café.` : ''}</p></div>`;
@@ -139,12 +140,13 @@
         const name = bg.querySelector('#cn')?.value.trim() || '';
         if (counter && !name) { toast('Please enter your name for the pickup order.', true); return; }
         if (counter) ls.set('pbg.name', name);
+        const phone = bg.querySelector('#ph').value.trim(); ls.set('pbg.phone', phone);
         S.busy = true; draw();
         try {
           if (!(await checkLocation())) { toast(S.loc.res?.reason || 'We could not confirm you are at the café.', true); return; }
           const ref = ls.get('pbg.pending.' + T, null) || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
           ls.set('pbg.pending.' + T, ref);
-          const r = await api('order', { items: [...S.cart].map(([id, qty]) => ({ id, qty })), note: bg.querySelector('#note').value, customer: name, location: S.coords, client_ref: ref });
+          const r = await api('order', { items: [...S.cart].map(([id, qty]) => ({ id, qty })), note: bg.querySelector('#note').value, customer: name, phone, location: S.coords, client_ref: ref });
           ls.set('pbg.pending.' + T, null);
           S.cart.clear(); saveCart(); S.mine = [r.order.key, ...S.mine.filter(k => k !== r.order.key)].slice(0, 10); ls.set('pbg.mine.' + T, S.mine);
           bg.remove(); drawMenu(); await loadMine(); toast(`Order #${r.order.number} sent to the kitchen!`); $('#mine').scrollIntoView({ behavior: 'smooth' });
@@ -168,6 +170,7 @@
     const label = o => o.status === 'cancelled' ? ['Cancelled', ''] : o.paid ? ['Paid — thank you!', 'ok'] : ({ new: ['Received', ''], preparing: ['Preparing', 'warn'], ready: ['Ready', 'ok'], served: ['Served', 'ok'] })[o.status];
     const open = list.find(o => !o.paid && o.status !== 'cancelled');
     $('#mine').innerHTML = list.length ? `<div class="card" style="text-align:left"><b>Your orders today</b>${list.map(o => { const [l, c] = label(o); return `<div class="line"><div class="grow">#${o.number} · ${o.items.map(i => `${i.qty}× ${esc(i.name)}`).join(', ')}<div class="muted">${money(o.total)}</div></div><span class="chip ${c}">${l}</span></div>`; }).join('')}
+      ${open && S.ctx.upi ? `<a class="btn primary lg" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="upi://pay?pa=${encodeURIComponent(S.ctx.upi.id)}&pn=${encodeURIComponent(S.ctx.upi.name)}&am=${open.total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + open.number)}">Pay ${money(open.total)} by UPI</a><div class="muted" style="text-align:center">Opens GPay, PhonePe, Paytm or any UPI app. Show the payment to the staff.</div>` : ''}
       ${open && S.ctx.table.kind === 'table' ? `<div class="row"><button class="btn" style="flex:1" data-req="waiter" data-key="${esc(open.key)}">🙋 Call waiter</button><button class="btn" style="flex:1" data-req="bill" data-key="${esc(open.key)}">🧾 Ask for bill</button></div>` : ''}</div>` : '';
   }
 
