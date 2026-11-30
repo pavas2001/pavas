@@ -7,3 +7,4 @@ php/config.php
 php/uploads/*.jpg
 php/uploads/*.png
 php/uploads/*.webp
+php/license_key.php

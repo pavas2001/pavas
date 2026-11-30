@@ -12,6 +12,13 @@ $method = $_SERVER['REQUEST_METHOD'];
 $b = body();
 if (is_file(__DIR__ . '/config.php')) migrate();
 
+// Subscription gate: once a licence (or the trial) has run out past the grace days, only sign-in and activation work.
+$lic = license_state();
+if ($lic['locked'] && !in_array($a, ['login', 'logout', 'me', 'license', 'license_activate'], true)) {
+    $guest = in_array($a, ['menu', 'locate', 'order', 'status', 'request'], true);
+    fail($guest ? 'Online ordering for this café is paused right now. Please order with the staff.' : 'Your Pixberry subscription has ended. Ask the owner to renew it.', 402, $guest ? [] : ['license' => $lic]);
+}
+
 function table_by_token(): array {
     $t = q('SELECT * FROM pb_tables WHERE token = ? AND active = 1', [(string)($_GET['t'] ?? '')])->fetch();
     if (!$t) fail('This QR code is not valid any more. Please ask the staff.', 404);
@@ -176,7 +183,21 @@ case 'me':
     $s = settings();
     out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'],
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'),
+         'license' => license_state(),
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
+
+// ================= Subscription =================
+case 'license':
+    if (!staff()) fail('Please sign in.', 401);
+    out(license_state());
+
+case 'license_activate':
+    require_staff('setup');
+    [$d, $err] = license_decode((string)($b['key'] ?? ''));
+    if (!$d) fail($err);
+    if ((int)round((strtotime($d['exp']) - strtotime(date('Y-m-d'))) / 86400) < -PB_GRACE_DAYS) fail("This licence expired on {$d['exp']}. Ask your provider for a renewal key.");
+    save_settings(['license_key' => preg_replace('/\s+/', '', (string)$b['key'])]);
+    out(['ok' => true]);
 
 // ================= Orders: kitchen, POS, counter =================
 case 'orders':

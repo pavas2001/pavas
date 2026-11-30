@@ -23,6 +23,13 @@
 - **Ctrl + K:** jump to any screen, table or bill.
 - **Guests:** can pay by UPI from their phone and leave their number for WhatsApp bills and points.
 
+## Subscription (licence key)
+Pixberry runs a **14-day free trial**, then needs a licence key from your software provider:
+1. Make sure **`license_key.php`** (from your provider) is in `htdocs`, next to `admin.php`.
+2. Open `admin.php` → **Setup → Subscription**, paste the licence key → **Activate key**.
+3. Renewal: you get a reminder 30 days before the end date. Paste the renewal key in the same place.
+   After the end date there are 7 grace days; then billing and QR ordering pause until a renewal key is activated. No data is lost.
+
 ## Fresh install
 
 This version runs on free PHP + MySQL hosting such as InfinityFree. It includes:

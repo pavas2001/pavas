@@ -21,6 +21,7 @@
     try { r = await fetch(`api.php?a=${a}${query}`, opt); } catch { throw new Error("Can't reach the server. Check your internet connection."); }
     const d = await r.json().catch(() => ({ error: 'Unexpected response from the server. Reload the page.' }));
     if (r.status === 401 && a !== 'login' && a !== 'me') { showLogin(); throw new Error('Please sign in again.'); }
+    if (r.status === 402 && d.license) { if (ME) ME.license = d.license; showLicense(); throw new Error(d.error); }
     if (!r.ok) throw Object.assign(new Error(d.error || 'Request failed'), { status: r.status });
     return d;
   }
@@ -98,7 +99,37 @@
     cur = ME.currency || '₹';
     $('#login').hidden = true; $('#app').hidden = false;
     $('#cafeName').textContent = ME.cafe; $('#who').textContent = `${ME.user.name} · ${ME.user.role}`;
-    renderNav(); route(); watchOrders();
+    if (ME.license?.locked) return showLicense();
+    licBanner(); renderNav(); route(); watchOrders();
+  }
+
+  // ---------- subscription ----------
+  const licText = l => l.status === 'trial' ? `Free trial: ${l.days_left} day${l.days_left === 1 ? '' : 's'} left`
+    : l.status === 'expiring' ? `Subscription ends in ${l.days_left} day${l.days_left === 1 ? '' : 's'} (${l.exp})`
+    : l.status === 'grace' ? `Subscription ended on ${l.exp}. The app locks in ${l.grace_days + l.days_left} day(s)`
+    : l.status === 'expired' ? `${l.plan === 'Free trial' ? 'Free trial' : 'Subscription'} ended on ${l.exp}` : `Active until ${l.exp}`;
+  function licBanner() {
+    const l = ME.license, box = $('#licBanner');
+    if (!l || l.status === 'active') { box.innerHTML = ''; return; }
+    const cls = l.status === 'trial' ? 'info' : l.status === 'expiring' ? 'warn' : 'bad';
+    box.innerHTML = `<div class="banner ${cls}"><span><b>${esc(licText(l))}.</b> ${l.status === 'trial' ? 'Activate a licence key to keep using Pixberry after the trial.' : 'Renew to keep billing and QR ordering running.'}</span>${ME.areas.includes('setup') ? '<a class="btn sm" href="#setup">Enter licence key</a>' : ''}</div>`;
+  }
+  async function activate(key) {
+    await api('license_activate', { key });
+    ME = await api('me');
+    toast(`Licence activated · ${licText(ME.license)}`, 'ok');
+  }
+  function showLicense() {
+    const l = ME?.license || {}, admin = ME?.areas.includes('setup');
+    $('#app').hidden = true; const box = $('#login'); box.hidden = false;
+    box.innerHTML = `<div class="card narrow" style="width:min(520px,100%)"><div class="row"><div class="mark">P</div><div><h1>${esc(ME?.cafe || 'Pixberry')}</h1><div class="muted">Subscription</div></div></div>
+      <p class="banner bad" style="margin:0"><b>${esc(licText(l))}.</b> Billing, the kitchen screen and guest QR ordering are paused until the subscription is renewed.</p>
+      ${l.error ? `<p class="banner warn" style="margin:0">${esc(l.error)}</p>` : ''}
+      ${admin ? `<label>Licence key from your provider<textarea id="lkey" class="lic-key" placeholder="PBX1.…" spellcheck="false"></textarea></label><p class="hint" id="lerr" role="alert" style="color:var(--bad);margin:0"></p>
+        <button class="btn primary lg" id="lact">Activate</button>` : '<p>Ask the café owner to renew the subscription, then sign in again.</p>'}
+      <button class="btn ghost" id="lout">Sign out</button></div>`;
+    $('#lout').onclick = async () => { await api('logout', {}).catch(() => {}); location.reload(); };
+    if (admin) $('#lact').onclick = async () => { $('#lerr').textContent = ''; try { await activate($('#lkey').value); location.reload(); } catch (e) { $('#lerr').textContent = e.message; } };
   }
 
   // ---------- live order watch: badges + chime ----------
@@ -621,6 +652,11 @@
             <p class="hint">UPI payments go straight to your bank: no payment-gateway fees. The guest scans the QR with any UPI app, and you confirm when it arrives.</p></div>
         </div>
         <div class="grid">
+          <div class="card" id="subCard"><div class="card-h"><h2>Subscription</h2><span class="chip ${ME.license.status === 'active' ? 'ok' : ME.license.status === 'trial' ? 'new' : 'alert'}">${esc(ME.license.plan)}</span></div>
+            <dl class="lic-status"><dt>Status</dt><dd>${esc(licText(ME.license))}</dd>${ME.license.cafe ? `<dt>Licensed to</dt><dd>${esc(ME.license.cafe)}</dd>` : ''}<dt>Website</dt><dd>${esc(ME.license.domain)}</dd>${ME.license.id ? `<dt>Licence no.</dt><dd>${esc(ME.license.id)}</dd>` : ''}</dl>
+            ${ME.license.error ? `<p class="banner warn" style="margin:0">${esc(ME.license.error)}</p>` : ''}
+            <label>${ME.license.status === 'trial' ? 'Licence key' : 'Renewal key'} from your provider<textarea id="lkey2" class="lic-key" placeholder="PBX1.…" spellcheck="false"></textarea></label>
+            <button class="btn violet" id="lact2">Activate key</button></div>
           <div class="card"><h2>Guest QR menu page</h2>
             <div class="row"><span class="pic lg" style="background:#fff">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="Logo" style="object-fit:contain">` : '<span class="faint" style="display:grid;place-items:center;height:100%;font-size:12px">No logo</span>'}</span><label class="grow">Café logo<input type="file" id="slogo" accept="image/jpeg,image/png,image/webp"></label></div>
             <label>Café name<input id="sname" maxlength="80" value="${esc(s.cafe_name)}"></label>
@@ -637,6 +673,7 @@
       const pos2 = () => new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error('This browser cannot share location.')); navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), e => rej(new Error(e.code === 1 ? 'Location permission denied. Allow it for this site (needs https).' : 'Could not get your location.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); });
       $('#here').onclick = async () => { $('#geomsg').textContent = 'Getting your location…'; try { const p = await pos2(); $('#slat').value = p.lat.toFixed(6); $('#slng').value = p.lng.toFixed(6); $('#geomsg').textContent = `Filled in (±${Math.round(p.accuracy)} m). Press Save setup.`; } catch (e) { $('#geomsg').textContent = e.message; } };
       $('#test').onclick = async () => { $('#geomsg').textContent = 'Checking…'; try { const r = await api('geofence_test', await pos2()); $('#geomsg').textContent = r.allowed ? `✅ An order from here would be accepted${r.distance_m != null ? ` (${r.distance_m} m away)` : ''}.` : `🚫 Blocked: ${r.reason}`; } catch (e) { $('#geomsg').textContent = e.message; } };
+      $('#lact2').onclick = guard(async () => { await activate($('#lkey2').value); licBanner(); setup(); });
       $('#slogo').onchange = guard(async () => { const f = $('#slogo').files[0]; if (!f) return; const fd = new FormData(); fd.append('logo', f); await api('logo', null, { form: fd }); toast('Logo saved', 'ok'); ME = await api('me'); setup(); });
       $('#ssave').onclick = guard(async () => {
         await api('settings_save', { lat: $('#slat').value, lng: $('#slng').value, radius_m: $('#srad').value, tolerance_m: $('#stol').value, max_accuracy_m: $('#smax').value, late_min: $('#slate').value, geofence: $('#sgeo').checked,

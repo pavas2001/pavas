@@ -220,3 +220,10 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--surface-2); 
 .toast { background: var(--side); color: var(--side-ink); padding: 11px 15px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.25); font-weight: 600; font-size: 14px; }
 .toast.ok { background: var(--pista); color: var(--pista-ink); } .toast.bad { background: var(--bad); color: #fff; }
 @media print { body * { visibility: hidden; } }
+
+/* ---------- subscription ---------- */
+#licBanner .banner { margin: 14px 20px 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-radius: 12px; }
+@media (max-width: 980px) { #licBanner .banner { margin: 12px 14px 0; } }
+.lic-key { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; min-height: 96px; }
+.lic-status { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 14px; }
+.lic-status dt { color: var(--muted); font-weight: 600; } .lic-status dd { margin: 0; font-weight: 700; }

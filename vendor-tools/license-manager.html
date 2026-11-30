@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixberry License Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+<style>
+/* Private vendor tool: keep this file on your own computer. Never upload it to a café's website. */
+:root {
+  --bg: #f5f2fb; --surface: #fff; --surface-2: #f2edfa; --line: #e4dcf1; --line-2: #cdc1e2;
+  --fg: #1f1535; --muted: #5d5275; --faint: #8b80a3; --violet: #5b2d9e; --side: #241a3d;
+  --pista: #a8d672; --pista-2: #94c75a; --pista-ink: #1d2c0f;
+  --ok: #3f7d1e; --ok-soft: #e8f4dc; --warn: #a76400; --warn-soft: #fff1d6; --bad: #c62a3a; --bad-soft: #fde7e9;
+  --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14.5px/1.5 var(--font); }
+[hidden] { display: none !important; }
+header { background: var(--side); color: #ece6f8; border-bottom: 3px solid var(--pista); }
+header .in, main { max-width: 1100px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+header .in { display: flex; gap: 12px; align-items: center; padding-block: 14px; }
+.mark { width: 38px; height: 38px; border-radius: 10px; background: var(--pista); color: var(--pista-ink); display: grid; place-items: center; font-weight: 800; }
+header h1 { margin: 0; font-size: 19px; } header small { color: #b9add6; }
+main { padding-block: 20px 60px; display: grid; gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+h2 { margin: 0; font-size: 17px; } p { margin: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } @media (max-width: 520px) { .g2 { grid-template-columns: 1fr; } }
+label { display: grid; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+input, select, textarea { width: 100%; min-height: 40px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line-2); background: #fff; color: var(--fg); font: 14.5px var(--font); }
+textarea { min-height: 110px; font: 12.5px ui-monospace, Menlo, Consolas, monospace; resize: vertical; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn { min-height: 40px; padding: 0 15px; border-radius: 10px; border: 1px solid var(--line-2); background: #fff; color: var(--fg); font: 700 14px var(--font); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn:hover { background: var(--surface-2); } .btn.primary { background: var(--pista); border-color: var(--pista); color: var(--pista-ink); } .btn.primary:hover { background: var(--pista-2); }
+.btn.violet { background: var(--violet); border-color: var(--violet); color: #fff; } .btn.danger { color: var(--bad); border-color: var(--bad); background: transparent; } .btn.sm { min-height: 32px; padding: 0 11px; font-size: 13px; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+.banner { padding: 11px 14px; border-radius: 11px; font-size: 13.5px; } .banner.ok { background: var(--ok-soft); color: var(--ok); } .banner.warn { background: var(--warn-soft); color: var(--warn); } .banner.bad { background: var(--bad-soft); color: var(--bad); }
+.hint { color: var(--muted); font-size: 13px; }
+.chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); } .chip.warn { background: var(--warn-soft); color: var(--warn); } .chip.bad { background: var(--bad-soft); color: var(--bad); }
+.tbl { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: middle; } th { border-top: 0; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; } .kpi b { display: block; font-size: 24px; } .kpi span { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.out { font: 12.5px ui-monospace, Menlo, Consolas, monospace; word-break: break-all; background: var(--surface-2); border-radius: 10px; padding: 12px; }
+#toast { position: fixed; right: 16px; bottom: 16px; background: var(--side); color: #fff; padding: 11px 15px; border-radius: 12px; font-weight: 600; }
+</style>
+</head>
+<body>
+<header><div class="in"><div class="mark">P</div><div><h1>Pixberry License Manager</h1><small>Private: keep this file and your key backup on your own computer only.</small></div></div></header>
+<main>
+  <section class="card" id="keysCard">
+    <h2>1. Your signing key</h2>
+    <div id="keysBody"></div>
+  </section>
+
+  <div class="cols">
+    <form class="card" id="issueForm">
+      <h2>2. Create or renew a licence</h2>
+      <input type="hidden" id="fid">
+      <label>Café name<input id="fcafe" required maxlength="80" placeholder="Bud Café"></label>
+      <label>Website it will run on<input id="fdomain" required maxlength="120" placeholder="pixberryerp.rf.gd"></label>
+      <div class="g2">
+        <label>Plan<select id="fplan"><option>Yearly</option><option>Half-yearly</option><option>Monthly</option><option>Lifetime</option></select></label>
+        <label>Starts on<input id="fstart" type="date" required></label>
+        <label>Length<select id="flen"><option value="12">1 year</option><option value="24">2 years</option><option value="6">6 months</option><option value="1">1 month</option><option value="1200">100 years (lifetime)</option></select></label>
+        <label>Ends on<input id="fexp" type="date" required></label>
+      </div>
+      <div class="g2"><label>Customer phone<input id="fphone" maxlength="20"></label><label>Amount received (₹)<input id="famount" type="number" min="0" step="any"></label></div>
+      <button class="btn primary" id="issueBtn">Create licence key</button>
+      <div id="issueOut" hidden></div>
+    </form>
+    <section class="card">
+      <h2>How it works</h2>
+      <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:6px">
+        <li><b>Once:</b> create your signing key above and download <b>license_key.php</b>. Upload it into each café's <code>htdocs</code> folder, next to <code>admin.php</code>.</li>
+        <li><b>Back up your key</b> (button above). If you lose it, you can't renew existing cafés. Keep the backup private: anyone with it can create licences.</li>
+        <li>For each café, fill in the form with their exact website address and press <b>Create licence key</b>. Send them the key (WhatsApp or email).</li>
+        <li>The café owner pastes it in <b>Setup → Subscription</b> (or on the lock screen) and presses <b>Activate</b>.</li>
+        <li>Before it ends, press <b>Renew</b> in the list below. The new year starts from the old end date, so early renewals aren't lost.</li>
+      </ol>
+      <p class="hint">Cafés see a reminder 30 days before expiry. After expiry they get 7 grace days, then billing and QR ordering pause until they activate a renewal key. New installs run a 14-day free trial.</p>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between"><h2>3. Your cafés</h2><input id="search" placeholder="Search café or website" style="max-width:260px"></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="tbl" id="list"></div>
+  </section>
+</main>
+<div id="toast" hidden></div>
+<script>
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const toast = m => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, 3500); };
+  const KEY = 'pixberry.license-manager.v1';
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { keys: null, licences: [] }; } catch { return { keys: null, licences: [] }; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { toast('This browser blocked saving. Download a backup now.'); } };
+  let state = load();
+  const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const addMonths = (iso, m) => { const d = new Date(iso + 'T12:00:00'); const day = d.getDate(); d.setMonth(d.getMonth() + m); if (d.getDate() !== day) d.setDate(0); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); };
+  const daysLeft = iso => Math.round((new Date(iso + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5);
+  const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const b64uText = str => b64u(new TextEncoder().encode(str));
+  const download = (name, text, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  const copy = async text => { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Select the key and copy it manually'); } };
+
+  if (!window.crypto?.subtle) { $('#keysBody').innerHTML = '<p class="banner bad">This browser can\'t create signing keys. Open this file in an up-to-date Chrome, Edge or Firefox.</p>'; }
+
+  // ---------- keys ----------
+  async function createKeys() {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const priv = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    const spki = await crypto.subtle.exportKey('spki', kp.publicKey);
+    const b64 = btoa(String.fromCharCode(...new Uint8Array(spki)));
+    const pem = '-----BEGIN PUBLIC KEY-----\n' + b64.match(/.{1,64}/g).join('\n') + '\n-----END PUBLIC KEY-----';
+    state.keys = { priv, pem, created: today() };
+    save(); drawKeys();
+    toast('Signing key created. Download license_key.php and a backup now.');
+  }
+  const pubPhp = () => `<?php\n// Pixberry licence public key, created by your License Manager on ${state.keys.created}.\n// It can only CHECK licence keys, not create them. Upload this file into the café's htdocs folder.\nconst PB_LICENSE_PUBKEY = <<<'PEM'\n${state.keys.pem}\nPEM;\n`;
+  function drawKeys() {
+    const k = state.keys;
+    $('#keysBody').innerHTML = k ? `<p class="banner ok">Signing key ready (created ${esc(k.created)}). ${state.licences.length} licence(s) issued.</p>
+      <div class="row"><button class="btn violet" id="dlPub" type="button">Download license_key.php (for café websites)</button><button class="btn" id="dlBackup" type="button">Back up key &amp; customer list</button><label class="btn" style="display:inline-flex">Restore backup<input type="file" id="restore" accept="application/json" hidden></label></div>
+      <p class="hint">license_key.php is safe to upload: it can only check keys. The backup file is secret: it can create licences.</p>`
+      : `<p class="hint">Create your key once. Everything stays in this browser on this computer.</p><div class="row"><button class="btn primary" id="mkKeys" type="button">Create my signing key</button><label class="btn" style="display:inline-flex">Restore from a backup<input type="file" id="restore" accept="application/json" hidden></label></div>`;
+    $('#mkKeys') && ($('#mkKeys').onclick = () => createKeys().catch(e => toast('Could not create key: ' + e.message)));
+    $('#dlPub') && ($('#dlPub').onclick = () => download('license_key.php', pubPhp()));
+    $('#dlBackup') && ($('#dlBackup').onclick = () => download(`pixberry-license-backup-${today()}.json`, JSON.stringify({ app: 'pixberry-license-manager', ...state }, null, 2), 'application/json'));
+    $('#restore').onchange = async e => {
+      try { const d = JSON.parse(await e.target.files[0].text()); if (!d.keys?.priv || !Array.isArray(d.licences)) throw new Error('not a License Manager backup');
+        if (state.keys && state.keys.pem !== d.keys.pem && !confirm('This replaces your current signing key and customer list. Continue?')) return;
+        state = { keys: d.keys, licences: d.licences }; save(); drawKeys(); drawList(); toast('Backup restored');
+      } catch (err) { toast('Restore failed: ' + err.message); }
+    };
+  }
+
+  // ---------- issue / renew ----------
+  async function sign(payload) {
+    const key = await crypto.subtle.importKey('jwk', state.keys.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const head = 'PBX1.' + b64uText(JSON.stringify(payload));
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(head));
+    return head + '.' + b64u(sig);
+  }
+  const syncExp = () => { if ($('#fstart').value) $('#fexp').value = addMonths($('#fstart').value, Number($('#flen').value)); };
+  $('#fstart').value = today(); syncExp();
+  $('#fstart').onchange = syncExp; $('#flen').onchange = syncExp;
+  $('#issueForm').onsubmit = async e => {
+    e.preventDefault();
+    if (!state.keys) { toast('Create your signing key first (step 1)'); return; }
+    const domain = $('#fdomain').value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) && domain !== 'localhost') { toast('Enter the website like pixberryerp.rf.gd'); return; }
+    const id = $('#fid').value || ('PB-' + Date.now().toString(36).toUpperCase().slice(-6));
+    const payload = { v: 1, lid: id, cafe: $('#fcafe').value.trim(), domain, plan: $('#fplan').value, start: $('#fstart').value, exp: $('#fexp').value, iat: today() };
+    if (payload.exp < payload.start) { toast('The end date is before the start date'); return; }
+    const key = await sign(payload);
+    const rec = { ...payload, phone: $('#fphone').value.trim(), key, history: [] };
+    const old = state.licences.find(l => l.lid === id);
+    if (old) { rec.history = [...(old.history || []), { exp: old.exp, iat: old.iat, amount: old.amount }]; Object.assign(old, rec, { amount: Number($('#famount').value) || 0 }); }
+    else state.licences.push({ ...rec, amount: Number($('#famount').value) || 0 });
+    save(); drawList(); drawKeys();
+    const msg = `Hello ${payload.cafe}! Your Pixberry ${payload.plan} subscription is active until ${payload.exp}.\n\nOpen your admin page → Setup → Subscription, paste this licence key and press Activate:\n\n${key}`;
+    $('#issueOut').hidden = false;
+    $('#issueOut').innerHTML = `<p class="banner ok">${old ? 'Renewal' : 'Licence'} key for <b>${esc(payload.cafe)}</b> · ${esc(payload.domain)} · valid until <b>${esc(payload.exp)}</b></p><div class="out" id="keyOut">${esc(key)}</div>
+      <div class="row"><button class="btn violet" type="button" id="cpKey">Copy key</button><button class="btn" type="button" id="cpMsg">Copy message for WhatsApp</button>${rec.phone ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/91${esc(rec.phone.replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>` : ''}<button class="btn" type="button" id="newOne">New café</button></div>`;
+    $('#cpKey').onclick = () => copy(key); $('#cpMsg').onclick = () => copy(msg);
+    $('#newOne').onclick = resetForm;
+  };
+  function resetForm() { $('#issueForm').reset(); $('#fid').value = ''; $('#fstart').value = today(); syncExp(); $('#issueOut').hidden = true; $('#issueBtn').textContent = 'Create licence key'; $('#fdomain').readOnly = false; }
+  function startRenew(l) {
+    $('#fid').value = l.lid; $('#fcafe').value = l.cafe; $('#fdomain').value = l.domain; $('#fdomain').readOnly = true; $('#fplan').value = l.plan; $('#fphone').value = l.phone || ''; $('#famount').value = '';
+    // the new period starts the day after the current end, or today if it has already ended
+    const d = new Date((daysLeft(l.exp) >= 0 ? l.exp : today()) + 'T12:00:00'); if (daysLeft(l.exp) >= 0) d.setDate(d.getDate() + 1);
+    $('#fstart').value = d.toISOString().slice(0, 10); syncExp();
+    $('#issueBtn').textContent = `Create renewal key for ${l.cafe}`; $('#issueOut').hidden = true;
+    $('#issueForm').scrollIntoView({ behavior: 'smooth' }); $('#famount').focus();
+  }
+
+  // ---------- list ----------
+  function drawList() {
+    const q = $('#search').value.trim().toLowerCase();
+    const rows = state.licences.filter(l => !q || (l.cafe + ' ' + l.domain).toLowerCase().includes(q)).sort((a, b) => a.exp.localeCompare(b.exp));
+    const all = state.licences;
+    const soon = all.filter(l => daysLeft(l.exp) >= 0 && daysLeft(l.exp) <= 30).length, ended = all.filter(l => daysLeft(l.exp) < 0).length;
+    const year = new Date().getFullYear();
+    const income = all.reduce((s, l) => s + [{ amount: l.amount, iat: l.iat }, ...(l.history || [])].filter(h => (h.iat || '').startsWith(String(year))).reduce((a, h) => a + (Number(h.amount) || 0), 0), 0);
+    $('#kpis').innerHTML = `<div class="kpi"><span>Cafés</span><b>${all.length}</b></div><div class="kpi"><span>Active</span><b>${all.length - ended}</b></div><div class="kpi"><span>Renew within 30 days</span><b>${soon}</b></div><div class="kpi"><span>Ended</span><b>${ended}</b></div><div class="kpi"><span>Received in ${year}</span><b>₹${income.toLocaleString('en-IN')}</b></div>`;
+    $('#list').innerHTML = rows.length ? `<table><thead><tr><th>Café</th><th>Website</th><th>Plan</th><th>Ends</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(l => { const d = daysLeft(l.exp);
+      const chip = d < 0 ? `<span class="chip bad">Ended ${-d}d ago</span>` : d <= 30 ? `<span class="chip warn">${d} days left</span>` : `<span class="chip ok">${d} days left</span>`;
+      return `<tr><td><b>${esc(l.cafe)}</b><div class="hint">${esc(l.lid)}${l.phone ? ' · ' + esc(l.phone) : ''}</div></td><td>${esc(l.domain)}</td><td>${esc(l.plan)}</td><td>${esc(l.exp)}</td><td>${chip}</td>
+        <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm primary" data-renew="${esc(l.lid)}">Renew</button><button class="btn sm" data-copy="${esc(l.lid)}">Copy key</button><button class="btn sm danger" data-del="${esc(l.lid)}">✕</button></div></td></tr>`; }).join('')}</tbody></table>`
+      : '<p class="hint">No licences yet. Create one with the form above.</p>';
+  }
+  $('#list').onclick = e => {
+    const r = e.target.closest('[data-renew]'), c = e.target.closest('[data-copy]'), d = e.target.closest('[data-del]');
+    if (r) startRenew(state.licences.find(l => l.lid === r.dataset.renew));
+    if (c) copy(state.licences.find(l => l.lid === c.dataset.copy).key);
+    if (d && confirm('Remove this café from your list? (Their current key keeps working until it ends.)')) { state.licences = state.licences.filter(l => l.lid !== d.dataset.del); save(); drawList(); }
+  };
+  $('#search').oninput = drawList;
+  if (window.crypto?.subtle) drawKeys();
+  drawList();
+})();
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@ if (!is_file(__DIR__ . '/config.php')) {
     require __DIR__ . '/config.php';
 }
 date_default_timezone_set(defined('PB_TZ') ? PB_TZ : 'Asia/Kolkata');
+if (is_file(__DIR__ . '/license_key.php')) require_once __DIR__ . '/license_key.php';   // your public key from the License Manager
 
 const PB_DEFAULTS = [
     'cafe_name' => 'My Café', 'logo' => '', 'title' => 'MENU', 'welcome' => 'Welcome to {cafe}',
@@ -15,8 +16,10 @@ const PB_DEFAULTS = [
     'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
     'gst' => 5, 'gst_mode' => 'exclusive', 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
-    'loyalty_per_100' => 1, 'schema_v' => 1,
+    'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '',
 ];
+const PB_TRIAL_DAYS = 14;   // days a new install runs before it needs a licence key
+const PB_GRACE_DAYS = 7;    // days after expiry before the app locks
 
 function db(): PDO {
     static $pdo = null;
@@ -192,4 +195,51 @@ function staff_order(array $o): array {
     return public_order($o) + ['id' => (int)$o['id'], 'method' => $o['method'], 'waiter_called' => (bool)$o['waiter_called'], 'distance_m' => $o['distance_m'] === null ? null : (int)$o['distance_m'],
             'source' => $o['source'], 'customer' => $o['customer'], 'phone' => $o['phone'] ?? '', 'kot' => (int)($o['kot'] ?? 1),
             'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z'];
+}
+
+// ---------- subscription licence ----------
+// A licence key is "PBX1.<payload>.<signature>": the payload (café, website, plan, expiry) is signed with the
+// provider's private key in the License Manager; this app only holds the public key, so it can check keys but not make them.
+function b64u_dec(string $s): string|false { return base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4), true); }
+/** WebCrypto signs ECDSA as raw r||s; OpenSSL wants DER. */
+function ecdsa_raw_to_der(string $raw): string {
+    $int = function (string $x): string { $x = ltrim($x, "\0"); if ($x === '' || ord($x[0]) > 0x7f) $x = "\0" . $x; return "\x02" . chr(strlen($x)) . $x; };
+    $seq = $int(substr($raw, 0, 32)) . $int(substr($raw, 32, 32));
+    return "\x30" . chr(strlen($seq)) . $seq;
+}
+function site_host(): string { return strtolower(preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? ''))); }
+/** Returns [payload|null, error|null]. */
+function license_decode(string $key): array {
+    $key = preg_replace('/\s+/', '', $key);
+    if (!defined('PB_LICENSE_PUBKEY')) return [null, 'This site is missing license_key.php from your software provider.'];
+    if (!function_exists('openssl_verify')) return [null, 'This server has no OpenSSL, so licences cannot be checked. Ask your host to enable it.'];
+    $p = explode('.', $key);
+    if (count($p) !== 3 || $p[0] !== 'PBX1') return [null, 'That is not a Pixberry licence key. Copy the whole key, starting with PBX1.'];
+    $raw = b64u_dec($p[2]); $json = b64u_dec($p[1]);
+    if ($raw === false || strlen($raw) !== 64 || $json === false) return [null, 'The licence key is incomplete. Copy it again.'];
+    if (openssl_verify($p[0] . '.' . $p[1], ecdsa_raw_to_der($raw), PB_LICENSE_PUBKEY, OPENSSL_ALGO_SHA256) !== 1) return [null, 'This licence key is not valid (signature check failed).'];
+    $d = json_decode($json, true);
+    if (!is_array($d) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($d['exp'] ?? ''))) return [null, 'This licence key is damaged.'];
+    $dom = strtolower(trim((string)($d['domain'] ?? '*')));
+    $host = site_host();
+    if ($dom !== '*' && $host !== $dom && $host !== 'www.' . $dom) return [null, "This licence is for {$dom}, not {$host}."];
+    return [$d, null];
+}
+function license_state(): array {
+    static $st = null;
+    if ($st !== null) return $st;
+    $s = settings();
+    $today = strtotime(date('Y-m-d'));
+    [$d, $err] = $s['license_key'] !== '' ? license_decode($s['license_key']) : [null, null];
+    if ($d) {
+        $left = (int)round((strtotime($d['exp']) - $today) / 86400);
+        $status = $left >= 0 ? ($left <= 30 ? 'expiring' : 'active') : ($left >= -PB_GRACE_DAYS ? 'grace' : 'expired');
+        return $st = ['status' => $status, 'locked' => $status === 'expired', 'days_left' => $left, 'exp' => $d['exp'], 'cafe' => (string)($d['cafe'] ?? ''),
+                      'plan' => (string)($d['plan'] ?? 'Yearly'), 'domain' => (string)($d['domain'] ?? '*'), 'id' => (string)($d['lid'] ?? ''), 'grace_days' => PB_GRACE_DAYS, 'error' => null];
+    }
+    // no (valid) licence yet: free trial from the first day the app ran
+    if ($s['trial_start'] === '') { $s['trial_start'] = date('Y-m-d'); save_settings(['trial_start' => $s['trial_start']]); }
+    $left = PB_TRIAL_DAYS - (int)round(($today - strtotime($s['trial_start'])) / 86400);
+    return $st = ['status' => $left >= 0 ? 'trial' : 'expired', 'locked' => $left < 0, 'days_left' => $left, 'exp' => date('Y-m-d', strtotime($s['trial_start']) + PB_TRIAL_DAYS * 86400),
+                  'cafe' => '', 'plan' => 'Free trial', 'domain' => site_host(), 'id' => '', 'grace_days' => PB_GRACE_DAYS, 'error' => $err];
 }
