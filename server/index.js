@@ -38,6 +38,17 @@ function createApp() {
   // ---------- Staff API ----------
   const api = express.Router();
   api.use(A.authenticate);
+  // Labels-only build: no sign-in. Anyone who opens the app gets a built-in "labels" user, and the API
+  // answers only the few calls the Product labels screen makes; everything else is turned off.
+  if (U.LABELS_ONLY) {
+    const OPEN = [['GET', '/auth/me'], ['GET', '/settings'], ['PUT', '/settings/labels'], ['GET', '/items']];
+    const LABELS_USER = { id: null, name: 'Pixberry', username: 'labels', role: 'labels', permissions: ['menu.manage'], branch_id: null };
+    api.use((req, _res, next) => {
+      if (!OPEN.some(([m, p]) => req.method === m && req.path === p)) return next(U.httpError(404, 'This feature is turned off'));
+      if (!req.user) req.user = LABELS_USER;
+      next();
+    });
+  }
   // Branch context: X-Branch header / ?branch=, else the user's branch, else the first active branch
   api.use((req, _res, next) => {
     const want = Number(req.get('x-branch') || req.query.branch_id) || req.user?.branch_id || null;

@@ -21,6 +21,15 @@ export async function loadMe() {
   if (!session.branch || !session.me.branches.some(b => b.id === session.branch)) setBranch(session.me.user.branch_id || session.me.branches[0]?.id);
   return session.me;
 }
+// Labels-only build: the server lets the app in without a username and password.
+export async function openWithoutSignIn() {
+  try {
+    const me = await request('GET', '/api/auth/me');
+    if (!me.labels_only) return false;
+    session.me = me; setCurrency(me.currency);
+    return true;
+  } catch { return false; }
+}
 export function setBranch(id) { session.branch = Number(id) || null; store.set('pb.branch', session.branch); }
 export function logout(callServer = true) {
   if (callServer && session.token) api('POST', '/auth/logout').catch(() => {});

@@ -1,6 +1,6 @@
 // Pixberry ERP — back office shell: navigation, router, live events, notifications, offline queue.
 import { esc, $, $$, toast, store, ago } from '/assets/lib.js';
-import { session, api, loadMe, setBranch, logout, renderLogin, connectEvents, can, chime } from '/assets/staff.js';
+import { session, api, loadMe, openWithoutSignIn, setBranch, logout, renderLogin, connectEvents, can, chime } from '/assets/staff.js';
 
 const NAV = [
   ['Operate'],
@@ -35,7 +35,7 @@ export async function getSettings(force = false) { if (!ctx.settings || force) c
 
 let cleanup = null, notifs = [];
 async function start() {
-  if (!session.token) return renderLogin($('#login'), 'Café back office', start);
+  if (!session.token && !(await openWithoutSignIn())) return renderLogin($('#login'), 'Café back office', start);
   try { await loadMe(); } catch { return renderLogin($('#login'), 'Café back office', start); }
   $('#shell').hidden = false;
   if (store.get('pb.theme')) document.documentElement.dataset.theme = store.get('pb.theme');
@@ -87,6 +87,7 @@ function renderTop() {
   $('#bell').onclick = toggleNotifs;
   if (labelsOnly()) { $('#clockBtn').remove(); $('#bell').remove(); $('#branchSel')?.remove(); }
   $('#userBtn').onclick = userMenu;
+  if (labelsOnly()) $('#userBtn').remove(); // no sign-in, so no account menu
 }
 async function userMenu() {
   const { modal, fieldsHtml, readFields } = await import('/admin/ui.js');
