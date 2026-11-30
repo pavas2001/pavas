@@ -138,6 +138,25 @@ Phones, cubes and the location check all need an **https** address. Any host tha
 
 The health check is at `/healthz`. Run one copy (replica) only, because the database is a single SQLite file.
 
+### Many cafés on one domain (`cafename.pixberry.com` and `app.pixberry.com`)
+
+Each café runs its own copy of the server, with its own volume and database, on its own subdomain. Customers, QR codes and staff screens use `cafename.pixberry.com`.
+
+`app.pixberry.com` is the front door for owners and staff. They enter their café code and are sent to their café's admin/POS, kitchen display, staff app or counter display. The page checks that the café's server answers (`/api/public/cafe`, which returns only the café's name and logo) before sending anyone there, and remembers recently used cafés in that browser. A link like `app.pixberry.com/?cafe=bluemoon` opens a café directly. The code is in [`portal/`](portal/). It has no dependencies and no database.
+
+1. **DNS** (for example in Cloudflare): `app` and a wildcard `*` record, both as CNAMEs to the targets Railway shows. Leave them unproxied (grey cloud) so Railway can issue the certificates.
+2. **Portal service:** in the same Railway project, add a service from this repository with **Root Directory** `/portal` and **Config file** `/portal/railway.json`. Add the domain `app.pixberry.com`. No volume is needed.
+3. **Each café:** add a service from this repository as described above, with its own `/data` volume, and add its domain `cafename.pixberry.com`. Put that address in **Settings › Café profile › Public URL**.
+
+| Portal variable | Default | |
+| --- | --- | --- |
+| `PIXBERRY_DOMAIN` | `pixberry.com` | Main domain. Cafés live at `<code>.<domain>`. |
+| `PIXBERRY_CAFE_URL` | `https://{cafe}.<domain>` | Where a café lives; `{cafe}` is replaced by the code. For local testing, `http://localhost:3000`. |
+| `PIXBERRY_RESERVED` | — | Extra comma-separated codes that can never be a café (`app`, `www`, `api`, `admin` and similar are always reserved). |
+| `PORT` | `3100` | HTTP port |
+
+Run it locally with `node portal/server.js`.
+
 **Or run it on the café's own PC instead of the cloud.** [`windows/`](windows/README.md) has a Windows installer that sets Pixberry up as a service there (auto-starts on boot, restarts on its own if it crashes), with an extra backup and an optional automatic shutdown once the café's opening hours say it's closed — so the PC doesn't need to stay on, or even be left running, outside those hours. A Cloudflare Tunnel from that same PC gives it the https address phones and cubes need, with no router port-forwarding and no monthly server bill. Build the installer from GitHub: **Actions › Windows installer**.
 
 ## Configuration (environment variables)
@@ -182,6 +201,7 @@ firmware/
   signal-cube/    ESP32-C3 firmware for the Signal Cube (PlatformIO)
 mobile/           Android/iPhone store app (Capacitor)
 windows/          Windows installer: runs Pixberry as a service on the café's own PC
+portal/           app.pixberry.com: "Find your café" page that sends owners to their café's subdomain
 Dockerfile, railway.json   cloud hosting
 test/             API + geofence tests (npm test)
 ```

@@ -86,6 +86,13 @@ function progressOf(o) {
   return 'new';
 }
 
+// Café name and logo, for the app.pixberry.com "Find your café" page. Only what receipts already show.
+r.get('/cafe', (_req, res) => {
+  const cafe = getSetting('cafe');
+  res.setHeader('cache-control', 'public, max-age=300');
+  res.json({ pixberry: true, name: cafe.name, logo_url: cafe.logo_url || '' });
+});
+
 // GET menu + context for a table QR
 r.get('/t/:token', (req, res) => {
   const { table, target, branch } = loadTable(req.params.token);

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#6b2fa0">
+  <meta name="description" content="Sign in to your café on Pixberry.">
+  <title>Pixberry — Find your café</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/portal.css">
+</head>
+<body data-domain="{{DOMAIN}}">
+  <main class="wrap">
+    <a class="brand" href="https://{{DOMAIN}}"><img src="/icon.svg" alt="" width="36" height="36"><span>Pixberry</span></a>
+
+    <section class="card" id="find">
+      <h1>Find your café</h1>
+      <p class="muted">Enter your café code to sign in to your POS, kitchen display or staff app.</p>
+
+      <div id="recent" hidden>
+        <h2>Recently used</h2>
+        <ul id="recent-list" class="recent"></ul>
+        <div class="or"><span>or enter another café</span></div>
+      </div>
+
+      <form id="form" novalidate>
+        <label for="code">Café code</label>
+        <div class="field" id="field">
+          <input id="code" name="cafe" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"
+                 placeholder="bluemoon" maxlength="120" aria-describedby="hint error" required>
+          <span class="suffix">.{{DOMAIN}}</span>
+        </div>
+        <p id="error" class="error" role="alert" hidden></p>
+        <p id="hint" class="hint">Your code is the first part of your café’s address. For <b>bluemoon</b>.{{DOMAIN}}, it’s <b>bluemoon</b>.</p>
+        <button class="btn primary lg block" id="go" type="submit">Continue</button>
+      </form>
+    </section>
+
+    <section class="card" id="found" hidden aria-live="polite">
+      <div class="cafe">
+        <div class="logo" id="cafe-logo" aria-hidden="true"></div>
+        <div>
+          <h1 id="cafe-name"></h1>
+          <a class="muted url" id="cafe-url" href="#"></a>
+        </div>
+      </div>
+      <p class="muted">Where do you want to go?</p>
+      <nav class="dests" id="dests">
+        <a class="dest primary" data-path="/admin"><b>Admin &amp; POS</b><span>Billing, orders, menu, stock and reports</span></a>
+        <a class="dest" data-path="/kds"><b>Kitchen display</b><span>Orders for the kitchen screen</span></a>
+        <a class="dest" data-path="/signal/app"><b>Staff app</b><span>Table requests on waiters’ phones</span></a>
+        <a class="dest" data-path="/signal"><b>Counter display</b><span>Live table requests on a big screen</span></a>
+      </nav>
+      <button class="btn ghost block" id="change" type="button">Not your café? Enter another code</button>
+    </section>
+
+    <p class="foot">Want Pixberry for your café? <a href="https://{{DOMAIN}}">Learn more</a></p>
+  </main>
+  <script src="/portal.js"></script>
+</body>
+</html>

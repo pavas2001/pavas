@@ -1,0 +1,10 @@
+# app.pixberry.com ("Find your café"). No dependencies and no database, so no volume is needed.
+FROM node:22-slim
+ENV NODE_ENV=production PORT=3100 TRUST_PROXY=1
+WORKDIR /app
+COPY server.js package.json ./
+COPY public ./public
+USER node
+EXPOSE 3100
+HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3100)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "server.js"]

@@ -1,0 +1,9 @@
+{
+  "name": "pixberry-portal",
+  "version": "1.0.0",
+  "description": "app.pixberry.com: the Find your café page that sends owners and staff to their café's own subdomain.",
+  "private": true,
+  "main": "server.js",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node server.js" }
+}
