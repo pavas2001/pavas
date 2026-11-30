@@ -124,6 +124,7 @@
     const tax = Math.round(base * r * 100) / 100; return { sub, discount, tax, total: Math.round((base + tax) * 100) / 100 };
   }
   const upiUri = o => ME.upi_id ? `upi://pay?pa=${encodeURIComponent(ME.upi_id)}&pn=${encodeURIComponent(ME.cafe)}&am=${o.total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + o.number)}` : '';
+  const halves = tax => { const cg = Math.floor(Math.round(tax * 100) / 2) / 100; return [cg, Math.round((tax - cg) * 100) / 100]; };
   const qrSvg = text => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
 
   // ---------- printing (80 mm thermal friendly) ----------
@@ -147,7 +148,7 @@
       <table><tr><td>Bill #${o.number}</td><td class="r">${fmtDate(o.created_at)}</td></tr><tr><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr>
       ${o.customer || o.phone ? `<tr><td colspan="2">${esc(o.customer || '')} ${esc(o.phone || '')}</td></tr>` : ''}</table><hr>
       <table>${rows}</table><hr><table><tr><td>Subtotal</td><td class="r">${money2(o.sub)}</td></tr>${o.discount ? `<tr><td>Discount</td><td class="r">−${money2(o.discount)}</td></tr>` : ''}
-      ${o.tax ? `<tr><td>CGST ${gst.rate / 2}%</td><td class="r">${money2(o.tax / 2)}</td></tr><tr><td>SGST ${gst.rate / 2}%</td><td class="r">${money2(o.tax / 2)}</td></tr>` : ''}
+      ${o.tax ? `<tr><td>CGST ${gst.rate / 2}%</td><td class="r">${money2(halves(o.tax)[0])}</td></tr><tr><td>SGST ${gst.rate / 2}%</td><td class="r">${money2(halves(o.tax)[1])}</td></tr>` : ''}
       <tr class="big"><td>TOTAL</td><td class="r">${money2(o.total)}</td></tr>${gst.mode === 'inclusive' ? '<tr><td colspan="2">(prices include GST)</td></tr>' : ''}${pays}</table>
       ${!o.paid && ME.upi_id ? `<hr><div class="c">Scan to pay by UPI<div class="qr">${qrSvg(upiUri(o))}</div>${esc(ME.upi_id)}</div>` : ''}
       <hr><div class="c">${esc(b.footer || 'Thank you!')}</div>`;
@@ -176,31 +177,30 @@
     document.body.append(ov);
     return { el: ov.firstElementChild, close };
   }
-  async function palette() {
-    if (!ME) return;
+  function palette() {
+    if (!ME || $('.palette')) return;
     const ov = document.createElement('div'); ov.className = 'overlay';
     ov.innerHTML = `<div class="palette"><input placeholder="Jump to a screen, table, bill number or dish…" aria-label="Search"><ul></ul></div>`;
     document.body.append(ov);
     const inp = $('input', ov), ul = $('ul', ov);
     let items = allowed().map(([k, l]) => ({ label: l, hint: 'Screen', go: () => { location.hash = k; } }));
-    if (ME.areas.includes('counter')) {
-      try {
-        const f = await api('floor');
-        items = items.concat(f.tables.map(t => ({ label: `Table ${t.label}`, hint: t.order ? `Open bill · ${money(t.order.total)}` : 'Free', go: () => openPos({ table: t.label }) })));
-        items.push({ label: 'New takeaway bill', hint: 'POS', go: () => openPos({ kind: 'takeaway' }) }, { label: 'New delivery bill', hint: 'POS', go: () => openPos({ kind: 'delivery' }) });
-      } catch { /* offline */ }
-    }
-    let sel = 0, list = items;
-    const draw = () => { ul.innerHTML = list.slice(0, 12).map((x, i) => `<li data-i="${i}" class="${i === sel ? 'on' : ''}">${esc(x.label)}<small>${esc(x.hint)}</small></li>`).join('') || '<li>No matches</li>'; };
-    const pick = i => { const x = list[i]; ov.remove(); if (x) x.go(); };
-    inp.oninput = () => { const q = inp.value.trim().toLowerCase(); sel = 0;
+    let sel = 0, list = items, pendingEnter = false, loading = ME.areas.includes('counter');
+    const draw = () => { ul.innerHTML = list.slice(0, 12).map((x, i) => `<li data-i="${i}" class="${i === sel ? 'on' : ''}">${esc(x.label)}<small>${esc(x.hint)}</small></li>`).join('') || `<li>${loading ? 'Loading tables…' : 'No matches'}</li>`; };
+    const pick = i => { const x = list[i]; if (!x && loading) { pendingEnter = true; return; } ov.remove(); if (x) x.go(); };
+    const filter = () => { const q = inp.value.trim().toLowerCase(); sel = 0;
       list = items.filter(x => (x.label + ' ' + x.hint).toLowerCase().includes(q));
       if (/^\d+$/.test(q)) list.unshift({ label: `Find bill #${q}`, hint: 'Bills', go: () => { location.hash = 'bills'; setTimeout(() => { const s = $('#bq'); if (s) { s.value = q; s.dispatchEvent(new Event('input')); } }, 300); } });
       draw(); };
+    inp.oninput = filter;
     inp.onkeydown = e => { if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, list.length - 1); draw(); e.preventDefault(); } if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); } if (e.key === 'Enter') pick(sel); if (e.key === 'Escape') ov.remove(); };
     ul.onclick = e => { const li = e.target.closest('[data-i]'); if (li) pick(Number(li.dataset.i)); };
     ov.onclick = e => { if (e.target === ov) ov.remove(); };
     draw(); inp.focus();
+    // tables load in the background; results refresh (and a waiting Enter completes) when they arrive
+    if (loading) api('floor').then(f => {
+      items = items.concat(f.tables.map(t => ({ label: `Table ${t.label}`, hint: t.order ? `Open bill · ${money(t.order.total)}` : 'Free', go: () => openPos({ table: t.label }) })),
+        [{ label: 'New takeaway bill', hint: 'POS', go: () => openPos({ kind: 'takeaway' }) }, { label: 'New delivery bill', hint: 'POS', go: () => openPos({ kind: 'delivery' }) }]);
+    }).catch(() => {}).finally(() => { loading = false; if (!document.body.contains(ov)) return; filter(); if (pendingEnter) pick(sel); });
   }
   $('#palBtn').onclick = palette;
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); } });
@@ -567,7 +567,7 @@
       const days = Object.entries(r.by.day).map(([d, v]) => ({ label: new Date(d + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }), value: v }));
       const hours = r.by.hour.map((v, i) => ({ label: i % 3 === 0 ? `${(i % 12) || 12}${i < 12 ? 'a' : 'p'}` : '', value: Math.round(v) })).slice(7, 24);
       $('#rv').innerHTML = `<div class="kpis"><div class="kpi hero"><div class="l">Net sales</div><div class="v">${money(r.gross)}</div><div class="d">${r.orders} paid bills</div></div><div class="kpi"><div class="l">Average bill</div><div class="v">${money(r.avg)}</div></div>
-        <div class="kpi"><div class="l">GST collected</div><div class="v">${money(r.tax)}</div><div class="d">CGST ${money(r.tax / 2)} + SGST ${money(r.tax / 2)}</div></div><div class="kpi"><div class="l">Discounts given</div><div class="v">${money(r.discount)}</div></div>
+        <div class="kpi"><div class="l">GST collected</div><div class="v">${money(r.tax)}</div><div class="d">CGST ${money(halves(r.tax)[0])} + SGST ${money(halves(r.tax)[1])}</div></div><div class="kpi"><div class="l">Discounts given</div><div class="v">${money(r.discount)}</div></div>
         <div class="kpi"><div class="l">Cancelled</div><div class="v">${r.cancelled}</div><div class="d">${money(r.cancelled_value)} value</div></div></div>
         <div class="card"><h2>Sales by day</h2>${days.length ? bars(days, { fmt: money }) : '<p class="faint">No paid bills in this range.</p>'}</div>
         <div class="g3"><div class="card"><h2>Payment methods</h2>${hbars(Object.entries(r.by.method), money)}</div><div class="card"><h2>By category</h2>${hbars(Object.entries(r.by.cat), money)}</div>

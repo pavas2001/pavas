@@ -71,7 +71,7 @@ function append_lines(array $o, array $in): array {
     [$sub, $tax, $total, $disc] = bill($sub, (float)$o['discount']);
     deduct_stock($lines);
     // new items go back to the kitchen
-    q("UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, kot = ?, status = IF(status IN ('ready','served'), 'new', status), updated_at = ? WHERE id = ?",
+    q("UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, kot = ?, status = 'new', updated_at = ? WHERE id = ?",
       [json_encode($all, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, $kot, now(), $o['id']]);
     return order_or_404((int)$o['id']);
 }
@@ -157,9 +157,13 @@ case 'request':
 // ================= Staff: session =================
 case 'login':
     if ($method !== 'POST') fail('POST only', 405);
-    start_session(); throttle('login', 8, 600);
-    $u = q('SELECT * FROM pb_staff WHERE username = ? AND active = 1', [(string)($b['username'] ?? '')])->fetch();
-    if (!$u || !password_verify((string)($b['password'] ?? ''), $u['pass_hash'])) fail('Incorrect username or password', 401);
+    start_session();
+    $uname = mb_strtolower(trim((string)($b['username'] ?? '')));
+    $kU = 'login:u:' . $uname; $kIp = 'login:ip:' . ($_SERVER['REMOTE_ADDR'] ?? '');
+    if (attempts($kU, 900) >= 10 || attempts($kIp, 900) >= 40) fail('Too many failed sign-ins. Wait 15 minutes and try again.', 429);
+    $u = q('SELECT * FROM pb_staff WHERE username = ? AND active = 1', [$uname])->fetch();
+    if (!$u || !password_verify((string)($b['password'] ?? ''), $u['pass_hash'])) { record_attempt($kU); record_attempt($kIp); fail('Incorrect username or password', 401); }
+    clear_attempts($kU);
     session_regenerate_id(true);
     $_SESSION['uid'] = (int)$u['id']; $_SESSION['csrf'] = token(24);
     out(['ok' => true]);
@@ -223,6 +227,10 @@ case 'order_lines':  // change quantities / remove lines on an unpaid bill
     $lines = json_decode($o['items'], true); $qtys = (array)($b['qtys'] ?? []); $keep = [];
     foreach ($lines as $i => $l) {
         $nq = array_key_exists($i, $qtys) ? max(0, min(50, (int)$qtys[$i])) : $l['qty'];
+        if ($nq > $l['qty']) {
+            $it = q('SELECT name, stock FROM pb_items WHERE id = ?', [$l['id']])->fetch();
+            if ($it && $it['stock'] !== null && (int)$it['stock'] < $nq - $l['qty']) fail("Only {$it['stock']} more × {$it['name']} in stock.", 409);
+        }
         if ($nq !== $l['qty']) deduct_stock([['id' => $l['id'], 'qty' => abs($nq - $l['qty'])]], $nq < $l['qty'] ? 1 : -1);
         if ($nq > 0) { $l['qty'] = $nq; $keep[] = $l; }
     }
@@ -252,6 +260,13 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     }
     $paid = array_sum(array_column($pays, 'amount'));
     if ($paid + 0.009 < $total) fail('Payments (' . number_format($paid, 2) . ') are less than the bill total (' . number_format($total, 2) . ').');
+    // record what the café actually kept: the change handed back comes off cash first, then the last payment
+    $change = round($paid - $total, 2);
+    if ($change > 0) {
+        $order = array_merge(array_keys(array_filter($pays, fn($p) => $p['method'] === 'Cash')), array_reverse(array_keys($pays)));
+        foreach (array_unique($order) as $i) { if ($change <= 0) break; $cut = min($change, $pays[$i]['amount']); $pays[$i]['amount'] = round($pays[$i]['amount'] - $cut, 2); $change = round($change - $cut, 2); }
+        $pays = array_values(array_filter($pays, fn($p) => $p['amount'] > 0));
+    }
     $methodLabel = count(array_unique(array_column($pays, 'method'))) > 1 ? 'Split' : ($pays[0]['method'] ?? '');
     q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, paid_at = ?, status = 'served', bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
       [$methodLabel, json_encode($pays), $disc, $tax, $total, now(), now(), $o['id']]);
@@ -322,9 +337,10 @@ case 'report':
         header("Content-Disposition: attachment; filename=\"sales-$from-to-$to.csv\"");
         $f = fopen('php://output', 'w');
         fputcsv($f, ['Date', 'Bill no', 'Type', 'Table', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'GST', 'Total', 'Payment', 'Status', 'Source']);
-        foreach ($rows as $o) fputcsv($f, [$o['day'], $o['number'], $o['kind'], $o['table_label'], $o['customer'], $o['phone'],
+        $cell = fn($v) => is_string($v) && $v !== '' && strpos("=+-@\t\r", $v[0]) !== false ? "'" . $v : $v;
+        foreach ($rows as $o) fputcsv($f, array_map($cell, [$o['day'], $o['number'], $o['kind'], $o['table_label'], $o['customer'], $o['phone'],
             implode('; ', array_map(fn($l) => $l['qty'] . 'x ' . $l['name'], json_decode($o['items'], true))), $o['sub'], $o['discount'], $o['tax'], $o['total'],
-            implode(' + ', array_map(fn($p) => $p['method'] . ' ' . $p['amount'], payments_of($o))), $o['paid'] ? 'paid' : $o['status'], $o['source']]);
+            implode(' + ', array_map(fn($p) => $p['method'] . ' ' . $p['amount'], payments_of($o))), $o['paid'] ? 'paid' : $o['status'], $o['source']]));
         exit;
     }
     $paid = array_values(array_filter($rows, fn($o) => $o['paid']));
@@ -358,7 +374,7 @@ case 'item_save':
     $diet = in_array($b['diet'] ?? '', ['veg', 'egg', 'nonveg'], true) ? $b['diet'] : 'veg';
     $stock = ($b['stock'] ?? '') === '' || $b['stock'] === null ? null : max(0, (int)$b['stock']);
     $vals = [$name, mb_substr(trim((string)($b['desc'] ?? '')), 0, 200), round($price, 2), mb_substr(trim((string)($b['cat'] ?? '')), 0, 40) ?: 'Menu', $diet,
-             !empty($b['sold_out']) && !($stock !== null && $stock > 0) ? 1 : 0, $stock, max(0, (int)($b['low_stock'] ?? 5))];
+             $stock === 0 ? 1 : ($stock !== null && $stock > 0 ? 0 : (!empty($b['sold_out']) ? 1 : 0)), $stock, max(0, (int)($b['low_stock'] ?? 5))];
     if (!empty($b['id'])) { q('UPDATE pb_items SET name=?, descr=?, price=?, cat=?, diet=?, sold_out=?, stock=?, low_stock=? WHERE id=?', [...$vals, (int)$b['id']]); $id = (int)$b['id']; }
     else { q('INSERT INTO pb_items (name, descr, price, cat, diet, sold_out, stock, low_stock) VALUES (?,?,?,?,?,?,?,?)', $vals); $id = (int)db()->lastInsertId(); }
     out(item_row(q('SELECT * FROM pb_items WHERE id = ?', [$id])->fetch()));
@@ -368,7 +384,9 @@ case 'items_import':  // paste a menu: name, price, category, diet, description 
     $n = 0; $u = 0; $errors = [];
     foreach (preg_split('/\r?\n/', (string)($b['csv'] ?? '')) as $i => $line) {
         if (trim($line) === '' || ($i === 0 && preg_match('/^\s*name\s*,/i', $line))) continue;
-        $c = str_getcsv($line);
+        $c = str_contains($line, "\t") ? array_map('trim', explode("\t", $line)) : str_getcsv($line);
+        // "1,200" written without quotes: price split into "1" and "200"
+        if (!str_contains($line, "\t") && preg_match('/^\s*\d{1,3}\s*$/', $c[1] ?? '') && preg_match('/^\d{3}(\.\d+)?$/', trim($c[2] ?? ''))) { $c[1] = trim($c[1]) . trim($c[2]); array_splice($c, 2, 1); }
         $name = trim($c[0] ?? ''); $price = str_replace([',', '₹', 'Rs', ' '], '', (string)($c[1] ?? ''));
         if ($name === '' || !is_numeric($price)) { $errors[] = 'Line ' . ($i + 1) . ': needs a name and a price'; continue; }
         $cat = trim($c[2] ?? '') ?: 'Menu'; $diet = strtolower(trim($c[3] ?? 'veg'));
@@ -434,6 +452,8 @@ case 'tables_count':
     $n = max(1, min(60, (int)($b['count'] ?? 0)));
     $cur = q("SELECT id, label FROM pb_tables WHERE kind = 'table' AND active = 1 ORDER BY sort, id")->fetchAll();
     for ($i = count($cur) + 1; $i <= $n; $i++) q('INSERT INTO pb_tables (label, token, sort) VALUES (?, ?, ?)', ["T$i", token(), $i]);
+    $busy = array_values(array_filter(array_slice($cur, $n), fn($r) => open_order_for($r['label'])));
+    if ($busy) fail('Settle the open bill on ' . implode(', ', array_column($busy, 'label')) . ' before removing it.', 409);
     foreach (array_slice($cur, $n) as $r) q('UPDATE pb_tables SET active = 0, token = ? WHERE id = ?', [token(), $r['id']]);
     out(['ok' => true]);
 

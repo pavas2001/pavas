@@ -45,6 +45,7 @@ function schema(): array {
            bill_requested TINYINT NOT NULL DEFAULT 0, waiter_called TINYINT NOT NULL DEFAULT 0, distance_m INT NULL, source VARCHAR(10) NOT NULL DEFAULT 'qr',
            phone VARCHAR(20) NOT NULL DEFAULT '', discount DECIMAL(10,2) NOT NULL DEFAULT 0, payments TEXT NULL, kot INT NOT NULL DEFAULT 1, staff_id INT NULL,
            created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, paid_at DATETIME NULL, INDEX (day), INDEX (status, paid)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS pb_attempts (id INT AUTO_INCREMENT PRIMARY KEY, k VARCHAR(120) NOT NULL, at INT NOT NULL, INDEX (k, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_customers (phone VARCHAR(20) PRIMARY KEY, name VARCHAR(80) NOT NULL DEFAULT '', visits INT NOT NULL DEFAULT 0, spent DECIMAL(12,2) NOT NULL DEFAULT 0,
            points INT NOT NULL DEFAULT 0, notes VARCHAR(200) NOT NULL DEFAULT '', last_visit DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
@@ -52,13 +53,13 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 2) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 3) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5'],
             'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL']];
     foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
-    save_settings(['schema_v' => 2]);
+    save_settings(['schema_v' => 3]);
 }
 
 // ---------- settings ----------
@@ -109,6 +110,14 @@ function require_staff(string $area): array {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['csrf'] ?? '', $_SERVER['HTTP_X_CSRF'] ?? '')) fail('Session expired. Reload the page.', 419);
     return $u;
 }
+
+/** Failed-attempt limiter kept in the database, so dropping the session cookie doesn't reset it. */
+function attempts(string $key, int $window): int {
+    q('DELETE FROM pb_attempts WHERE at < ?', [time() - 86400]);
+    return (int)q('SELECT COUNT(*) FROM pb_attempts WHERE k = ? AND at >= ?', [$key, time() - $window])->fetchColumn();
+}
+function record_attempt(string $key): void { q('INSERT INTO pb_attempts (k, at) VALUES (?, ?)', [mb_substr($key, 0, 120), time()]); }
+function clear_attempts(string $key): void { q('DELETE FROM pb_attempts WHERE k = ?', [$key]); }
 
 // ---------- distance check (enforced on the server for every guest order / request) ----------
 function distance_m(float $a, float $b, float $c, float $d): float {
@@ -162,6 +171,7 @@ function deduct_stock(array $lines, int $dir = -1): void {
     foreach ($lines as $l) {
         q('UPDATE pb_items SET stock = GREATEST(0, stock + ?) WHERE id = ? AND stock IS NOT NULL', [$dir * $l['qty'], $l['id']]);
         if ($dir < 0) q('UPDATE pb_items SET sold_out = 1 WHERE id = ? AND stock IS NOT NULL AND stock <= 0', [$l['id']]);
+        else q('UPDATE pb_items SET sold_out = 0 WHERE id = ? AND stock IS NOT NULL AND stock > 0', [$l['id']]);
     }
 }
 function clean_phone(string $p): string { $d = preg_replace('/\D/', '', $p); return strlen($d) >= 10 ? substr($d, -10) : ''; }
