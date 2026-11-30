@@ -32,6 +32,7 @@
   --bg:#131116;--surface:#1c1a20;--surface-2:#25222a;--border:#34303b;--border-strong:#4a4552;
   --text:#f1eef4;--text-2:#bdb6c6;--text-3:#8f8899;--bad:#ff7a86;--bad-soft:#3a1d22;color-scheme:dark}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{font:14px/1.45 var(--font);background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
 header.top{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
@@ -147,15 +148,16 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Ma
 const money = v => (Number(v) || 0).toFixed(2);
 
 // ---------- Settings ----------
-// [label width, label height, paper width, name] in mm
+// [label width, label height, paper width, name] in mm. Rolls use the slip length from the layout instead.
 const SIZES = {
-  '80roll': [72, 78, 80, '3″ thermal roll (80 mm)'], '58roll': [48, 54, 58, '2″ thermal roll (58 mm)'],
+  '80roll': [72, 90, 80, '3″ thermal roll (80 mm)', true], '58roll': [48, 70, 58, '2″ thermal roll (58 mm)', true],
   '50x50': [50, 50, 50, '50 × 50 mm label'], '50x38': [50, 38, 50, '50 × 38 mm label'], '58x40': [58, 40, 58, '58 × 40 mm label'],
   '75x50': [75, 50, 75, '75 × 50 mm label'], '100x50': [100, 50, 100, '100 × 50 mm label'],
 };
 const FORMATS = ['DD/MM/YYYY', 'DD-MM-YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD MMM YYYY'];
 const DEFAULT_LAYOUT = {
-  header: 'DS', brand_name: 'Pixberry', brand_style: 'dark', logo_mark: 'pixberry', logo_image: '', font: 'pixberry',
+  header: 'DS', header_mode: 'text', code_map: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], roll_len: 90,
+  brand_name: 'Pixberry', brand_style: 'dark', logo_mark: 'pixberry', logo_image: '', font: 'pixberry',
   show_logo: true, show_name: false, size: '80roll', date_format: 'DD/MM/YYYY',
   price_label: 'MRP', mfg_label: 'MFG DT', exp_label: 'EXP DT', footer: '',
 };
@@ -164,16 +166,27 @@ let L = { ...DEFAULT_LAYOUT, ...store.get('pbl.layout', {}) };
 let products = store.get('pbl.products', null) || DEFAULT_PRODUCTS;
 const saveLayout = () => store.set('pbl.layout', L) ? toast('Saved', 'ok') : toast('Could not save in this browser', 'bad');
 const saveProducts = () => store.set('pbl.products', products) || toast('Could not save in this browser', 'bad');
-const sizeOf = k => SIZES[k] || SIZES['80roll'];
+// Size of the label for a layout. A roll slip is always longer than the paper is wide, so the browser
+// prints it portrait (an 80 × 78 mm page counts as landscape and comes out sideways).
+const sizeOf = Lx => {
+  const s = SIZES[Lx.size] || SIZES['80roll'];
+  if (!s[4]) return s;
+  const len = Math.max(s[2] + 2, Math.min(300, Math.round(+Lx.roll_len || s[1])));
+  return [s[0], len, s[2], s[3], true];
+};
+// Header code: each digit becomes its code from the code table (e.g. 3 → D, 0 → S gives "DS").
+const encode = (digits, map) => String(digits || '').replace(/\D/g, '').split('').map(n => (map && map[+n] != null && map[+n] !== '' ? map[+n] : n)).join('');
+const headerOf = (Lx, d) => (Lx.header_mode === 'code' ? encode(d.code, Lx.code_map) : Lx.header);
 
 const last = store.get('pbl.last', {});
-const draft = { name: last.name || products[0]?.name || '', price: last.price ?? products[0]?.price ?? '', days: last.days ?? products[0]?.shelf_days ?? 3, copies: last.copies || 1, mfg: today() };
+const draft = { code: last.code || '', name: last.name || products[0]?.name || '', price: last.price ?? products[0]?.price ?? '', days: last.days ?? products[0]?.shelf_days ?? 3, copies: last.copies || 1, mfg: today() };
 draft.exp = addDays(draft.mfg, draft.days);
 
 // ---------- Label ----------
 const MARK = '<svg class="lb-mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="13" fill="none" stroke="currentColor" stroke-width="4"/><g fill="currentColor" stroke-width="3" class="gap"><circle cx="24" cy="37" r="10.5"/><circle cx="40" cy="37" r="10.5"/><circle cx="32" cy="25" r="10.5"/></g><path d="M32 9c3 4 8 5 12 4-2 4-7 6-12 5" fill="currentColor"/></svg>';
 function labelHtml(Lx, d, zoom = 1) {
-  const [w, h] = sizeOf(Lx.size);
+  const [w, h] = sizeOf(Lx);
+  const head = headerOf(Lx, d);
   const s = Math.min(w, h * 1.1) / 50;
   const name = (Lx.brand_name || '').trim();
   const dark = Lx.brand_style === 'dark' ? ' lb-dark' : '';
@@ -182,7 +195,7 @@ function labelHtml(Lx, d, zoom = 1) {
     ? `<div class="lb-logo${dark}"><img src="${esc(Lx.logo_image)}" alt=""></div>`
     : `<div class="lb-logo lb-logo-text${dark}">${Lx.logo_mark === 'pixberry' ? MARK : ''}${name ? `<span>${esc(name)}</span>` : ''}</div>`;
   return `<div class="lbl${Lx.font === 'classic' ? '' : ' lb-pix'}" style="${zoom === 1 ? '' : `zoom:${zoom};`}width:${w}mm;height:${h}mm;font-size:${(3.2 * s).toFixed(2)}mm">
-    ${Lx.header ? `<div class="lb-head">${esc(Lx.header)}</div>` : ''}
+    ${head ? `<div class="lb-head">${esc(head)}</div>` : ''}
     ${logo}
     ${Lx.show_name && name && useImage ? `<div class="lb-cafe">${esc(name)}</div>` : ''}
     <div class="lb-rows">
@@ -194,11 +207,11 @@ function labelHtml(Lx, d, zoom = 1) {
     ${Lx.footer ? `<div class="lb-foot">${esc(Lx.footer)}</div>` : ''}
   </div>`;
 }
-const prevZoom = Lx => +(Math.min(1.6, 80 / sizeOf(Lx.size)[0])).toFixed(2);
+const prevZoom = Lx => +(Math.min(1.6, 80 / sizeOf(Lx)[0], 120 / sizeOf(Lx)[1])).toFixed(2);
 
 // Prints through a hidden frame: one page per copy, sized to the label, so a cutter cuts between copies.
 function printLabels(d, copies) {
-  const [, h, paper] = sizeOf(L.size);
+  const [, h, paper] = sizeOf(L);
   const one = labelHtml(L, d);
   const f = $('#printer'); const doc = f.contentDocument;
   doc.open();
@@ -242,6 +255,8 @@ function make() {
   const v = $('#view');
   v.innerHTML = `<div class="wrap"><div class="card">
     <div class="field"><label for="pick">Pick a product</label><select id="pick"><option value="">— type your own below —</option>${products.map(p => `<option value="${esc(p.id)}">${esc(p.name)} · ₹${money(p.price)} · ${p.shelf_days}d</option>`).join('')}</select></div>
+    ${L.header_mode === 'code' ? `<div class="grid g2"><div class="field"><label for="cd">Code (2 digits)</label><input id="cd" inputmode="numeric" maxlength="2" pattern="[0-9]*" autocomplete="off" value="${esc(draft.code)}" placeholder="e.g. 30"></div>
+      <div class="field"><label>Prints as</label><div id="cdout" style="font:700 20px var(--font);min-height:38px;display:flex;align-items:center">${esc(encode(draft.code, L.code_map)) || '—'}</div></div></div>` : ''}
     <div class="grid g2">
       <div class="field"><label for="nm">Item name</label><input id="nm" maxlength="60" value="${esc(draft.name)}"></div>
       <div class="field"><label for="pr">${esc(L.price_label || 'MRP')} (₹)</label><input id="pr" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(draft.price)}"></div>
@@ -258,10 +273,11 @@ function make() {
       <button class="btn" id="save">💾 Save as product</button>
       <button class="btn primary lg" id="print">🖨 Print</button>
     </div>
-    <p class="hint">Printing on <b>${esc(sizeOf(L.size)[3])}</b>. In the print dialog pick your thermal printer, paper ${sizeOf(L.size)[2]} × ${sizeOf(L.size)[1]} mm (or the printer's roll size), margins none, scale 100%, background graphics on.</p>
+    <p class="hint">Printing on <b>${esc(sizeOf(L)[3])}</b>, ${sizeOf(L)[2]} × ${sizeOf(L)[1]} mm per slip. In the print dialog: your thermal printer, <b>Layout: Portrait</b>, margins none, scale 100% (not “fit to page”), background graphics on.</p>
   </div><div class="stage" id="prev"></div></div>`;
   const val = id => $(`#${id}`).value;
   const sync = () => {
+    if ($('#cd')) { $('#cd').value = $('#cd').value.replace(/\D/g, '').slice(0, 2); draft.code = $('#cd').value; $('#cdout').textContent = encode(draft.code, L.code_map) || '—'; }
     Object.assign(draft, { name: val('nm'), price: val('pr'), mfg: val('mfg') || today(), days: +val('days') || 0, exp: val('exp'), copies: Math.max(1, Math.min(500, +val('cp') || 1)) });
     $('#prev').innerHTML = labelHtml(L, draft, prevZoom(L));
   };
@@ -280,7 +296,8 @@ function make() {
     sync();
     if (!draft.name.trim()) return toast('Enter the item name', 'bad');
     if (draft.exp && draft.exp < draft.mfg) return toast('Expiry is before the manufacture date', 'bad');
-    store.set('pbl.last', { name: draft.name, price: draft.price, days: draft.days, copies: draft.copies });
+    if (L.header_mode === 'code' && draft.code.length !== 2) { toast('Enter the 2-digit code', 'bad'); return $('#cd').focus(); }
+    store.set('pbl.last', { code: draft.code, name: draft.name, price: draft.price, days: draft.days, copies: draft.copies });
     printLabels(draft, draft.copies);
   };
   $('#save').onclick = () => {
@@ -346,8 +363,17 @@ function layout() {
   v.onclick = null;
   const f = (id, label, val, extra = '') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${extra}></div>`;
   v.innerHTML = `<div class="wrap"><div class="card">
-    <div class="grid g2">${f('y-head', 'Header text (top of label)', L.header, 'maxlength="60"')}
-      <div class="field"><label for="y-size">Printer / paper</label><select id="y-size">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === L.size ? 'selected' : ''}>${s[3]}</option>`).join('')}</select></div></div>
+    <div class="grid g2">
+      <div class="field"><label for="y-size">Printer / paper</label><select id="y-size">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === L.size ? 'selected' : ''}>${s[3]}</option>`).join('')}</select></div>
+      <div class="field" id="y-lenrow"><label for="y-len">Slip length (mm)</label><input id="y-len" type="number" min="60" max="300" value="${esc(L.roll_len)}"></div></div>
+    <div class="grid g2">
+      <div class="field"><label for="y-hmode">Header (top of label)</label><select id="y-hmode">
+        <option value="text" ${L.header_mode !== 'code' ? 'selected' : ''}>Fixed text</option>
+        <option value="code" ${L.header_mode === 'code' ? 'selected' : ''}>Code from 2 digits (typed when printing)</option></select></div>
+      <div id="y-headrow">${f('y-head', 'Header text', L.header, 'maxlength="60"')}</div></div>
+    <div class="field" id="y-coderow"><label>Code table: what each digit prints as</label>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(64px,1fr))">${L.code_map.map((c, i) => `<div><label for="y-c${i}" style="text-align:center">${i}</label><input id="y-c${i}" data-code="${i}" maxlength="3" value="${esc(c)}" style="text-align:center;font-weight:700"></div>`).join('')}</div>
+      <p class="hint">Type 2 digits on the Print tab and they print as these codes. Example: if 3 → D and 0 → S, then 30 prints “DS”.</p></div>
     <div class="grid g3">${f('y-price', 'Price caption', L.price_label, 'maxlength="20"')}${f('y-mfg', 'Made-on caption', L.mfg_label, 'maxlength="20"')}${f('y-exp', 'Expiry caption', L.exp_label, 'maxlength="20"')}</div>
     <div class="grid g2">
       <div class="field"><label for="y-fmt">Date format</label><select id="y-fmt">${FORMATS.map(x => `<option ${x === L.date_format ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
@@ -371,10 +397,12 @@ function layout() {
     <div class="row" style="margin-top:14px"><button class="btn ghost" id="y-reset">Reset to default</button><span class="grow"></span><button class="btn primary" id="y-save">Save layout</button></div>
   </div><div class="stage" id="y-prev"></div></div>`;
   let img = L.logo_image;
-  const read = () => ({ ...L, header: $('#y-head').value, size: $('#y-size').value, price_label: $('#y-price').value, mfg_label: $('#y-mfg').value, exp_label: $('#y-exp').value,
+  const read = () => ({ ...L, header: $('#y-head').value, header_mode: $('#y-hmode').value, roll_len: Math.max(60, Math.min(300, +$('#y-len').value || 90)),
+    code_map: L.code_map.map((_, i) => $(`#y-c${i}`).value.trim()), size: $('#y-size').value, price_label: $('#y-price').value, mfg_label: $('#y-mfg').value, exp_label: $('#y-exp').value,
     date_format: $('#y-fmt').value, footer: $('#y-foot').value, brand_name: $('#y-brand').value, brand_style: document.querySelector('input[name=y-style]:checked').value,
     logo_mark: $('#y-mark').value, font: $('#y-font').value, logo_image: img, show_logo: $('#y-logo').checked, show_name: $('#y-name').checked });
-  const prev = () => { const x = read(); $('#y-imgrow').hidden = x.logo_mark !== 'image'; $('#y-prev').innerHTML = labelHtml(x, draft, prevZoom(x)); };
+  const prev = () => { const x = read(); $('#y-imgrow').hidden = x.logo_mark !== 'image';
+    $('#y-lenrow').hidden = !(SIZES[x.size] || [])[4]; $('#y-headrow').hidden = x.header_mode === 'code'; $('#y-coderow').hidden = x.header_mode !== 'code'; $('#y-prev').innerHTML = labelHtml(x, draft, prevZoom(x)); };
   v.oninput = v.onchange = e => {
     if (e.target.id === 'y-img' && e.target.files[0]) {
       const file = e.target.files[0];
