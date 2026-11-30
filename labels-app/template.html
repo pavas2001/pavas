@@ -70,10 +70,19 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--text
 tr:last-child td{border-bottom:0}
 td.act{text-align:right;white-space:nowrap}
 .empty{padding:28px;text-align:center;color:var(--text-3)}
-.wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
-@media(max-width:860px){.wrap{grid-template-columns:1fr}}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:16px;align-items:start}
+.wrap>*{min-width:0}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
 .stage{background:repeating-conic-gradient(var(--surface-2) 0 25%,var(--surface) 0 50%) 0 0/16px 16px;border:1px solid var(--border);border-radius:var(--radius);padding:20px;display:flex;justify-content:center;align-items:center;min-width:0}
-.stage .lbl{box-shadow:0 2px 10px rgba(0,0,0,.18);border-radius:1.5mm}
+.stage .paper{box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.stage.drag .lb-pos{cursor:grab;outline:1px dashed rgba(107,47,160,.55);touch-action:none}
+.stage.drag .lb-pos:focus-visible{outline:2px solid var(--brand)}
+.stage.drag .lb-pos.dragging{cursor:grabbing}
+.adj{margin-top:12px}
+.adj input[type=range]{min-height:0;padding:0;border:0;accent-color:var(--brand)}
+.adj .num{font-variant-numeric:tabular-nums;font-weight:700;min-width:52px;text-align:right}
+.nudge{display:grid;grid-template-columns:repeat(3,34px);gap:4px}
+.nudge .btn{min-height:34px;padding:0}
 .overlay{position:fixed;inset:0;background:rgba(10,5,15,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
 .modal{background:var(--surface);border-radius:var(--radius);width:min(460px,100%);box-shadow:var(--shadow)}
 .modal header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border)}
@@ -87,6 +96,8 @@ td.act{text-align:right;white-space:nowrap}
 </style>
 <style id="label-css">
 .lbl,.lbl *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.paper{position:relative;overflow:hidden;background:#fff;box-sizing:border-box}
+.paper .lb-pos{position:absolute;left:50%;top:0;transform-origin:top center}
 .lbl{box-sizing:border-box;background:#fff;color:#000;font-family:Calibri,"Segoe UI",Arial,sans-serif;padding:2.5mm 3mm;display:flex;flex-direction:column;overflow:hidden;line-height:1.15}
 .lbl.lb-pix{font-family:"Inter",system-ui,sans-serif;letter-spacing:-.01em}
 .lbl .lb-head{text-align:center;font-weight:700;font-size:1.05em;margin-bottom:1mm}
@@ -157,6 +168,7 @@ const SIZES = {
 const FORMATS = ['DD/MM/YYYY', 'DD-MM-YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD MMM YYYY'];
 const DEFAULT_LAYOUT = {
   header: 'DS', header_mode: 'text', code_map: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], roll_len: 90,
+  scale: 100, offset_x: 0, offset_y: 0,           // print size (%) and position (mm) of the label on the paper
   brand_name: 'Pixberry', brand_style: 'dark', logo_mark: 'pixberry', logo_image: '', font: 'pixberry',
   show_logo: true, show_name: false, size: '80roll', date_format: 'DD/MM/YYYY',
   price_label: 'MRP', mfg_label: 'MFG DT', exp_label: 'EXP DT', footer: '',
@@ -207,19 +219,25 @@ function labelHtml(Lx, d, zoom = 1) {
     ${Lx.footer ? `<div class="lb-foot">${esc(Lx.footer)}</div>` : ''}
   </div>`;
 }
+// The paper with the label on it, moved and scaled as set on the Print tab.
+const clampAdj = Lx => ({ scale: Math.max(50, Math.min(150, Math.round(+Lx.scale || 100))), x: Math.max(-40, Math.min(40, +Lx.offset_x || 0)), y: Math.max(-40, Math.min(40, +Lx.offset_y || 0)) });
+const adjTransform = Lx => { const a = clampAdj(Lx); return `translate(-50%,0) translate(${a.x}mm,${a.y}mm) scale(${a.scale / 100})`; };
+function pageHtml(Lx, d, zoom = 1) {
+  const [, h, paper] = sizeOf(Lx);
+  return `<div class="paper" style="${zoom === 1 ? '' : `zoom:${zoom};`}width:${paper}mm;height:${h}mm"><div class="lb-pos" style="transform:${adjTransform(Lx)}">${labelHtml(Lx, d)}</div></div>`;
+}
 const prevZoom = Lx => +(Math.min(1.6, 80 / sizeOf(Lx)[0], 120 / sizeOf(Lx)[1])).toFixed(2);
 
 // Prints through a hidden frame: one page per copy, sized to the label, so a cutter cuts between copies.
 function printLabels(d, copies) {
   const [, h, paper] = sizeOf(L);
-  const one = labelHtml(L, d);
+  const one = pageHtml(L, d);
   const f = $('#printer'); const doc = f.contentDocument;
   doc.open();
   doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Labels</title>${$('#font-css').outerHTML}${$('#label-css').outerHTML}<style>
     @page{size:${paper}mm ${h}mm;margin:0}html,body{margin:0;padding:0;background:#fff}
-    .pg{width:${paper}mm;height:${h}mm;display:flex;justify-content:center;overflow:hidden;page-break-after:always;break-after:page}
-    .pg:last-child{page-break-after:auto;break-after:auto}</style></head>
-    <body>${Array.from({ length: copies }, () => `<div class="pg">${one}</div>`).join('')}</body></html>`);
+    .paper{page-break-after:always;break-after:page}.paper:last-child{page-break-after:auto;break-after:auto}</style></head>
+    <body>${Array.from({ length: copies }, () => one).join('')}</body></html>`);
   doc.close();
   const imgs = [...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }));
   Promise.all([doc.fonts.ready, ...imgs]).then(() => { f.contentWindow.focus(); f.contentWindow.print(); });
@@ -274,14 +292,63 @@ function make() {
       <button class="btn primary lg" id="print">🖨 Print</button>
     </div>
     <p class="hint">Printing on <b>${esc(sizeOf(L)[3])}</b>, ${sizeOf(L)[2]} × ${sizeOf(L)[1]} mm per slip. In the print dialog: your thermal printer, <b>Layout: Portrait</b>, margins none, scale 100% (not “fit to page”), background graphics on.</p>
-  </div><div class="stage" id="prev"></div></div>`;
+  </div><div><div class="stage drag" id="prev"></div>
+    <div class="card adj" aria-label="Label size and position">
+      <div class="row"><label for="sc" style="margin:0">Label size</label><span class="grow"></span><span class="num" id="scv"></span></div>
+      <div class="row"><button class="btn sm" data-sc="-5" aria-label="Smaller">−</button><input id="sc" type="range" min="50" max="150" step="1" class="grow"><button class="btn sm" data-sc="5" aria-label="Bigger">＋</button></div>
+      <div class="row" style="margin-top:10px;align-items:flex-start">
+        <div class="nudge"><span></span><button class="btn" data-mv="0,-0.5" aria-label="Move up">↑</button><span></span><button class="btn" data-mv="-0.5,0" aria-label="Move left">←</button><button class="btn" data-center aria-label="Centre">◎</button><button class="btn" data-mv="0.5,0" aria-label="Move right">→</button><span></span><button class="btn" data-mv="0,0.5" aria-label="Move down">↓</button><span></span></div>
+        <div class="grow" style="min-width:140px"><div class="hint" id="posv" style="margin:0 0 6px"></div><p class="hint" style="margin:0">Drag the label in the preview to move it on the paper, or use the arrows (0.5 mm a click; arrow keys work too, Shift for 2 mm). Saved automatically.</p>
+        <button class="btn sm" id="adjreset" style="margin-top:8px">Reset size &amp; position</button></div>
+      </div>
+    </div></div></div>`;
   const val = id => $(`#${id}`).value;
   const sync = () => {
     if ($('#cd')) { $('#cd').value = $('#cd').value.replace(/\D/g, '').slice(0, 2); draft.code = $('#cd').value; $('#cdout').textContent = encode(draft.code, L.code_map) || '—'; }
     Object.assign(draft, { name: val('nm'), price: val('pr'), mfg: val('mfg') || today(), days: +val('days') || 0, exp: val('exp'), copies: Math.max(1, Math.min(500, +val('cp') || 1)) });
-    $('#prev').innerHTML = labelHtml(L, draft, prevZoom(L));
+    $('#prev').innerHTML = pageHtml(L, draft, prevZoom(L));
+    const pos = $('#prev .lb-pos'); pos.tabIndex = 0; pos.setAttribute('aria-label', 'Label position: drag or use arrow keys');
+    showAdj();
+  };
+  // ----- size & position -----
+  let saveT;
+  const saveAdj = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('pbl.layout', L), 250); };
+  const showAdj = () => {
+    const a = clampAdj(L);
+    $('#sc').value = a.scale; $('#scv').textContent = `${a.scale}%`;
+    const f = n => `${n > 0 ? '+' : ''}${n.toFixed(1)} mm`;
+    $('#posv').innerHTML = `Left/right <b>${f(a.x)}</b> · Up/down <b>${f(a.y)}</b>`;
+  };
+  const applyAdj = (patch, live = false) => {
+    Object.assign(L, patch); const a = clampAdj(L); L.scale = a.scale; L.offset_x = +a.x.toFixed(1); L.offset_y = +a.y.toFixed(1);
+    const pos = $('#prev .lb-pos'); if (pos) pos.style.transform = adjTransform(L);
+    showAdj(); if (!live) saveAdj();
+  };
+  const card = $('.adj');
+  card.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sc) applyAdj({ scale: clampAdj(L).scale + +b.dataset.sc });
+    if (b.dataset.mv) { const [dx, dy] = b.dataset.mv.split(',').map(Number); applyAdj({ offset_x: L.offset_x + dx, offset_y: L.offset_y + dy }); }
+    if (b.hasAttribute('data-center')) applyAdj({ offset_x: 0, offset_y: 0 });
+    if (b.id === 'adjreset') applyAdj({ scale: 100, offset_x: 0, offset_y: 0 });
+  };
+  const stage = $('#prev');
+  stage.onpointerdown = e => {
+    const pos = e.target.closest('.lb-pos'); if (!pos || e.button > 0) return;
+    e.preventDefault(); pos.setPointerCapture(e.pointerId); pos.classList.add('dragging'); pos.focus({ preventScroll: true });
+    const paper = stage.querySelector('.paper'); const pxPerMm = paper.getBoundingClientRect().width / sizeOf(L)[2];
+    const start = { x: e.clientX, y: e.clientY, ox: +L.offset_x || 0, oy: +L.offset_y || 0 };
+    const move = ev => applyAdj({ offset_x: start.ox + (ev.clientX - start.x) / pxPerMm, offset_y: start.oy + (ev.clientY - start.y) / pxPerMm }, true);
+    const up = () => { pos.classList.remove('dragging'); pos.removeEventListener('pointermove', move); pos.removeEventListener('pointerup', up); pos.removeEventListener('pointercancel', up); saveAdj(); };
+    pos.addEventListener('pointermove', move); pos.addEventListener('pointerup', up); pos.addEventListener('pointercancel', up);
+  };
+  stage.onkeydown = e => {
+    if (!e.target.closest('.lb-pos')) return;
+    const st = e.shiftKey ? 2 : 0.5; const d = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
+    if (!d) return; e.preventDefault(); applyAdj({ offset_x: L.offset_x + d[0], offset_y: L.offset_y + d[1] });
   };
   v.oninput = e => {
+    if (e.target.id === 'sc') return applyAdj({ scale: +e.target.value });
     if (e.target.id === 'mfg' || e.target.id === 'days') $('#exp').value = addDays(val('mfg') || today(), val('days'));
     if (e.target.id === 'exp' && val('exp')) $('#days').value = Math.max(0, daysBetween(val('mfg') || today(), val('exp')));
     sync();
@@ -402,7 +469,7 @@ function layout() {
     date_format: $('#y-fmt').value, footer: $('#y-foot').value, brand_name: $('#y-brand').value, brand_style: document.querySelector('input[name=y-style]:checked').value,
     logo_mark: $('#y-mark').value, font: $('#y-font').value, logo_image: img, show_logo: $('#y-logo').checked, show_name: $('#y-name').checked });
   const prev = () => { const x = read(); $('#y-imgrow').hidden = x.logo_mark !== 'image';
-    $('#y-lenrow').hidden = !(SIZES[x.size] || [])[4]; $('#y-headrow').hidden = x.header_mode === 'code'; $('#y-coderow').hidden = x.header_mode !== 'code'; $('#y-prev').innerHTML = labelHtml(x, draft, prevZoom(x)); };
+    $('#y-lenrow').hidden = !(SIZES[x.size] || [])[4]; $('#y-headrow').hidden = x.header_mode === 'code'; $('#y-coderow').hidden = x.header_mode !== 'code'; $('#y-prev').innerHTML = pageHtml(x, draft, prevZoom(x)); };
   v.oninput = v.onchange = e => {
     if (e.target.id === 'y-img' && e.target.files[0]) {
       const file = e.target.files[0];
