@@ -18,7 +18,7 @@ const PB_DEFAULTS = [
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '', 'license_ended' => false,
 ];
-const PB_VERSION = '2.4';  // shown in the back office sidebar
+const PB_VERSION = '2.5';  // shown in the back office sidebar
 const PB_TRIAL_DAYS = 14;   // days a new install runs before it needs a licence key
 const PB_GRACE_DAYS = 7;    // days after expiry before the app locks
 
@@ -39,7 +39,8 @@ function schema(): array {
         "CREATE TABLE IF NOT EXISTS pb_staff (id INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(60) NOT NULL UNIQUE, name VARCHAR(100) NOT NULL,
            pass_hash VARCHAR(255) NOT NULL, role VARCHAR(20) NOT NULL DEFAULT 'cashier', active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_tables (id INT AUTO_INCREMENT PRIMARY KEY, label VARCHAR(40) NOT NULL, token VARCHAR(40) NOT NULL UNIQUE, kind VARCHAR(10) NOT NULL DEFAULT 'table',
-           active TINYINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+           active TINYINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0,
+           device_key VARCHAR(40) NULL UNIQUE, device_seen INT NULL, call_at INT NULL, bill_at INT NULL, ack_at INT NULL, ping_at INT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_items (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, descr VARCHAR(200) NOT NULL DEFAULT '', price DECIMAL(10,2) NOT NULL,
            cat VARCHAR(40) NOT NULL DEFAULT 'Menu', diet VARCHAR(10) NOT NULL DEFAULT 'veg', sold_out TINYINT NOT NULL DEFAULT 0, photo VARCHAR(120) NOT NULL DEFAULT '', sort INT NOT NULL DEFAULT 0,
            stock INT NULL, low_stock INT NOT NULL DEFAULT 5) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
@@ -57,13 +58,14 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 3) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 4) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5'],
+            'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL'],
             'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL']];
     foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
-    save_settings(['schema_v' => 3]);
+    save_settings(['schema_v' => 4]);
 }
 
 // ---------- settings ----------

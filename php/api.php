@@ -15,7 +15,7 @@ if (is_file(__DIR__ . '/config.php')) migrate();
 // Subscription gate: once a licence (or the trial) has run out past the grace days, only sign-in and activation work.
 $lic = license_state();
 if ($lic['locked'] && !in_array($a, ['login', 'logout', 'me', 'license', 'license_activate'], true)) {
-    $guest = in_array($a, ['menu', 'locate', 'order', 'status', 'request'], true);
+    $guest = in_array($a, ['menu', 'locate', 'order', 'status', 'request', 'device_status', 'device_press'], true);
     fail($guest ? 'Online ordering for this café is paused right now. Please order with the staff.' : 'Your Pixberry subscription has ended. Ask the owner to renew it.', 402, $guest ? [] : ['license' => $lic]);
 }
 
@@ -161,6 +161,35 @@ case 'request':
     q('UPDATE pb_orders SET ' . (($b['type'] ?? '') === 'bill' ? 'bill_requested' : 'waiter_called') . ' = 1, updated_at = ? WHERE id = ?', [now(), $o['id']]);
     out(['ok' => true]);
 
+// ================= Table cubes (ESP32 devices) =================
+// A cube authenticates with its table's secret device key (sent as ?k= or "k" in the body), so it skips the
+// phone location check: the key proves it is the real device sitting on that table.
+case 'device_status':
+case 'device_press':
+    $k = (string)($_GET['k'] ?? $b['k'] ?? '');
+    if (!preg_match('/^[A-Za-z0-9_-]{16,40}$/', $k)) fail('Missing device key', 401);
+    if (attempts('device:' . $k, 60) >= 40) fail('Too many requests from this device', 429);
+    $t = q('SELECT * FROM pb_tables WHERE device_key = ? AND active = 1', [$k])->fetch();
+    if (!$t) { record_attempt('device:' . $k); fail('Unknown device key. Copy the key again from QR codes → Table cubes.', 401); }
+    $now = time();
+    q('UPDATE pb_tables SET device_seen = ? WHERE id = ?', [$now, $t['id']]);
+    if ($a === 'device_press') {
+        if ($method !== 'POST') fail('POST only', 405);
+        record_attempt('device:' . $k);
+        $type = ($b['type'] ?? '') === 'bill' ? 'bill' : 'waiter';
+        q('UPDATE pb_tables SET ' . ($type === 'bill' ? 'bill_at' : 'call_at') . ' = ?, ack_at = NULL WHERE id = ?', [$now, $t['id']]);
+        if ($o = open_order_for($t['label'])) q('UPDATE pb_orders SET ' . ($type === 'bill' ? 'bill_requested' : 'waiter_called') . ' = 1, updated_at = ? WHERE id = ?', [now(), $o['id']]);
+        $t = q('SELECT * FROM pb_tables WHERE id = ?', [$t['id']])->fetch();
+    }
+    $o = open_order_for($t['label']);
+    // what the cube's light should show, most important first
+    $state = $t['ping_at'] && $now - (int)$t['ping_at'] < 10 ? 'test'
+        : ($t['bill_at'] || ($o && $o['bill_requested']) ? 'bill'
+        : ($t['call_at'] || ($o && $o['waiter_called']) ? 'requested'
+        : ($t['ack_at'] && $now - (int)$t['ack_at'] < 8 ? 'seen'
+        : ($o ? ($o['status'] === 'ready' ? 'ready' : 'active') : 'free'))));
+    out(['table' => $t['label'], 'state' => $state, 'poll' => 4]);
+
 // ================= Staff: session =================
 case 'login':
     if ($method !== 'POST') fail('POST only', 405);
@@ -298,6 +327,7 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, paid_at = ?, status = 'served', bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
       [$methodLabel, json_encode($pays), $disc, $tax, $total, now(), now(), $o['id']]);
     credit_customer($o['phone'] ?? '', $o['customer'] ?? '', $total);
+    if ($o['kind'] === 'dine_in') q('UPDATE pb_tables SET call_at = NULL, bill_at = NULL, ack_at = NULL WHERE label = ?', [$o['table_label']]);
     out(['ok' => true, 'change' => round(max(0, $paid - $total), 2), 'order' => staff_order(order_or_404((int)$o['id']))]);
 
 case 'cancel':
@@ -315,11 +345,43 @@ case 'waiter_done':
 
 case 'floor':
     require_staff('counter');
-    $tables = q("SELECT id, label, kind FROM pb_tables WHERE active = 1 AND kind = 'table' ORDER BY sort, id")->fetchAll();
+    $tables = q("SELECT id, label, kind, device_key, device_seen, call_at, bill_at FROM pb_tables WHERE active = 1 AND kind = 'table' ORDER BY sort, id")->fetchAll();
     $open = q("SELECT * FROM pb_orders WHERE paid = 0 AND status != 'cancelled' AND kind = 'dine_in'")->fetchAll();
     $byT = []; foreach ($open as $o) $byT[$o['table_label']] = staff_order($o);
-    out(['tables' => array_map(fn($t) => ['label' => $t['label'], 'order' => $byT[$t['label']] ?? null], $tables),
+    out(['tables' => array_map(fn($t) => ['label' => $t['label'], 'order' => $byT[$t['label']] ?? null, 'call' => (bool)$t['call_at'], 'bill' => (bool)$t['bill_at'],
+            'cube' => $t['device_key'] ? ($t['device_seen'] && time() - (int)$t['device_seen'] < 60 ? 'online' : 'offline') : null], $tables),
          'others' => array_map('staff_order', q("SELECT * FROM pb_orders WHERE paid = 0 AND status != 'cancelled' AND kind != 'dine_in' ORDER BY id")->fetchAll())]);
+
+case 'table_ack':   // staff saw a cube / phone request on this table: clear it and blink the cube blue
+    require_staff('counter');
+    $t = q('SELECT * FROM pb_tables WHERE label = ? AND active = 1', [(string)($b['table'] ?? '')])->fetch();
+    if (!$t) fail('Table not found', 404);
+    $billToo = !empty($b['bill']);
+    q('UPDATE pb_tables SET call_at = NULL' . ($billToo ? ', bill_at = NULL' : '') . ', ack_at = ? WHERE id = ?', [time(), $t['id']]);
+    if ($o = open_order_for($t['label'])) q('UPDATE pb_orders SET waiter_called = 0, updated_at = ? WHERE id = ?', [now(), $o['id']]);
+    out(['ok' => true]);
+
+case 'calls':   // waiting requests, for the menu badge and chime
+    require_staff('kitchen');
+    out(['calls' => (int)q("SELECT COUNT(*) FROM pb_tables WHERE active = 1 AND (call_at IS NOT NULL OR bill_at IS NOT NULL)")->fetchColumn()
+        + (int)q("SELECT COUNT(*) FROM pb_orders o WHERE paid = 0 AND status != 'cancelled' AND (waiter_called = 1 OR bill_requested = 1)
+                  AND NOT EXISTS (SELECT 1 FROM pb_tables t WHERE t.label = o.table_label AND t.active = 1 AND (t.call_at IS NOT NULL OR t.bill_at IS NOT NULL))")->fetchColumn()]);
+
+case 'devices':
+    require_staff('tables');
+    out(array_map(fn($t) => ['id' => (int)$t['id'], 'label' => $t['label'], 'key' => $t['device_key'],
+        'seen' => $t['device_seen'] ? time() - (int)$t['device_seen'] : null], q("SELECT * FROM pb_tables WHERE active = 1 AND kind = 'table' ORDER BY sort, id")->fetchAll()));
+
+case 'device_key':   // create / replace / remove a table's cube key
+    require_staff('tables');
+    $id = (int)($b['id'] ?? 0);
+    q('UPDATE pb_tables SET device_key = ?, device_seen = NULL WHERE id = ?', [!empty($b['remove']) ? null : token(18), $id]);
+    out(['ok' => true]);
+
+case 'device_test':  // flash the cube for 10 seconds so you can find it
+    require_staff('tables');
+    q('UPDATE pb_tables SET ping_at = ? WHERE id = ?', [time(), (int)($b['id'] ?? 0)]);
+    out(['ok' => true]);
 
 case 'bills':   // bill history / reprint
     require_staff('counter');

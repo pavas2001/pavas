@@ -135,7 +135,7 @@
   }
 
   // ---------- live order watch: badges + chime ----------
-  let seenNew = null, audio = null, liveOrders = [];
+  let seenNew = null, audio = null, liveOrders = [], lastCalls = null;
   function chime() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); const t = audio.currentTime; [880, 1320].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(.0001, t + i * .18); g.gain.exponentialRampToValueAtTime(.25, t + i * .18 + .02); g.gain.exponentialRampToValueAtTime(.0001, t + i * .18 + .3); o.start(t + i * .18); o.stop(t + i * .18 + .32); }); } catch { /* no audio */ } }
   async function refreshOrders() {
     if (!ME || !ME.areas.includes('kitchen')) return [];
@@ -145,7 +145,11 @@
     seenNew = fresh;
     const setB = (k, n) => { const b = $('#b-' + k); if (b) { b.hidden = !n; b.textContent = n; } };
     setB('kitchen', orders.filter(o => o.status === 'new' && !o.paid).length);
-    setB('floor', orders.filter(o => !o.paid && o.status !== 'cancelled' && (o.bill_requested || o.waiter_called)).length);
+    try {
+      const { calls } = await api('calls');
+      if (lastCalls !== null && calls > lastCalls) { chime(); if (view !== 'floor') toast('A table is calling: see Tables'); }
+      lastCalls = calls; setB('floor', calls);
+    } catch { /* ignore */ }
     return orders;
   }
   function watchOrders() { refreshOrders().catch(() => {}); setInterval(() => { if (!document.hidden) refreshOrders().catch(() => {}); }, 12000); }
@@ -423,12 +427,14 @@
   function floor() {
     const draw = guard(async () => {
       const f = await api('floor');
-      const st = o => !o ? ['', 'Free'] : o.bill_requested ? ['bill', 'Bill requested'] : o.waiter_called ? ['bill', 'Calling waiter'] : o.status === 'ready' ? ['ready', 'Food ready'] : ['busy', o.status === 'served' ? 'Served' : 'Ordered'];
+      const st = (o, t) => (t.bill || o?.bill_requested) ? ['bill', '🧾 Bill requested'] : (t.call || o?.waiter_called) ? ['bill', '🔔 Calling waiter'] : !o ? ['', 'Free'] : o.status === 'ready' ? ['ready', 'Food ready'] : ['busy', o.status === 'served' ? 'Served' : 'Ordered'];
       $('#view').innerHTML = `<div class="grid"><div class="card-h"><div class="legend"><span><i style="background:var(--line-2)"></i>Free</span><span><i style="background:var(--violet)"></i>Occupied</span><span><i style="background:var(--pista-2)"></i>Food ready</span><span><i style="background:var(--bad)"></i>Needs attention</span></div>
         <div class="row"><button class="btn" data-new="takeaway">${icon('plus')} Takeaway</button><button class="btn" data-new="delivery">${icon('plus')} Delivery</button></div></div>
-        <div class="floor">${f.tables.map(t => { const [cls, label] = st(t.order); return `<button class="tcard ${cls}" data-t="${esc(t.label)}"><div class="row between"><span class="lb">${esc(t.label)}</span>${t.order ? `<span class="faint num">${ago(t.order.created_at)}m</span>` : ''}</div><div class="st">${label}</div>${t.order ? `<div class="amt">${money(t.order.total)} · #${t.order.number}</div>` : '<div class="faint">Tap to start a bill</div>'}</button>`; }).join('') || '<div class="empty">No tables yet. Add them in QR codes.</div>'}</div>
+        <div class="floor">${f.tables.map(t => { const [cls, label] = st(t.order, t); return `<button class="tcard ${cls}" data-t="${esc(t.label)}"><div class="row between"><span class="lb">${esc(t.label)}</span><span class="faint num">${t.cube ? `<span title="Table cube ${t.cube}" style="color:${t.cube === 'online' ? 'var(--ok)' : 'var(--faint)'}">◆</span> ` : ''}${t.order ? `${ago(t.order.created_at)}m` : ''}</span></div><div class="st">${label}</div>${t.order ? `<div class="amt">${money(t.order.total)} · #${t.order.number}</div>` : '<div class="faint">Tap to start a bill</div>'}</button>`; }).join('') || '<div class="empty">No tables yet. Add them in QR codes.</div>'}</div>
         <div class="card"><h2>Takeaway & delivery in progress</h2>${f.others.length ? `<div class="tbl"><table><tbody>${f.others.map(o => `<tr class="click" data-o="${o.id}"><td><b>#${o.number}</b> ${esc(kindLabel(o.kind))}</td><td>${esc(o.customer || o.phone || '')}</td><td><span class="chip ${o.status}">${o.status}</span></td><td class="r num"><b>${money(o.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="faint">None right now.</p>'}</div></div>`;
-      $$('[data-t]').forEach(b => b.onclick = () => { const o = f.tables.find(t => t.label === b.dataset.t).order; if (o && (o.waiter_called)) api('waiter_done', { id: o.id }).catch(() => {}); openPos({ kind: 'dine_in', table: b.dataset.t }); });
+      $$('[data-t]').forEach(b => b.onclick = async () => { const t = f.tables.find(x => x.label === b.dataset.t);
+        if (t.call || t.bill || t.order?.waiter_called) await api('table_ack', { table: t.label }).catch(() => {});
+        openPos({ kind: 'dine_in', table: t.label }); });
       $$('[data-new]').forEach(b => b.onclick = () => openPos({ kind: b.dataset.new }));
       $$('[data-o]').forEach(r => r.onclick = () => openPos({ order_id: Number(r.dataset.o) }));
     });
@@ -618,7 +624,9 @@
     const base = location.href.replace(/admin\.php.*$/, '').replace(/#.*$/, '');
     $('#view').innerHTML = `<div class="card"><div class="card-h"><h2>Table QR codes</h2><div class="row"><label class="row" style="grid-auto-flow:column">Tables <input type="number" id="tcount" min="1" max="60" style="width:90px"></label><button class="btn" id="tsave">Update</button><button class="btn primary" id="qprint">${icon('print')} Print all</button></div></div>
       ${location.protocol !== 'https:' ? '<p class="banner bad">This site is not on https yet. Turn on SSL before printing: phones only share location on https links.</p>' : ''}
-      <p class="hint">Each table has its own QR code. “New code” makes an old printed QR stop working. The Takeaway code is for counter / pickup orders.</p></div><div class="qrs" id="qrs" style="margin-top:14px"></div>`;
+      <p class="hint">Each table has its own QR code. “New code” makes an old printed QR stop working. The Takeaway code is for counter / pickup orders.</p></div>
+      <div class="card" style="margin-top:14px"><div class="card-h"><h2>Table cubes (ESP32 call buttons)</h2><span class="hint">Give each cube its table's key during cube setup.</span></div><div class="tbl" id="cubes"></div></div>
+      <div class="qrs" id="qrs" style="margin-top:14px"></div>`;
     let rows = [];
     const draw = guard(async () => {
       rows = await api('tables');
@@ -628,6 +636,24 @@
     });
     let arm = null;
     $('#qrs').onclick = guard(async e => { const b = e.target.closest('[data-regen]'); if (!b) return; if (arm !== b.dataset.regen) { arm = b.dataset.regen; b.textContent = 'Tap again'; return; } arm = null; await api('table_regen', { id: Number(b.dataset.regen) }); toast('New QR code made. Reprint it.'); draw(); });
+    const drawCubes = guard(async () => {
+      const ds = await api('devices');
+      $('#cubes').innerHTML = `<table><thead><tr><th>Table</th><th>Cube</th><th>Device key</th><th></th></tr></thead><tbody>${ds.map(d => `<tr>
+        <td><b>${esc(d.label)}</b></td>
+        <td>${!d.key ? '<span class="faint">No cube</span>' : d.seen === null ? '<span class="chip">Never connected</span>' : d.seen < 60 ? '<span class="chip ok">Online</span>' : `<span class="chip alert">Offline · ${d.seen < 3600 ? Math.round(d.seen / 60) + ' min' : Math.round(d.seen / 3600) + ' h'}</span>`}</td>
+        <td>${d.key ? `<code style="font-size:12.5px;user-select:all">${esc(d.key)}</code>` : ''}</td>
+        <td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${d.key ? `<button class="btn sm" data-copy="${esc(d.key)}">Copy key</button><button class="btn sm" data-test="${d.id}">Flash cube</button><button class="btn sm ghost" data-newkey="${d.id}">New key</button><button class="btn sm danger" data-rmkey="${d.id}" aria-label="Remove cube">✕</button>` : `<button class="btn sm violet" data-newkey="${d.id}">Add cube</button>`}</div></td></tr>`).join('')}</tbody></table>
+        <p class="hint">Cube website address: <code style="user-select:all">${esc(base.replace(/[/]$/, ''))}</code> · Cubes need a normal paid host: InfinityFree blocks devices that aren't web browsers.</p>`;
+    });
+    let karm = null;
+    $('#cubes').onclick = guard(async e => {
+      const c = e.target.closest('[data-copy]'), t = e.target.closest('[data-test]'), n = e.target.closest('[data-newkey]'), r = e.target.closest('[data-rmkey]');
+      if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast('Key copied', 'ok'); } catch { toast('Select the key and copy it'); } }
+      if (t) { await api('device_test', { id: Number(t.dataset.test) }); toast('The cube will flash rainbow for about 10 seconds'); }
+      if (n) { if (n.textContent.includes('New') && karm !== 'n' + n.dataset.newkey) { karm = 'n' + n.dataset.newkey; n.textContent = 'Tap again'; return; } karm = null; await api('device_key', { id: Number(n.dataset.newkey) }); toast('Key ready. Enter it in the cube setup page', 'ok'); drawCubes(); }
+      if (r) { if (karm !== 'r' + r.dataset.rmkey) { karm = 'r' + r.dataset.rmkey; r.textContent = 'Sure?'; return; } karm = null; await api('device_key', { id: Number(r.dataset.rmkey), remove: true }); drawCubes(); }
+    });
+    drawCubes(); every(drawCubes, 15000);
     $('#tsave').onclick = guard(async () => { await api('tables_count', { count: Number($('#tcount').value) }); toast('Tables updated', 'ok'); draw(); });
     $('#qprint').onclick = () => { const f = $('#printFrame'), d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}.q{border:2px solid #5b2d9e;border-radius:6mm;padding:5mm;text-align:center;break-inside:avoid}.q svg{width:45mm;height:45mm}b{font-size:18px;display:block}small{color:#555}</style></head><body><div class="g">${rows.map(r => `<div class="q"><div>${esc(ME.cafe)}</div>${qrSvg(`${base}menu.php?t=${r.token}`)}<b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b><small>Scan to view menu & order</small></div>`).join('')}</div></body></html>`); d.close(); setTimeout(() => f.contentWindow.print(), 300); };
     draw();

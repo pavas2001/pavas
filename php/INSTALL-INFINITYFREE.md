@@ -8,7 +8,11 @@
 4. If `install.php` came back with the zip, delete it again.
 5. **Setup → Billing & payments:** add your **UPI ID**, address, phone and GSTIN so they print on bills.
 
-### What's new in this version
+### New in 2.5: table cubes
+- **Table cubes (ESP32 call buttons):** guests press a cube on the table to call a waiter, or hold it for the bill. The **Tables** screen chimes and shows 🔔 / 🧾; tap the table to answer. Set them up in **QR codes → Table cubes**. The full guide is in `devices/pixberry-cube/README.md`.
+  Cubes need a **paid host**: InfinityFree blocks devices that aren't web browsers.
+
+### Earlier in 2.x
 - **New design:** sidebar app with a **Dashboard** (today's sales vs yesterday, 7-day chart, busy hours, best sellers, low stock) and light/dark mode.
 - **New bill (POS):** fast staff billing for dine-in, takeaway and delivery. It has dish search (press `/`, Enter adds), photo tiles, per-dish notes, discount (% or ₹) and customer phone lookup.
 - **Running table bills:** add more items any time; each round is a numbered **KOT** for the kitchen. Guests ordering by QR at the same table join the same bill.
