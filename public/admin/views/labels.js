@@ -5,7 +5,15 @@ import { esc, $, toast, rupees, paise, tabs, tableHtml, formModal, confirmBox, t
 import { store } from '/assets/lib.js';
 import { getSettings } from '/admin/app.js';
 
-const SIZES = { '50x50': [50, 50], '50x38': [50, 38], '58x40': [58, 40], '75x50': [75, 50], '100x50': [100, 50] };
+// [label width, label height, paper width, name]. Thermal rolls print a fixed-length slip per copy;
+// each copy is its own page, so printers with an auto-cutter cut between slips.
+const SIZES = {
+  '80roll': [72, 78, 80, '3″ thermal roll (80 mm)'],
+  '58roll': [48, 54, 58, '2″ thermal roll (58 mm)'],
+  '50x50': [50, 50, 50, '50 × 50 mm label'], '50x38': [50, 38, 50, '50 × 38 mm label'], '58x40': [58, 40, 58, '58 × 40 mm label'],
+  '75x50': [75, 50, 75, '75 × 50 mm label'], '100x50': [100, 50, 100, '100 × 50 mm label'],
+};
+const sizeOf = k => SIZES[k] || SIZES['80roll'];
 const FORMATS = ['DD/MM/YYYY', 'DD-MM-YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD MMM YYYY'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -21,13 +29,13 @@ export function addDays(iso, n) {
 const daysBetween = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 86400e3);
 
 // One label as HTML. Sizes are in mm so the preview and the printout match.
-function labelHtml(L, d, cafe) {
-  const [w, h] = SIZES[L.size] || SIZES['50x50'];
+function labelHtml(L, d, cafe, zoom = 1) {
+  const [w, h] = sizeOf(L.size);
   const s = Math.min(w, h * 1.1) / 50; // type scale relative to a 50 mm label
   const logo = L.show_logo ? (cafe.logo_url
     ? `<div class="lb-logo"><img src="${esc(cafe.logo_url)}" alt=""></div>`
     : `<div class="lb-logo lb-logo-text">${esc(cafe.name || '')}</div>`) : '';
-  return `<div class="lbl" style="width:${w}mm;height:${h}mm;font-size:${(3.2 * s).toFixed(2)}mm">
+  return `<div class="lbl" style="${zoom === 1 ? '' : `zoom:${zoom};`}width:${w}mm;height:${h}mm;font-size:${(3.2 * s).toFixed(2)}mm">
     ${L.header ? `<div class="lb-head">${esc(L.header)}</div>` : ''}
     ${logo}
     ${L.show_name && cafe.name && !(L.show_logo && !cafe.logo_url) ? `<div class="lb-cafe">${esc(cafe.name)}</div>` : ''}
@@ -56,13 +64,15 @@ const LABEL_CSS = `
 .lbl .lb-price b{font-size:1.35em}
 .lbl .lb-foot{text-align:center;font-size:.75em;margin-top:.8mm}`;
 
+const prevZoom = L => +(Math.min(1.6, 80 / sizeOf(L.size)[0])).toFixed(2);
+
 function printLabels(L, d, cafe, copies) {
-  const [w, h] = SIZES[L.size] || SIZES['50x50'];
+  const [w, h, paper] = sizeOf(L.size);
   const one = labelHtml(L, d, cafe);
   const win = window.open('', '_blank', 'width=420,height=520');
   if (!win) return toast('Allow pop-ups to print labels', 'bad');
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Labels · ${esc(d.name)}</title><style>
-    @page{size:${w}mm ${h}mm;margin:0}html,body{margin:0;padding:0;background:#fff}
+    @page{size:${paper}mm ${h}mm;margin:0}html,body{margin:0;padding:0;background:#fff}.pg{width:${paper}mm;height:${h}mm;display:flex;justify-content:center;overflow:hidden}
     .pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto;break-after:auto}
     ${LABEL_CSS}</style></head><body>${Array.from({ length: copies }, () => `<div class="pg">${one}</div>`).join('')}
     <script>window.onload=()=>{const imgs=[...document.images];Promise.all(imgs.map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r}))).then(()=>{window.focus();window.print();setTimeout(()=>window.close(),500)})}<\/script></body></html>`);
@@ -89,7 +99,7 @@ export async function render(el) {
     .lb-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
     @media(max-width:860px){.lb-wrap{grid-template-columns:1fr}}
     .lb-stage{background:repeating-conic-gradient(var(--surface-2) 0 25%,var(--surface) 0 50%) 0 0/16px 16px;border:1px solid var(--border);border-radius:var(--radius);padding:24px;display:flex;justify-content:center;align-items:center;min-width:300px}
-    .lb-stage .lbl{box-shadow:0 2px 10px rgba(0,0,0,.18);border-radius:1.5mm;zoom:1.6}
+    .lb-stage .lbl{box-shadow:0 2px 10px rgba(0,0,0,.18);border-radius:1.5mm}
   </style><div id="lt" class="tabs"></div><div id="lc"></div>`;
   let cur = 'make';
   const show = t => { cur = t; tabs($('#lt'), [['make', '🖨 Print labels'], ['products', '📦 Label products'], ...(canEdit ? [['layout', '🎨 Label layout']] : [])], cur, show); ({ make, products, layout })[t](); };
@@ -117,12 +127,12 @@ export async function render(el) {
         ${canEdit ? '<button class="btn" id="lsave">💾 Save as product</button>' : ''}
         <button class="btn primary lg" id="lprint">🖨 Print</button>
       </div>
-      <p class="hint">Set your label printer's paper to ${esc(L.size.replace('x', ' × '))} mm, no margins, scale 100%.${canEdit ? ' Change the size under <b>Label layout</b>.' : ''}</p>
+      <p class="hint">Printing on: <b>${esc(sizeOf(L.size)[3])}</b>. In the print dialog choose your thermal printer, paper ${sizeOf(L.size)[2]} × ${sizeOf(L.size)[1]} mm (or the printer's roll / receipt size), margins none, scale 100%.${canEdit ? ' Change the size under <b>Label layout</b>.' : ''}</p>
     </div><div class="lb-stage" id="lprev"></div></div>`;
     const v = id => $(`#${id}`).value;
     const sync = () => {
       Object.assign(draft, { name: v('lname'), price: v('lprice'), mfg: v('lmfg') || today(), days: +v('ldays') || 0, exp: v('lexp'), copies: Math.max(1, Math.min(500, +v('lcopies') || 1)) });
-      $('#lprev').innerHTML = labelHtml(L, draft, cafe);
+      $('#lprev').innerHTML = labelHtml(L, draft, cafe, prevZoom(L));
     };
     c.onclick = null; c.onchange = null;
     c.oninput = e => {
@@ -212,7 +222,7 @@ export async function render(el) {
     c.innerHTML = `<div class="lb-wrap"><div class="card">
       <div class="grid g2">
         ${f('yhead', 'Header text (top of label)', L.header, 'maxlength="60"')}
-        <div class="field"><label for="ysize">Label size (mm)</label><select id="ysize">${Object.keys(SIZES).map(k => `<option ${k === L.size ? 'selected' : ''} value="${k}">${k.replace('x', ' × ')}</option>`).join('')}</select></div>
+        <div class="field"><label for="ysize">Printer / paper</label><select id="ysize">${Object.entries(SIZES).map(([k, v]) => `<option ${k === L.size ? 'selected' : ''} value="${k}">${v[3]}</option>`).join('')}</select></div>
       </div>
       <div class="grid g3">${f('yprice', 'Price caption', L.price_label, 'maxlength="20"')}${f('ymfg', 'Made-on caption', L.mfg_label, 'maxlength="20"')}${f('yexp', 'Expiry caption', L.exp_label, 'maxlength="20"')}</div>
       <div class="grid g2">
@@ -225,7 +235,7 @@ export async function render(el) {
       <div class="row" style="margin-top:16px"><span class="grow"></span><button class="btn primary" id="ysave">Save layout</button></div>
     </div><div class="lb-stage" id="yprev"></div></div>`;
     const read = () => ({ ...L, header: $('#yhead').value, size: $('#ysize').value, price_label: $('#yprice').value, mfg_label: $('#ymfg').value, exp_label: $('#yexp').value, date_format: $('#yfmt').value, footer: $('#yfoot').value, show_logo: $('#ylogo').checked, show_name: $('#yname').checked });
-    const prev = () => { $('#yprev').innerHTML = labelHtml(read(), draft, cafe); };
+    const prev = () => { $('#yprev').innerHTML = labelHtml(read(), draft, cafe, prevZoom(read())); };
     c.oninput = c.onchange = prev;
     c.onclick = null;
     $('#ysave').onclick = async () => { try { await saveLayout(read()); } catch (err) { toast(err.message, 'bad'); } };

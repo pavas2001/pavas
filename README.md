@@ -59,9 +59,9 @@ Customers can browse the menu from anywhere. They can only **place an order, add
 
 - **Print labels:** pick a saved product (or a menu item, or type any name), check the price and dates, set the number of copies and press **Print**. The expiry date is the manufacture date plus the shelf life; change either one, or type the expiry date directly. The preview shows exactly what will print.
 - **Label products:** keep each product's name, MRP and shelf life in days, so staff only pick it and print. **Add all menu items** copies your menu in one go.
-- **Label layout:** header text (e.g. `DS`), label size (50×50, 50×38, 58×40, 75×50 or 100×50 mm), the captions (`MRP`, `MFG DT`, `EXP DT`), date format, an optional footer (FSSAI number, "Keep refrigerated"), and whether to show the logo from **Settings › Café profile**.
+- **Label layout:** header text (e.g. `DS`), printer and paper (3″ / 80 mm thermal roll by default, 2″ / 58 mm roll, or 50×50, 50×38, 58×40, 75×50 or 100×50 mm labels), the captions (`MRP`, `MFG DT`, `EXP DT`), date format, an optional footer (FSSAI number, "Keep refrigerated"), and whether to show the logo from **Settings › Café profile**.
 
-Set the thermal label printer's paper to the same size, with no margins and 100% scale. Cashiers and waiters can print labels; managers and admins can edit products and the layout.
+On a 3″ (80 mm) thermal printer each copy prints as its own 80 × 78 mm slip, so printers with an auto-cutter cut between copies. In the print dialog pick the thermal printer, margins none, scale 100%. Cashiers and waiters can print labels; managers and admins can edit products and the layout.
 
 ## Pixberry Signal: table cubes, counter display and staff app
 
