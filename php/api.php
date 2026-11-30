@@ -196,7 +196,13 @@ case 'license_activate':
     [$d, $err] = license_decode((string)($b['key'] ?? ''));
     if (!$d) fail($err);
     if ((int)round((strtotime($d['exp']) - strtotime(date('Y-m-d'))) / 86400) < -PB_GRACE_DAYS) fail("This licence expired on {$d['exp']}. Ask your provider for a renewal key.");
-    save_settings(['license_key' => preg_replace('/\s+/', '', (string)$b['key'])]);
+    save_settings(['license_key' => preg_replace('/\s+/', '', (string)$b['key']), 'license_ended' => false]);
+    out(['ok' => true]);
+
+case 'license_end':   // the owner stops the subscription on this site (e.g. café closing, moving to another website)
+    require_staff('setup');
+    if (strtoupper(trim((string)($b['confirm'] ?? ''))) !== 'END') fail('Type END to confirm.');
+    save_settings(['license_key' => '', 'license_ended' => true]);
     out(['ok' => true]);
 
 // ================= Orders: kitchen, POS, counter =================

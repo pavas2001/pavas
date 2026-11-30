@@ -16,7 +16,7 @@ const PB_DEFAULTS = [
     'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
     'gst' => 5, 'gst_mode' => 'exclusive', 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
-    'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '',
+    'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '', 'license_ended' => false,
 ];
 const PB_TRIAL_DAYS = 14;   // days a new install runs before it needs a licence key
 const PB_GRACE_DAYS = 7;    // days after expiry before the app locks
@@ -234,12 +234,15 @@ function license_state(): array {
     if ($d) {
         $left = (int)round((strtotime($d['exp']) - $today) / 86400);
         $status = $left >= 0 ? ($left <= 30 ? 'expiring' : 'active') : ($left >= -PB_GRACE_DAYS ? 'grace' : 'expired');
-        return $st = ['status' => $status, 'locked' => $status === 'expired', 'days_left' => $left, 'exp' => $d['exp'], 'cafe' => (string)($d['cafe'] ?? ''),
+        return $st = ['status' => $status, 'locked' => $status === 'expired', 'days_left' => $left, 'exp' => $d['exp'], 'start' => (string)($d['start'] ?? ''), 'cafe' => (string)($d['cafe'] ?? ''),
                       'plan' => (string)($d['plan'] ?? 'Yearly'), 'domain' => (string)($d['domain'] ?? '*'), 'id' => (string)($d['lid'] ?? ''), 'grace_days' => PB_GRACE_DAYS, 'error' => null];
     }
+    // the owner ended the subscription: locked until a licence key is activated again
+    if (!empty($s['license_ended'])) return $st = ['status' => 'ended', 'locked' => true, 'days_left' => 0, 'exp' => '', 'start' => '', 'cafe' => '', 'plan' => 'Ended',
+        'domain' => site_host(), 'id' => '', 'grace_days' => PB_GRACE_DAYS, 'error' => null];
     // no (valid) licence yet: free trial from the first day the app ran
     if ($s['trial_start'] === '') { $s['trial_start'] = date('Y-m-d'); save_settings(['trial_start' => $s['trial_start']]); }
     $left = PB_TRIAL_DAYS - (int)round(($today - strtotime($s['trial_start'])) / 86400);
-    return $st = ['status' => $left >= 0 ? 'trial' : 'expired', 'locked' => $left < 0, 'days_left' => $left, 'exp' => date('Y-m-d', strtotime($s['trial_start']) + PB_TRIAL_DAYS * 86400),
+    return $st = ['status' => $left >= 0 ? 'trial' : 'expired', 'locked' => $left < 0, 'days_left' => $left, 'exp' => date('Y-m-d', strtotime($s['trial_start']) + PB_TRIAL_DAYS * 86400), 'start' => $s['trial_start'],
                   'cafe' => '', 'plan' => 'Free trial', 'domain' => site_host(), 'id' => '', 'grace_days' => PB_GRACE_DAYS, 'error' => $err];
 }

@@ -40,6 +40,7 @@
     reports: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
     setup: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15.6H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    subscription: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/><path d="m15 14 1.5 1.5L19 13"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     print: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
     wa: '<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.5-1.5-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2z"/>',
@@ -56,7 +57,7 @@
     ['dashboard', 'Dashboard', 'sales', 'Run'], ['pos', 'New bill (POS)', 'counter', 'Run'], ['floor', 'Tables', 'counter', 'Run'],
     ['kitchen', 'Kitchen', 'kitchen', 'Run'], ['bills', 'Bills & history', 'counter', 'Run'],
     ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'],
-    ['reports', 'Reports', 'sales', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'],
+    ['reports', 'Reports', 'sales', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
   ];
   let view = null, cleanup = [];
   const allowed = () => VIEWS.filter(v => ME.areas.includes(v[2]));
@@ -79,7 +80,7 @@
     $('#side').classList.remove('open');
     cleanup.forEach(f => f()); cleanup = [];
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
-    ({ dashboard, pos, floor, kitchen, bills, menu, stock, customers, reports, qr, setup })[view]();
+    ({ dashboard, pos, floor, kitchen, bills, menu, stock, customers, reports, qr, setup, subscription })[view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
@@ -107,12 +108,13 @@
   const licText = l => l.status === 'trial' ? `Free trial: ${l.days_left} day${l.days_left === 1 ? '' : 's'} left`
     : l.status === 'expiring' ? `Subscription ends in ${l.days_left} day${l.days_left === 1 ? '' : 's'} (${l.exp})`
     : l.status === 'grace' ? `Subscription ended on ${l.exp}. The app locks in ${l.grace_days + l.days_left} day(s)`
-    : l.status === 'expired' ? `${l.plan === 'Free trial' ? 'Free trial' : 'Subscription'} ended on ${l.exp}` : `Active until ${l.exp}`;
+    : l.status === 'expired' ? `${l.plan === 'Free trial' ? 'Free trial' : 'Subscription'} ended on ${l.exp}`
+    : l.status === 'ended' ? 'Subscription ended by the owner' : `Active until ${l.exp}`;
   function licBanner() {
     const l = ME.license, box = $('#licBanner');
     if (!l || l.status === 'active') { box.innerHTML = ''; return; }
     const cls = l.status === 'trial' ? 'info' : l.status === 'expiring' ? 'warn' : 'bad';
-    box.innerHTML = `<div class="banner ${cls}"><span><b>${esc(licText(l))}.</b> ${l.status === 'trial' ? 'Activate a licence key to keep using Pixberry after the trial.' : 'Renew to keep billing and QR ordering running.'}</span>${ME.areas.includes('setup') ? '<a class="btn sm" href="#setup">Enter licence key</a>' : ''}</div>`;
+    box.innerHTML = `<div class="banner ${cls}"><span><b>${esc(licText(l))}.</b> ${l.status === 'trial' ? 'Activate a licence key to keep using Pixberry after the trial.' : 'Renew to keep billing and QR ordering running.'}</span>${ME.areas.includes('setup') ? '<a class="btn sm" href="#subscription">Enter licence key</a>' : ''}</div>`;
   }
   async function activate(key) {
     await api('license_activate', { key });
@@ -652,11 +654,7 @@
             <p class="hint">UPI payments go straight to your bank: no payment-gateway fees. The guest scans the QR with any UPI app, and you confirm when it arrives.</p></div>
         </div>
         <div class="grid">
-          <div class="card" id="subCard"><div class="card-h"><h2>Subscription</h2><span class="chip ${ME.license.status === 'active' ? 'ok' : ME.license.status === 'trial' ? 'new' : 'alert'}">${esc(ME.license.plan)}</span></div>
-            <dl class="lic-status"><dt>Status</dt><dd>${esc(licText(ME.license))}</dd>${ME.license.cafe ? `<dt>Licensed to</dt><dd>${esc(ME.license.cafe)}</dd>` : ''}<dt>Website</dt><dd>${esc(ME.license.domain)}</dd>${ME.license.id ? `<dt>Licence no.</dt><dd>${esc(ME.license.id)}</dd>` : ''}</dl>
-            ${ME.license.error ? `<p class="banner warn" style="margin:0">${esc(ME.license.error)}</p>` : ''}
-            <label>${ME.license.status === 'trial' ? 'Licence key' : 'Renewal key'} from your provider<textarea id="lkey2" class="lic-key" placeholder="PBX1.…" spellcheck="false"></textarea></label>
-            <button class="btn violet" id="lact2">Activate key</button></div>
+          <a class="card" href="#subscription" style="text-decoration:none;color:inherit"><div class="card-h"><h2>Subscription</h2><span class="chip ${['active'].includes(ME.license.status) ? 'ok' : ME.license.status === 'trial' ? 'new' : 'alert'}">${esc(ME.license.plan)}</span></div><div class="row between"><span>${esc(licText(ME.license))}</span><span class="btn sm">Manage →</span></div></a>
           <div class="card"><h2>Guest QR menu page</h2>
             <div class="row"><span class="pic lg" style="background:#fff">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="Logo" style="object-fit:contain">` : '<span class="faint" style="display:grid;place-items:center;height:100%;font-size:12px">No logo</span>'}</span><label class="grow">Café logo<input type="file" id="slogo" accept="image/jpeg,image/png,image/webp"></label></div>
             <label>Café name<input id="sname" maxlength="80" value="${esc(s.cafe_name)}"></label>
@@ -673,7 +671,6 @@
       const pos2 = () => new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error('This browser cannot share location.')); navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), e => rej(new Error(e.code === 1 ? 'Location permission denied. Allow it for this site (needs https).' : 'Could not get your location.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); });
       $('#here').onclick = async () => { $('#geomsg').textContent = 'Getting your location…'; try { const p = await pos2(); $('#slat').value = p.lat.toFixed(6); $('#slng').value = p.lng.toFixed(6); $('#geomsg').textContent = `Filled in (±${Math.round(p.accuracy)} m). Press Save setup.`; } catch (e) { $('#geomsg').textContent = e.message; } };
       $('#test').onclick = async () => { $('#geomsg').textContent = 'Checking…'; try { const r = await api('geofence_test', await pos2()); $('#geomsg').textContent = r.allowed ? `✅ An order from here would be accepted${r.distance_m != null ? ` (${r.distance_m} m away)` : ''}.` : `🚫 Blocked: ${r.reason}`; } catch (e) { $('#geomsg').textContent = e.message; } };
-      $('#lact2').onclick = guard(async () => { await activate($('#lkey2').value); licBanner(); setup(); });
       $('#slogo').onchange = guard(async () => { const f = $('#slogo').files[0]; if (!f) return; const fd = new FormData(); fd.append('logo', f); await api('logo', null, { form: fd }); toast('Logo saved', 'ok'); ME = await api('me'); setup(); });
       $('#ssave').onclick = guard(async () => {
         await api('settings_save', { lat: $('#slat').value, lng: $('#slng').value, radius_m: $('#srad').value, tolerance_m: $('#stol').value, max_accuracy_m: $('#smax').value, late_min: $('#slate').value, geofence: $('#sgeo').checked,
@@ -685,6 +682,53 @@
       $$('[data-u]').forEach(b => b.onclick = () => { const u = staff.find(x => x.id == b.dataset.u); $('#uid').value = u.id; $('#uname').value = u.name; $('#uuser').value = u.username; $('#uuser').disabled = true; $('#urole').value = u.role; $('#upass').value = ''; $('#upass').placeholder = 'Leave blank to keep'; $('#uactive').checked = !!Number(u.active); $('#uactiveRow').hidden = false; $('#usave').textContent = 'Save login'; $('#ucancel').hidden = false; });
       $('#ucancel').onclick = ureset;
       $('#uf').onsubmit = guard(async e => { e.preventDefault(); await api('staff_save', { id: Number($('#uid').value) || null, name: $('#uname').value, username: $('#uuser').value, role: $('#urole').value, password: $('#upass').value, active: $('#uactive').checked }); toast('Staff login saved', 'ok'); setup(); });
+    }))();
+  }
+
+  // =========================================================== SUBSCRIPTION
+  function subscription() {
+    (guard(async () => {
+      const l = ME.license = await api('license');
+      const fmt = d => d ? new Date(d + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
+      const total = l.start && l.exp ? Math.max(1, Math.round((new Date(l.exp) - new Date(l.start)) / 864e5) + 1) : 0;
+      const used = total ? Math.min(100, Math.max(0, Math.round((total - Math.max(0, l.days_left)) / total * 100))) : 100;
+      const tone = l.status === 'active' ? 'ok' : l.status === 'trial' ? 'new' : 'alert';
+      const keyed = !['trial', 'ended'].includes(l.status) && l.id;
+      $('#view').innerHTML = `<div class="split">
+        <div class="grid">
+          <div class="card"><div class="card-h"><h2>Subscription details</h2><span class="chip ${tone}">${esc(l.status === 'expiring' ? 'Renew soon' : l.status === 'grace' ? 'Grace period' : l.status[0].toUpperCase() + l.status.slice(1))}</span></div>
+            <div class="kpis">
+              <div class="kpi hero"><div class="l">${l.status === 'trial' ? 'Trial days left' : 'Days left'}</div><div class="v">${['ended', 'expired'].includes(l.status) ? 0 : Math.max(0, l.days_left)}</div><div class="d">${esc(licText(l))}</div></div>
+            </div>
+            ${total ? `<div><div class="row between hint"><span>${fmt(l.start)}</span><span>${fmt(l.exp)}</span></div><div class="hbar" style="grid-template-columns:1fr"><div class="t"><i style="width:${used}%;background:${used > 92 ? 'var(--bad)' : 'var(--pista-2)'}"></i></div></div><div class="hint">${used}% of this period used</div></div>` : ''}
+            <dl class="lic-status">
+              <dt>Plan</dt><dd>${esc(l.plan)}</dd>
+              ${l.cafe ? `<dt>Licensed to</dt><dd>${esc(l.cafe)}</dd>` : ''}
+              <dt>Website</dt><dd>${esc(l.domain)}</dd>
+              ${l.id ? `<dt>Licence number</dt><dd>${esc(l.id)}</dd>` : ''}
+              ${l.start ? `<dt>${l.status === 'trial' ? 'Trial started' : 'Started'}</dt><dd>${fmt(l.start)}</dd>` : ''}
+              ${l.exp ? `<dt>${l.status === 'trial' ? 'Trial ends' : 'Ends'}</dt><dd>${fmt(l.exp)}</dd>` : ''}
+              ${l.status === 'grace' || l.status === 'expiring' ? `<dt>Locks on</dt><dd>${fmt(new Date(new Date(l.exp + 'T12:00').getTime() + l.grace_days * 864e5).toISOString().slice(0, 10))}</dd>` : ''}
+            </dl>
+            ${l.error ? `<p class="banner warn" style="margin:0">${esc(l.error)}</p>` : ''}
+            <p class="hint">Reminders start 30 days before the end date. After it ends you get ${l.grace_days} grace days, then billing and QR ordering pause until a renewal key is activated. Your data is always kept.</p></div>
+        </div>
+        <div class="grid">
+          <div class="card"><h2>${l.status === 'trial' || l.status === 'ended' ? 'Activate a licence' : 'Renew'}</h2>
+            <p class="hint">Paste the licence key you received from your software provider (it starts with <b>PBX1.</b>).</p>
+            <textarea id="lkey2" class="lic-key" placeholder="PBX1.…" spellcheck="false"></textarea>
+            <button class="btn primary lg" id="lact2">Activate key</button></div>
+          <div class="card" style="border-color:color-mix(in srgb, var(--bad) 45%, var(--line))"><h2 style="color:var(--bad)">End subscription</h2>
+            ${keyed || l.status === 'trial' ? `<p class="hint">Stops Pixberry on this website now: billing, the kitchen screen and guest QR ordering pause, and only the activation screen remains. Use this if the café is closing or moving to another website. Your menu, bills and reports are kept, and everything comes back when a licence key is activated again.</p>
+            <label><span>Type <b>END</b> to confirm</span><input id="endConfirm" autocomplete="off" placeholder="END"></label>
+            <button class="btn danger" id="endBtn" disabled>End subscription now</button>` : '<p class="hint">The subscription is not running on this website.</p>'}</div>
+        </div></div>`;
+      $('#lact2').onclick = guard(async () => { await activate($('#lkey2').value); licBanner(); subscription(); });
+      const ec = $('#endConfirm');
+      if (ec) {
+        ec.oninput = () => { $('#endBtn').disabled = ec.value.trim().toUpperCase() !== 'END'; };
+        $('#endBtn').onclick = guard(async () => { await api('license_end', { confirm: ec.value }); ME = await api('me'); toast('Subscription ended on this website'); showLicense(); });
+      }
     }))();
   }
 
