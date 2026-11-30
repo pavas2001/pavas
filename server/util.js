@@ -36,7 +36,7 @@ const DEFAULT_SETTINGS = {
   // Pixberry Signal: table cubes, counter display and staff app
   // Product labels (MRP / MFG / EXP stickers for bakery & packed items)
   labels: {
-    header: 'DS', show_logo: true, show_name: false, size: '80roll', date_format: 'DD/MM/YYYY',
+    header: 'DS', show_logo: true, show_name: false, brand_name: '', brand_style: 'light', size: '80roll', date_format: 'DD/MM/YYYY',
     price_label: 'MRP', mfg_label: 'MFG DT', exp_label: 'EXP DT', footer: '',
     products: [],                       // [{ id, name, price (paise), shelf_days, item_id }]
   },

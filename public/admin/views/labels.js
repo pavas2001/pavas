@@ -32,13 +32,15 @@ const daysBetween = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(
 function labelHtml(L, d, cafe, zoom = 1) {
   const [w, h] = sizeOf(L.size);
   const s = Math.min(w, h * 1.1) / 50; // type scale relative to a 50 mm label
+  const name = (L.brand_name || '').trim() || cafe.name || '';
+  const dark = L.brand_style === 'dark' ? ' lb-dark' : '';
   const logo = L.show_logo ? (cafe.logo_url
-    ? `<div class="lb-logo"><img src="${esc(cafe.logo_url)}" alt=""></div>`
-    : `<div class="lb-logo lb-logo-text">${esc(cafe.name || '')}</div>`) : '';
+    ? `<div class="lb-logo${dark}"><img src="${esc(cafe.logo_url)}" alt=""></div>`
+    : `<div class="lb-logo lb-logo-text${dark}">${esc(name)}</div>`) : '';
   return `<div class="lbl" style="${zoom === 1 ? '' : `zoom:${zoom};`}width:${w}mm;height:${h}mm;font-size:${(3.2 * s).toFixed(2)}mm">
     ${L.header ? `<div class="lb-head">${esc(L.header)}</div>` : ''}
     ${logo}
-    ${L.show_name && cafe.name && !(L.show_logo && !cafe.logo_url) ? `<div class="lb-cafe">${esc(cafe.name)}</div>` : ''}
+    ${L.show_name && name && !(L.show_logo && !cafe.logo_url) ? `<div class="lb-cafe">${esc(name)}</div>` : ''}
     <div class="lb-rows">
       <div class="lb-r lb-item"><span>ITEM</span><b>${esc(d.name).toUpperCase()}</b></div>
       <div class="lb-r lb-price"><span>${esc(L.price_label)}</span><b>${d.price === '' ? '' : (Number(d.price) || 0).toFixed(2)}</b></div>
@@ -49,11 +51,13 @@ function labelHtml(L, d, cafe, zoom = 1) {
   </div>`;
 }
 const LABEL_CSS = `
+.lbl,.lbl *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .lbl{box-sizing:border-box;background:#fff;color:#000;font-family:Calibri,"Segoe UI",Arial,sans-serif;padding:2.5mm 3mm;display:flex;flex-direction:column;overflow:hidden;line-height:1.15}
 .lbl .lb-head{text-align:center;font-weight:700;font-size:1.05em;margin-bottom:1mm}
 .lbl .lb-logo{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;margin:0 1mm 1mm}
 .lbl .lb-logo img{max-width:100%;max-height:100%;object-fit:contain}
 .lbl .lb-logo-text{border:.4mm solid #000;font-weight:800;font-size:1.35em;text-align:center;padding:1mm;letter-spacing:.03em}
+.lbl .lb-dark{background:#000;color:#fff;border-color:#000;padding:1.5mm}
 .lbl .lb-cafe{text-align:center;font-weight:700;font-size:.95em;margin-bottom:1mm}
 .lbl .lb-rows{margin-top:auto}
 .lbl .lb-r{display:grid;grid-template-columns:38% 1fr;align-items:baseline;gap:1mm}
@@ -229,12 +233,20 @@ export async function render(el) {
         <div class="field"><label for="yfmt">Date format</label><select id="yfmt">${FORMATS.map(x => `<option ${x === L.date_format ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
         ${f('yfoot', 'Footer (optional, e.g. FSSAI no. or “Keep refrigerated”)', L.footer, 'maxlength="120"')}
       </div>
-      <label class="check"><input type="checkbox" id="ylogo" ${L.show_logo ? 'checked' : ''}>Show café logo</label>
-      <p class="hint">The logo comes from <b>Settings › Café profile › Logo URL</b>. Without one, the café name is printed in a box.</p>
+      <div class="grid g2">
+        ${f('ybrand', 'Café name on the label', L.brand_name || '', `maxlength="60" placeholder="${esc(cafe.name || '')}"`)}
+        <div class="field"><label>Name box colours</label><div class="row" style="min-height:36px">
+          <label class="check"><input type="radio" name="ystyle" value="light" ${L.brand_style !== 'dark' ? 'checked' : ''}>Black on white</label>
+          <label class="check"><input type="radio" name="ystyle" value="dark" ${L.brand_style === 'dark' ? 'checked' : ''}>White on black</label>
+        </div></div>
+      </div>
+      <p class="hint" style="margin-top:-6px">Leave the name blank to use the café name from Settings. White on black needs <b>Background graphics</b> ticked in the print dialog (Chrome usually keeps it on for these labels).</p>
+      <label class="check"><input type="checkbox" id="ylogo" ${L.show_logo ? 'checked' : ''}>Show café name / logo box</label>
+      <p class="hint">If a logo is set in <b>Settings › Café profile › Logo URL</b>, the logo is printed instead of the name.</p>
       <label class="check"><input type="checkbox" id="yname" ${L.show_name ? 'checked' : ''}>Print café name under the logo</label>
       <div class="row" style="margin-top:16px"><span class="grow"></span><button class="btn primary" id="ysave">Save layout</button></div>
     </div><div class="lb-stage" id="yprev"></div></div>`;
-    const read = () => ({ ...L, header: $('#yhead').value, size: $('#ysize').value, price_label: $('#yprice').value, mfg_label: $('#ymfg').value, exp_label: $('#yexp').value, date_format: $('#yfmt').value, footer: $('#yfoot').value, show_logo: $('#ylogo').checked, show_name: $('#yname').checked });
+    const read = () => ({ ...L, header: $('#yhead').value, size: $('#ysize').value, price_label: $('#yprice').value, mfg_label: $('#ymfg').value, exp_label: $('#yexp').value, date_format: $('#yfmt').value, footer: $('#yfoot').value, show_logo: $('#ylogo').checked, brand_name: $('#ybrand').value, brand_style: $('input[name=ystyle]:checked').value, show_name: $('#yname').checked });
     const prev = () => { $('#yprev').innerHTML = labelHtml(read(), draft, cafe, prevZoom(read())); };
     c.oninput = c.onchange = prev;
     c.onclick = null;
