@@ -3,6 +3,7 @@
 const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { all, get, run, insert, update, tableNames, db, DATA_DIR } = require('../db');
 const U = require('../util');
 const A = require('../auth');
@@ -67,6 +68,25 @@ r.get('/settings', A.requireUser, (req, res) => {
   s.role_permissions = A.rolePermissions();
   s.roles = A.ROLES;
   res.json(s);
+});
+// Product label layout + saved label products: managers with menu rights may edit these too.
+r.put('/settings/labels', A.requirePerm('settings.manage', 'menu.manage'), (req, res) => {
+  const v = req.body?.value || {};
+  const str = (x, n = 60) => String(x ?? '').slice(0, n);
+  const clean = {
+    header: str(v.header), show_logo: !!v.show_logo, show_name: !!v.show_name,
+    size: ['50x50', '50x38', '58x40', '75x50', '100x50'].includes(v.size) ? v.size : '50x50',
+    date_format: ['DD/MM/YYYY', 'DD-MM-YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD MMM YYYY'].includes(v.date_format) ? v.date_format : 'DD/MM/YYYY',
+    price_label: str(v.price_label, 20), mfg_label: str(v.mfg_label, 20), exp_label: str(v.exp_label, 20), footer: str(v.footer, 120),
+    products: (Array.isArray(v.products) ? v.products : []).slice(0, 1000).filter(p => p && p.name).map(p => ({
+      id: str(p.id, 40) || crypto.randomUUID(), name: str(p.name, 80),
+      price: Math.max(0, Math.round(+p.price || 0)), shelf_days: Math.max(0, Math.min(3650, Math.round(+p.shelf_days || 0))),
+      item_id: p.item_id ? Number(p.item_id) : null,
+    })),
+  };
+  U.setSetting('labels', clean);
+  U.audit(req.user, 'settings.update', 'settings', null, { key: 'labels' });
+  res.json({ ok: true, value: clean });
 });
 r.put('/settings/:key', A.requirePerm('settings.manage'), (req, res) => {
   const key = req.params.key;

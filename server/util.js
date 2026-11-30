@@ -34,6 +34,12 @@ const DEFAULT_SETTINGS = {
   permissions: null,                    // role -> [permissions]; null = defaults
   backup: { enabled: true, keep_days: 14 },
   // Pixberry Signal: table cubes, counter display and staff app
+  // Product labels (MRP / MFG / EXP stickers for bakery & packed items)
+  labels: {
+    header: 'DS', show_logo: true, show_name: false, size: '50x50', date_format: 'DD/MM/YYYY',
+    price_label: 'MRP', mfg_label: 'MFG DT', exp_label: 'EXP DT', footer: '',
+    products: [],                       // [{ id, name, price (paise), shelf_days, item_id }]
+  },
   signal: { escalate_after_s: 120, manager_after_s: 240, evening_mode: false, chime: true, language: 'en' },
 };
 

@@ -53,6 +53,16 @@ Customers can browse the menu from anywhere. They can only **place an order, add
 - Browsers only share location on **https** pages (or `localhost`). Put the app behind https and enter that address in **Settings › Café profile › Public URL**, because that address is what the QR codes point to.
 - A determined user can fake GPS with developer tools or a spoofing app. The radius check stops casual remote and prank orders; it is not a guarantee. Rotating a table's QR code (**Regenerate QR**) makes old printouts stop working.
 
+## Product labels (MRP / MFG / EXP stickers)
+
+**Back office › Product labels** prints the small stickers that go on bakery slices, cakes and packed items: a header, the café logo, the item name, the MRP, the manufacture date and the expiry date.
+
+- **Print labels:** pick a saved product (or a menu item, or type any name), check the price and dates, set the number of copies and press **Print**. The expiry date is the manufacture date plus the shelf life; change either one, or type the expiry date directly. The preview shows exactly what will print.
+- **Label products:** keep each product's name, MRP and shelf life in days, so staff only pick it and print. **Add all menu items** copies your menu in one go.
+- **Label layout:** header text (e.g. `DS`), label size (50×50, 50×38, 58×40, 75×50 or 100×50 mm), the captions (`MRP`, `MFG DT`, `EXP DT`), date format, an optional footer (FSSAI number, "Keep refrigerated"), and whether to show the logo from **Settings › Café profile**.
+
+Set the thermal label printer's paper to the same size, with no margins and 100% scale. Cashiers and waiters can print labels; managers and admins can edit products and the layout.
+
 ## Pixberry Signal: table cubes, counter display and staff app
 
 Guests ask for something by flipping a **Signal Cube** on their table (Service, Bill, Water, Ready to order, To go, or Candle to rest), or from the QR menu page. Requests from both appear on:

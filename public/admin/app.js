@@ -16,6 +16,7 @@ const NAV = [
   ['menu', '📖', 'Menu', ['menu.manage']],
   ['inventory', '📦', 'Inventory', ['inventory.manage']],
   ['recipes', '🥣', 'Recipes & costing', ['inventory.manage', 'menu.manage']],
+  ['labels', '🏷️', 'Product labels', ['orders.create', 'menu.manage', 'inventory.manage']],
   ['purchasing', '🚚', 'Suppliers & purchasing', ['purchasing.manage']],
   ['customers', '💜', 'Customers & loyalty', ['customers.manage']],
   ['staff', '👥', 'Staff & attendance', ['staff.manage']],
