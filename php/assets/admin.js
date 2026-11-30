@@ -625,7 +625,7 @@
     $('#view').innerHTML = `<div class="card"><div class="card-h"><h2>Table QR codes</h2><div class="row"><label class="row" style="grid-auto-flow:column">Tables <input type="number" id="tcount" min="1" max="60" style="width:90px"></label><button class="btn" id="tsave">Update</button><button class="btn primary" id="qprint">${icon('print')} Print all</button></div></div>
       ${location.protocol !== 'https:' ? '<p class="banner bad">This site is not on https yet. Turn on SSL before printing: phones only share location on https links.</p>' : ''}
       <p class="hint">Each table has its own QR code. “New code” makes an old printed QR stop working. The Takeaway code is for counter / pickup orders.</p></div>
-      <div class="card" style="margin-top:14px"><div class="card-h"><h2>Table cubes (ESP32 call buttons)</h2><span class="hint">Give each cube its table's key during cube setup.</span></div><div class="tbl" id="cubes"></div></div>
+      <div class="card" style="margin-top:14px"><div class="card-h"><h2>Table cubes</h2><span class="hint">Cubes talk by radio to your hub; the hub connects to this website.</span></div><div class="tbl" id="cubes"></div></div>
       <div class="qrs" id="qrs" style="margin-top:14px"></div>`;
     let rows = [];
     const draw = guard(async () => {
@@ -636,24 +636,38 @@
     });
     let arm = null;
     $('#qrs').onclick = guard(async e => { const b = e.target.closest('[data-regen]'); if (!b) return; if (arm !== b.dataset.regen) { arm = b.dataset.regen; b.textContent = 'Tap again'; return; } arm = null; await api('table_regen', { id: Number(b.dataset.regen) }); toast('New QR code made. Reprint it.'); draw(); });
+    const ago2 = x => x < 60 ? 'just now' : x < 3600 ? Math.round(x / 60) + ' min ago' : x < 172800 ? Math.round(x / 3600) + ' h ago' : Math.round(x / 86400) + ' days ago';
+    const batt = mv => mv == null || mv === 0 ? '' : mv >= 4500 ? 'USB' : `${Math.max(0, Math.min(100, Math.round((mv - 3300) / 9)))}%`;
     const drawCubes = guard(async () => {
-      const ds = await api('devices');
-      $('#cubes').innerHTML = `<table><thead><tr><th>Table</th><th>Cube</th><th>Device key</th><th></th></tr></thead><tbody>${ds.map(d => `<tr>
-        <td><b>${esc(d.label)}</b></td>
-        <td>${!d.key ? '<span class="faint">No cube</span>' : d.seen === null ? '<span class="chip">Never connected</span>' : d.seen < 60 ? '<span class="chip ok">Online</span>' : `<span class="chip alert">Offline · ${d.seen < 3600 ? Math.round(d.seen / 60) + ' min' : Math.round(d.seen / 3600) + ' h'}</span>`}</td>
-        <td>${d.key ? `<code style="font-size:12.5px;user-select:all">${esc(d.key)}</code>` : ''}</td>
-        <td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${d.key ? `<button class="btn sm" data-copy="${esc(d.key)}">Copy key</button><button class="btn sm" data-test="${d.id}">Flash cube</button><button class="btn sm ghost" data-newkey="${d.id}">New key</button><button class="btn sm danger" data-rmkey="${d.id}" aria-label="Remove cube">✕</button>` : `<button class="btn sm violet" data-newkey="${d.id}">Add cube</button>`}</div></td></tr>`).join('')}</tbody></table>
-        <p class="hint">Cube website address: <code style="user-select:all">${esc(base.replace(/[/]$/, ''))}</code> · Cubes need a normal paid host: InfinityFree blocks devices that aren't web browsers.</p>`;
+      if (document.activeElement?.matches?.('#cubes select')) return;   // don't redraw while someone is choosing
+      const d = await api('cubes'), h = d.hub;
+      const hubSt = !h.key ? '<span class="faint">Not set up</span>' : h.seen === null ? '<span class="chip">Waiting for hub</span>' : h.seen < 30 ? '<span class="chip ok">Hub online</span>' : `<span class="chip alert">Hub offline · ${ago2(h.seen)}</span>`;
+      const opts = sel => `<option value="">Choose table…</option>${d.tables.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}`;
+      $('#cubes').innerHTML = `
+        <div class="row between" style="padding:10px 0 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:10px">
+          <div><b>Hub</b> ${hubSt}<div class="hint" style="margin-top:6px">Website address for the hub: <code style="user-select:all">${esc(base.replace(/[/]$/, ''))}</code></div>
+            ${h.key ? `<div class="hint">Hub key: <code style="user-select:all">${esc(h.key)}</code></div>` : ''}</div>
+          <div class="row">${h.key ? `<button class="btn sm" data-copy="${esc(h.key)}">Copy hub key</button><button class="btn sm ghost" id="hubNew">New hub key</button>` : `<button class="btn sm violet" id="hubNew">Set up hub</button>`}</div>
+        </div>
+        ${d.cubes.length ? `<table><thead><tr><th>Cube</th><th>Table</th><th>Status</th><th>Battery</th><th></th></tr></thead><tbody>${d.cubes.map(c => `<tr ${c.pressed !== null && c.pressed < 20 ? 'style="background:var(--violet-soft)"' : ''}>
+          <td><code>${c.mac.slice(-4)}</code>${c.pressed !== null && c.pressed < 20 ? ' <span class="chip new">Pressed now</span>' : ''}</td>
+          <td><select data-tab="${c.mac}" style="min-width:130px">${opts(c.table_id)}</select></td>
+          <td>${c.seen < 60 ? '<span class="chip ok">Online</span>' : `<span class="chip alert">Offline · ${ago2(c.seen)}</span>`}</td>
+          <td class="num">${batt(c.batt)}</td>
+          <td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-test="${c.mac}">Flash</button><button class="btn sm danger" data-forget="${c.mac}" aria-label="Forget cube">✕</button></div></td></tr>`).join('')}</tbody></table>`
+          : `<p class="muted" style="margin:14px 0 0">${h.key ? 'No cubes yet. Switch on a cube near the hub and it appears here within a few seconds.' : 'Press <b>Set up hub</b> first.'}</p>`}
+        <p class="hint">To find which cube is which, press its button: it shows <b>Pressed now</b> here. Then choose its table. Hubs need a normal paid host: InfinityFree blocks devices that aren't web browsers.</p>`;
     });
     let karm = null;
+    $('#cubes').onchange = guard(async e => { const sel = e.target.closest('[data-tab]'); if (!sel) return; await api('cube_set', { mac: sel.dataset.tab, table_id: sel.value || null }); toast(sel.value ? 'Cube linked to ' + sel.selectedOptions[0].text : 'Cube unlinked', 'ok'); sel.blur(); drawCubes(); });
     $('#cubes').onclick = guard(async e => {
-      const c = e.target.closest('[data-copy]'), t = e.target.closest('[data-test]'), n = e.target.closest('[data-newkey]'), r = e.target.closest('[data-rmkey]');
-      if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast('Key copied', 'ok'); } catch { toast('Select the key and copy it'); } }
-      if (t) { await api('device_test', { id: Number(t.dataset.test) }); toast('The cube will flash rainbow for about 10 seconds'); }
-      if (n) { if (n.textContent.includes('New') && karm !== 'n' + n.dataset.newkey) { karm = 'n' + n.dataset.newkey; n.textContent = 'Tap again'; return; } karm = null; await api('device_key', { id: Number(n.dataset.newkey) }); toast('Key ready. Enter it in the cube setup page', 'ok'); drawCubes(); }
-      if (r) { if (karm !== 'r' + r.dataset.rmkey) { karm = 'r' + r.dataset.rmkey; r.textContent = 'Sure?'; return; } karm = null; await api('device_key', { id: Number(r.dataset.rmkey), remove: true }); drawCubes(); }
+      const c = e.target.closest('[data-copy]'), t = e.target.closest('[data-test]'), f = e.target.closest('[data-forget]'), hn = e.target.closest('#hubNew');
+      if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast('Hub key copied', 'ok'); } catch { toast('Select the key and copy it'); } }
+      if (t) { await api('cube_set', { mac: t.dataset.test, test: true }); toast('The cube will flash rainbow for about 10 seconds'); }
+      if (f) { if (karm !== f.dataset.forget) { karm = f.dataset.forget; f.textContent = 'Sure?'; return; } karm = null; await api('cube_set', { mac: f.dataset.forget, forget: true }); drawCubes(); }
+      if (hn) { if (hn.textContent.includes('New') && karm !== 'hub') { karm = 'hub'; hn.textContent = 'Tap again: the old hub stops'; return; } karm = null; await api('hub_key', {}); toast('Hub key ready. Enter it in the hub setup page', 'ok'); drawCubes(); }
     });
-    drawCubes(); every(drawCubes, 15000);
+    drawCubes(); every(drawCubes, 4000);
     $('#tsave').onclick = guard(async () => { await api('tables_count', { count: Number($('#tcount').value) }); toast('Tables updated', 'ok'); draw(); });
     $('#qprint').onclick = () => { const f = $('#printFrame'), d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}.q{border:2px solid #5b2d9e;border-radius:6mm;padding:5mm;text-align:center;break-inside:avoid}.q svg{width:45mm;height:45mm}b{font-size:18px;display:block}small{color:#555}</style></head><body><div class="g">${rows.map(r => `<div class="q"><div>${esc(ME.cafe)}</div>${qrSvg(`${base}menu.php?t=${r.token}`)}<b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b><small>Scan to view menu & order</small></div>`).join('')}</div></body></html>`); d.close(); setTimeout(() => f.contentWindow.print(), 300); };
     draw();
