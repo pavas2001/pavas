@@ -58,7 +58,7 @@ async function start() {
 function renderNav() {
   const first = NAV.find(n => n.length > 1 && allowed(n) && !n[4]);
   ctx.home = first ? first[0] : labelsOnly() ? 'labels' : 'messages';
-  $('#nav').innerHTML = `<div class="logo"><img src="/assets/icon.svg" width="28" height="28" alt=""> ${esc(session.me.cafe.name || 'Pixberry ERP')}</div>` +
+  $('#nav').innerHTML = `<div class="logo"><img src="/assets/icon.svg" width="28" height="28" alt=""> ${esc(labelsOnly() ? 'Pixberry Software' : session.me.cafe.name || 'Pixberry Software')}</div>` +
     NAV.map(n => n.length === 1 ? `<div class="grp">${esc(n[0])}</div>` : allowed(n) ? `<a href="${n[4] || `#/${n[0]}`}" data-nav="${n[0]}" ${n[4] ? 'target="_blank"' : ''}><span class="ic">${n[1]}</span>${esc(n[2])}${n[0] === 'tables' ? '<span class="badge" id="reqBadge" hidden></span>' : ''}</a>` : '').join('')
       .replace(/<div class="grp">[^<]*<\/div>(?=<div class="grp">|$)/g, '');
   $('#nav').onclick = e => { if (e.target.closest('a')) $('#nav').classList.remove('open'); };
@@ -153,7 +153,7 @@ async function route() {
   }
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === name));
   $('#title').textContent = nav[2];
-  document.title = `${nav[2]} · Pixberry ERP`;
+  document.title = `${nav[2]} · Pixberry Software`;
   if (typeof cleanup === 'function') cleanup();
   cleanup = null;
   ctx.listeners.clear();

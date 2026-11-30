@@ -34,13 +34,15 @@ function labelHtml(L, d, cafe, zoom = 1) {
   const s = Math.min(w, h * 1.1) / 50; // type scale relative to a 50 mm label
   const name = (L.brand_name || '').trim() || cafe.name || '';
   const dark = L.brand_style === 'dark' ? ' lb-dark' : '';
-  const logo = L.show_logo ? (cafe.logo_url
+  const mark = L.logo_mark === 'pixberry' ? PIXBERRY_MARK : '';
+  const useImage = L.logo_mark === 'image' && cafe.logo_url;
+  const logo = L.show_logo ? (useImage
     ? `<div class="lb-logo${dark}"><img src="${esc(cafe.logo_url)}" alt=""></div>`
-    : `<div class="lb-logo lb-logo-text${dark}">${esc(name)}</div>`) : '';
-  return `<div class="lbl" style="${zoom === 1 ? '' : `zoom:${zoom};`}width:${w}mm;height:${h}mm;font-size:${(3.2 * s).toFixed(2)}mm">
+    : `<div class="lb-logo lb-logo-text${dark}">${mark}${name ? `<span>${esc(name)}</span>` : ''}</div>`) : '';
+  return `<div class="lbl${L.font === 'classic' ? '' : ' lb-pix'}" style="${zoom === 1 ? '' : `zoom:${zoom};`}width:${w}mm;height:${h}mm;font-size:${(3.2 * s).toFixed(2)}mm">
     ${L.header ? `<div class="lb-head">${esc(L.header)}</div>` : ''}
     ${logo}
-    ${L.show_name && name && !(L.show_logo && !cafe.logo_url) ? `<div class="lb-cafe">${esc(name)}</div>` : ''}
+    ${L.show_name && name && L.show_logo && useImage ? `<div class="lb-cafe">${esc(name)}</div>` : ''}
     <div class="lb-rows">
       <div class="lb-r lb-item"><span>ITEM</span><b>${esc(d.name).toUpperCase()}</b></div>
       <div class="lb-r lb-price"><span>${esc(L.price_label)}</span><b>${d.price === '' ? '' : (Number(d.price) || 0).toFixed(2)}</b></div>
@@ -50,7 +52,10 @@ function labelHtml(L, d, cafe, zoom = 1) {
     ${L.footer ? `<div class="lb-foot">${esc(L.footer)}</div>` : ''}
   </div>`;
 }
+// The Pixberry logo drawn in one colour, so it prints cleanly on a black-and-white thermal printer.
+const PIXBERRY_MARK = `<svg class="lb-mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="13" fill="none" stroke="currentColor" stroke-width="4"/><g fill="currentColor" stroke-width="3" class="gap"><circle cx="24" cy="37" r="10.5"/><circle cx="40" cy="37" r="10.5"/><circle cx="32" cy="25" r="10.5"/></g><path d="M32 9c3 4 8 5 12 4-2 4-7 6-12 5" fill="currentColor"/></svg>`;
 const LABEL_CSS = `
+@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:block;src:url("${location.origin}/assets/fonts/inter-latin.woff2") format("woff2")}
 .lbl,.lbl *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .lbl{box-sizing:border-box;background:#fff;color:#000;font-family:Calibri,"Segoe UI",Arial,sans-serif;padding:2.5mm 3mm;display:flex;flex-direction:column;overflow:hidden;line-height:1.15}
 .lbl .lb-head{text-align:center;font-weight:700;font-size:1.05em;margin-bottom:1mm}
@@ -58,6 +63,10 @@ const LABEL_CSS = `
 .lbl .lb-logo img{max-width:100%;max-height:100%;object-fit:contain}
 .lbl .lb-logo-text{border:.4mm solid #000;font-weight:800;font-size:1.35em;text-align:center;padding:1mm;letter-spacing:.03em}
 .lbl .lb-dark{background:#000;color:#fff;border-color:#000;padding:1.5mm}
+.lbl.lb-pix{font-family:"Inter",system-ui,sans-serif;letter-spacing:-.01em}
+.lbl .lb-logo-text{gap:2mm}
+.lbl .lb-mark{height:2.4em;width:2.4em;flex:none}
+.lbl .lb-mark .gap{stroke:#fff}.lbl .lb-dark .lb-mark .gap{stroke:#000}
 .lbl .lb-cafe{text-align:center;font-weight:700;font-size:.95em;margin-bottom:1mm}
 .lbl .lb-rows{margin-top:auto}
 .lbl .lb-r{display:grid;grid-template-columns:38% 1fr;align-items:baseline;gap:1mm}
@@ -79,7 +88,7 @@ function printLabels(L, d, cafe, copies) {
     @page{size:${paper}mm ${h}mm;margin:0}html,body{margin:0;padding:0;background:#fff}.pg{width:${paper}mm;height:${h}mm;display:flex;justify-content:center;overflow:hidden}
     .pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto;break-after:auto}
     ${LABEL_CSS}</style></head><body>${Array.from({ length: copies }, () => `<div class="pg">${one}</div>`).join('')}
-    <script>window.onload=()=>{const imgs=[...document.images];Promise.all(imgs.map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r}))).then(()=>{window.focus();window.print();setTimeout(()=>window.close(),500)})}<\/script></body></html>`);
+    <script>window.onload=()=>{const imgs=[...document.images].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r}));Promise.all([document.fonts.ready,...imgs]).then(()=>{window.focus();window.print();setTimeout(()=>window.close(),500)})}<\/script></body></html>`);
   win.document.close();
 }
 
@@ -241,12 +250,22 @@ export async function render(el) {
         </div></div>
       </div>
       <p class="hint" style="margin-top:-6px">Leave the name blank to use the café name from Settings. White on black needs <b>Background graphics</b> ticked in the print dialog (Chrome usually keeps it on for these labels).</p>
-      <label class="check"><input type="checkbox" id="ylogo" ${L.show_logo ? 'checked' : ''}>Show café name / logo box</label>
-      <p class="hint">If a logo is set in <b>Settings › Café profile › Logo URL</b>, the logo is printed instead of the name.</p>
+      <div class="grid g2">
+        <div class="field"><label for="ymark">Logo</label><select id="ymark">
+          <option value="pixberry" ${L.logo_mark === 'pixberry' ? 'selected' : ''}>Pixberry logo + name</option>
+          <option value="none" ${L.logo_mark === 'none' ? 'selected' : ''}>Name only</option>
+          <option value="image" ${L.logo_mark === 'image' ? 'selected' : ''}>Logo image from Settings${cafe.logo_url ? '' : ' (none set)'}</option>
+        </select></div>
+        <div class="field"><label for="yfont">Font</label><select id="yfont">
+          <option value="pixberry" ${L.font !== 'classic' ? 'selected' : ''}>Pixberry (Inter)</option>
+          <option value="classic" ${L.font === 'classic' ? 'selected' : ''}>Classic (Calibri, like a till slip)</option>
+        </select></div>
+      </div>
+      <label class="check"><input type="checkbox" id="ylogo" ${L.show_logo ? 'checked' : ''}>Show the logo / name box</label>
       <label class="check"><input type="checkbox" id="yname" ${L.show_name ? 'checked' : ''}>Print café name under the logo</label>
       <div class="row" style="margin-top:16px"><span class="grow"></span><button class="btn primary" id="ysave">Save layout</button></div>
     </div><div class="lb-stage" id="yprev"></div></div>`;
-    const read = () => ({ ...L, header: $('#yhead').value, size: $('#ysize').value, price_label: $('#yprice').value, mfg_label: $('#ymfg').value, exp_label: $('#yexp').value, date_format: $('#yfmt').value, footer: $('#yfoot').value, show_logo: $('#ylogo').checked, brand_name: $('#ybrand').value, brand_style: $('input[name=ystyle]:checked').value, show_name: $('#yname').checked });
+    const read = () => ({ ...L, header: $('#yhead').value, size: $('#ysize').value, price_label: $('#yprice').value, mfg_label: $('#ymfg').value, exp_label: $('#yexp').value, date_format: $('#yfmt').value, footer: $('#yfoot').value, show_logo: $('#ylogo').checked, brand_name: $('#ybrand').value, brand_style: $('input[name=ystyle]:checked').value, logo_mark: $('#ymark').value, font: $('#yfont').value, show_name: $('#yname').checked });
     const prev = () => { $('#yprev').innerHTML = labelHtml(read(), draft, cafe, prevZoom(read())); };
     c.oninput = c.onchange = prev;
     c.onclick = null;

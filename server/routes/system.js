@@ -76,6 +76,8 @@ r.put('/settings/labels', A.requirePerm('settings.manage', 'menu.manage'), (req,
   const clean = {
     header: str(v.header), show_logo: !!v.show_logo, show_name: !!v.show_name,
     brand_name: str(v.brand_name), brand_style: v.brand_style === 'dark' ? 'dark' : 'light',
+    logo_mark: ['pixberry', 'none', 'image'].includes(v.logo_mark) ? v.logo_mark : 'pixberry',
+    font: v.font === 'classic' ? 'classic' : 'pixberry',
     size: ['80roll', '58roll', '50x50', '50x38', '58x40', '75x50', '100x50'].includes(v.size) ? v.size : '80roll',
     date_format: ['DD/MM/YYYY', 'DD-MM-YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD MMM YYYY'].includes(v.date_format) ? v.date_format : 'DD/MM/YYYY',
     price_label: str(v.price_label, 20), mfg_label: str(v.mfg_label, 20), exp_label: str(v.exp_label, 20), footer: str(v.footer, 120),

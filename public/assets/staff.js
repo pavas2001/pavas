@@ -46,7 +46,7 @@ export function renderLogin(el, title, onDone) {
   el.hidden = false;
   el.innerHTML = `<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px">
     <form class="card" style="width:min(380px,100%)" id="lf">
-      <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px"><img src="/assets/icon.svg" width="40" height="40" alt=""><div><h1 style="margin:0">Pixberry ERP</h1><small>${esc(title)}</small></div></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px"><img src="/assets/icon.svg" width="40" height="40" alt=""><div><h1 style="margin:0">Pixberry Software</h1><small>${esc(title)}</small></div></div>
       <div class="field"><label for="lu">Username</label><input id="lu" autocomplete="username" required autofocus></div>
       <div class="field"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required></div>
       <p class="hint" id="le" role="alert" style="color:var(--bad)"></p>

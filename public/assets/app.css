@@ -1,4 +1,6 @@
-/* Pixberry ERP — shared design tokens & components */
+/* Pixberry Software — shared design tokens & components */
+/* Pixberry font: Inter (SIL Open Font License, see fonts/Inter-OFL.txt), served from this app so it works offline */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/assets/fonts/inter-latin.woff2") format("woff2"); }
 :root {
   --brand: #6b2fa0; --brand-ink: #ffffff; --brand-soft: #f1e8f8; --brand-strong: #521f7d;
   --accent: #e0457b;
