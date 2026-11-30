@@ -140,6 +140,8 @@ The health check is at `/healthz`. Run one copy (replica) only, because the data
 
 **Or run it on the café's own PC instead of the cloud.** [`windows/`](windows/README.md) has a Windows installer that sets Pixberry up as a service there (auto-starts on boot, restarts on its own if it crashes), with an extra backup and an optional automatic shutdown once the café's opening hours say it's closed — so the PC doesn't need to stay on, or even be left running, outside those hours. A Cloudflare Tunnel from that same PC gives it the https address phones and cubes need, with no router port-forwarding and no monthly server bill. Build the installer from GitHub: **Actions › Windows installer**.
 
+**Or run a small version on an ESP8266 board with an SD card.** [`firmware/erp-lite`](firmware/erp-lite/README.md) is **Pixberry Lite**: counter billing, bills and voids, stock, reports, menu and staff PINs, served from a Wemos D1 mini or NodeMCU on the café Wi-Fi, with the web app and every record kept on the SD card. It needs no PC and no internet. It doesn't include QR ordering, the kitchen display or the other modules, because the board has only about 80 KB of RAM. Get the firmware from GitHub: **Actions › Pixberry Lite firmware**.
+
 ## Configuration (environment variables)
 
 | Variable | Default | |

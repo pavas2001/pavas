@@ -1,0 +1,16 @@
+# Pixberry Lite settings. You can edit this file on a computer, or later in the app under Settings.
+# Put your café Wi-Fi below so the box joins it. If it can't, it makes its own hotspot "Pixberry-Lite".
+name=My Café
+address=
+phone=
+gstin=
+footer=Thank you! Please visit again.
+currency=₹
+utc_offset_min=330
+tax_inclusive=1
+round_to=100
+cashier_discount_max=10
+wifi_ssid=
+wifi_pass=
+ap_pass=pixberry123
+hostname=pixberry

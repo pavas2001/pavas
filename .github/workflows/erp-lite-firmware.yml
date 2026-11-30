@@ -1,0 +1,47 @@
+# Builds the Pixberry Lite firmware (ESP8266 + SD card) and runs its logic tests.
+# Download the result from the run page: Actions › "Pixberry Lite firmware" › latest run › Artifacts.
+# It contains firmware for the Wemos D1 mini and the NodeMCU, plus the files to copy to the SD card.
+name: Pixberry Lite firmware
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - firmware/erp-lite/**
+      - .github/workflows/erp-lite-firmware.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware/erp-lite
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/erp-lite/platformio.ini') }}
+      - run: pip install platformio==6.1.16
+      - name: Logic tests
+        run: pio test -e native
+      - name: Build
+        run: pio run -e d1_mini -e nodemcuv2
+      - name: Collect files
+        run: |
+          mkdir -p out
+          cp .pio/build/d1_mini/firmware.bin out/pixberry-lite-d1_mini.bin
+          cp .pio/build/nodemcuv2/firmware.bin out/pixberry-lite-nodemcu.bin
+          cp -r sd out/sd-card
+          pio run -e d1_mini -t size | tail -n 8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixberry-lite
+          path: firmware/erp-lite/out
+          if-no-files-found: error
