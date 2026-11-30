@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixberry Labels</title>
+<meta name="theme-color" content="#6b2fa0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236b2fa0'/%3E%3Ccircle cx='24' cy='36' r='11' fill='%23e0457b'/%3E%3Ccircle cx='40' cy='36' r='11' fill='%23f2a7c3'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%23fff'/%3E%3Cpath d='M32 8c3 4 8 5 12 4-2 4-7 6-12 5' fill='%238fd18f'/%3E%3C/svg%3E">
+<!--
+  Pixberry Labels — one-file label maker for MRP / MFG / EXP stickers on a thermal printer.
+  Open this file in Chrome or Edge. Nothing to install, works offline.
+  Products and layout are saved in this browser. Use "Backup" to move them to another computer.
+  Font: Inter (SIL Open Font License 1.1, https://github.com/rsms/inter), embedded below.
+-->
+<style id="font-css">
+@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,__INTER_WOFF2__) format("woff2")}
+</style>
+<style>
+:root{
+  --brand:#6b2fa0;--brand-ink:#fff;--brand-soft:#f1e8f8;--brand-strong:#521f7d;
+  --bg:#f7f6f9;--surface:#fff;--surface-2:#f1eff4;--border:#e3dfe8;--border-strong:#cdc6d6;
+  --text:#1d1b20;--text-2:#5b5663;--text-3:#8a8492;--ok:#1f8a4c;--bad:#c62a3a;--bad-soft:#fde7e9;
+  --radius:12px;--radius-sm:8px;--shadow:0 1px 2px rgba(20,10,30,.06),0 4px 16px rgba(20,10,30,.06);
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --brand:#b98be0;--brand-ink:#1a0d26;--brand-soft:#2d2038;--brand-strong:#d2b3ee;
+  --bg:#131116;--surface:#1c1a20;--surface-2:#25222a;--border:#34303b;--border-strong:#4a4552;
+  --text:#f1eef4;--text-2:#bdb6c6;--text-3:#8f8899;--bad:#ff7a86;--bad-soft:#3a1d22;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --brand:#b98be0;--brand-ink:#1a0d26;--brand-soft:#2d2038;--brand-strong:#d2b3ee;
+  --bg:#131116;--surface:#1c1a20;--surface-2:#25222a;--border:#34303b;--border-strong:#4a4552;
+  --text:#f1eef4;--text-2:#bdb6c6;--text-3:#8f8899;--bad:#ff7a86;--bad-soft:#3a1d22;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:14px/1.45 var(--font);background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+header.top{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+header.top h1{font-size:17px;margin:0;flex:1}
+header.top img{width:30px;height:30px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font:600 14px var(--font);cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.btn.primary:hover{background:var(--brand-strong);border-color:var(--brand-strong)}
+.btn.danger{color:var(--bad);border-color:var(--bad);background:transparent}
+.btn.danger:hover{background:var(--bad-soft)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.sm{min-height:30px;padding:0 10px;font-size:13px}
+.btn.lg{min-height:48px;padding:0 22px;font-size:16px;border-radius:var(--radius)}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+label{display:block;font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:4px}
+input,select{width:100%;min-height:38px;padding:7px 10px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:14px var(--font)}
+input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;accent-color:var(--brand);margin:0 6px 0 0;vertical-align:middle}
+.check{display:flex;align-items:center;font-weight:500;color:var(--text);cursor:pointer;margin:0 0 6px}
+.field{margin-bottom:12px}
+.grid{display:grid;gap:12px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:700px){.g2,.g3{grid-template-columns:1fr}}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1}
+.hint{font-size:12px;color:var(--text-3);margin:4px 0 12px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--border);margin-bottom:16px}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 12px;font:600 14px var(--font);color:var(--text-2);cursor:pointer;white-space:nowrap}
+.tabs button.on{color:var(--brand);border-bottom-color:var(--brand)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);vertical-align:middle}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);background:var(--surface-2)}
+tr:last-child td{border-bottom:0}
+td.act{text-align:right;white-space:nowrap}
+.empty{padding:28px;text-align:center;color:var(--text-3)}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}}
+.stage{background:repeating-conic-gradient(var(--surface-2) 0 25%,var(--surface) 0 50%) 0 0/16px 16px;border:1px solid var(--border);border-radius:var(--radius);padding:20px;display:flex;justify-content:center;align-items:center;min-width:0}
+.stage .lbl{box-shadow:0 2px 10px rgba(0,0,0,.18);border-radius:1.5mm}
+.overlay{position:fixed;inset:0;background:rgba(10,5,15,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal{background:var(--surface);border-radius:var(--radius);width:min(460px,100%);box-shadow:var(--shadow)}
+.modal header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border)}
+.modal h2{font-size:16px;margin:0}
+.modal .body{padding:16px}
+.modal footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border)}
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:30}
+.toast{background:var(--text);color:var(--bg);padding:10px 14px;border-radius:var(--radius-sm);font-weight:600;box-shadow:var(--shadow)}
+.toast.ok{background:var(--ok);color:#fff}.toast.bad{background:var(--bad);color:#fff}
+.logo-prev{max-height:48px;max-width:160px;border:1px solid var(--border);border-radius:6px;background:#fff;padding:4px}
+</style>
+<style id="label-css">
+.lbl,.lbl *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.lbl{box-sizing:border-box;background:#fff;color:#000;font-family:Calibri,"Segoe UI",Arial,sans-serif;padding:2.5mm 3mm;display:flex;flex-direction:column;overflow:hidden;line-height:1.15}
+.lbl.lb-pix{font-family:"Inter",system-ui,sans-serif;letter-spacing:-.01em}
+.lbl .lb-head{text-align:center;font-weight:700;font-size:1.05em;margin-bottom:1mm}
+.lbl .lb-logo{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;margin:0 1mm 1mm;gap:2mm}
+.lbl .lb-logo img{max-width:100%;max-height:100%;object-fit:contain}
+.lbl .lb-logo-text{border:.4mm solid #000;font-weight:800;font-size:1.35em;text-align:center;padding:1mm;letter-spacing:.03em}
+.lbl .lb-dark{background:#000;color:#fff;border-color:#000;padding:1.5mm}
+.lbl .lb-mark{height:2.4em;width:2.4em;flex:none}
+.lbl .lb-mark .gap{stroke:#fff}.lbl .lb-dark .lb-mark .gap{stroke:#000}
+.lbl .lb-cafe{text-align:center;font-weight:700;font-size:.95em;margin-bottom:1mm}
+.lbl .lb-rows{margin-top:auto}
+.lbl .lb-r{display:grid;grid-template-columns:38% 1fr;align-items:baseline;gap:1mm}
+.lbl .lb-r span{font-size:.95em;white-space:nowrap}
+.lbl .lb-r b,.lbl .lb-r em{font-style:normal;text-align:right}
+.lbl .lb-item b{text-align:left;font-size:1.05em;word-break:break-word}
+.lbl .lb-price span{font-weight:700}
+.lbl .lb-price b{font-size:1.35em}
+.lbl .lb-foot{text-align:center;font-size:.75em;margin-top:.8mm}
+</style>
+</head>
+<body>
+<header class="top">
+  <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236b2fa0'/%3E%3Ccircle cx='24' cy='36' r='11' fill='%23e0457b'/%3E%3Ccircle cx='40' cy='36' r='11' fill='%23f2a7c3'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%23fff'/%3E%3Cpath d='M32 8c3 4 8 5 12 4-2 4-7 6-12 5' fill='%238fd18f'/%3E%3C/svg%3E">
+  <h1>Pixberry Software <span style="font-weight:500;color:var(--text-3)">· Labels</span></h1>
+  <button class="btn ghost sm" id="theme" aria-label="Light or dark theme" title="Light / dark">🌓</button>
+</header>
+<main>
+  <div class="tabs" id="tabs">
+    <button data-tab="make" class="on">🖨 Print labels</button>
+    <button data-tab="products">📦 Label products</button>
+    <button data-tab="layout">🎨 Label layout</button>
+  </div>
+  <div id="view"></div>
+</main>
+<div id="toasts" aria-live="polite"></div>
+<iframe id="printer" title="print" style="position:fixed;width:0;height:0;border:0;right:0;bottom:0"></iframe>
+
+<script>
+(() => {
+'use strict';
+// ---------- Helpers ----------
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+};
+function toast(msg, kind = '') {
+  const t = document.createElement('div'); t.className = `toast ${kind}`; t.textContent = msg;
+  $('#toasts').append(t); setTimeout(() => t.remove(), 2600);
+}
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const addDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + (Number(n) || 0)); return d.toISOString().slice(0, 10); };
+const daysBetween = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 86400e3);
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtDate = (iso, f) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return f.replace('YYYY', y).replace('MMM', MON[+m - 1]).replace('MM', m).replace('DD', d); };
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const money = v => (Number(v) || 0).toFixed(2);
+
+// ---------- Settings ----------
+// [label width, label height, paper width, name] in mm
+const SIZES = {
+  '80roll': [72, 78, 80, '3″ thermal roll (80 mm)'], '58roll': [48, 54, 58, '2″ thermal roll (58 mm)'],
+  '50x50': [50, 50, 50, '50 × 50 mm label'], '50x38': [50, 38, 50, '50 × 38 mm label'], '58x40': [58, 40, 58, '58 × 40 mm label'],
+  '75x50': [75, 50, 75, '75 × 50 mm label'], '100x50': [100, 50, 100, '100 × 50 mm label'],
+};
+const FORMATS = ['DD/MM/YYYY', 'DD-MM-YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD MMM YYYY'];
+const DEFAULT_LAYOUT = {
+  header: 'DS', brand_name: 'Pixberry', brand_style: 'dark', logo_mark: 'pixberry', logo_image: '', font: 'pixberry',
+  show_logo: true, show_name: false, size: '80roll', date_format: 'DD/MM/YYYY',
+  price_label: 'MRP', mfg_label: 'MFG DT', exp_label: 'EXP DT', footer: '',
+};
+const DEFAULT_PRODUCTS = [{ id: uid(), name: 'Pineapple Bliss Slice', price: 140, shelf_days: 3 }];
+let L = { ...DEFAULT_LAYOUT, ...store.get('pbl.layout', {}) };
+let products = store.get('pbl.products', null) || DEFAULT_PRODUCTS;
+const saveLayout = () => store.set('pbl.layout', L) ? toast('Saved', 'ok') : toast('Could not save in this browser', 'bad');
+const saveProducts = () => store.set('pbl.products', products) || toast('Could not save in this browser', 'bad');
+const sizeOf = k => SIZES[k] || SIZES['80roll'];
+
+const last = store.get('pbl.last', {});
+const draft = { name: last.name || products[0]?.name || '', price: last.price ?? products[0]?.price ?? '', days: last.days ?? products[0]?.shelf_days ?? 3, copies: last.copies || 1, mfg: today() };
+draft.exp = addDays(draft.mfg, draft.days);
+
+// ---------- Label ----------
+const MARK = '<svg class="lb-mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="13" fill="none" stroke="currentColor" stroke-width="4"/><g fill="currentColor" stroke-width="3" class="gap"><circle cx="24" cy="37" r="10.5"/><circle cx="40" cy="37" r="10.5"/><circle cx="32" cy="25" r="10.5"/></g><path d="M32 9c3 4 8 5 12 4-2 4-7 6-12 5" fill="currentColor"/></svg>';
+function labelHtml(Lx, d, zoom = 1) {
+  const [w, h] = sizeOf(Lx.size);
+  const s = Math.min(w, h * 1.1) / 50;
+  const name = (Lx.brand_name || '').trim();
+  const dark = Lx.brand_style === 'dark' ? ' lb-dark' : '';
+  const useImage = Lx.logo_mark === 'image' && Lx.logo_image;
+  const logo = !Lx.show_logo ? '' : useImage
+    ? `<div class="lb-logo${dark}"><img src="${esc(Lx.logo_image)}" alt=""></div>`
+    : `<div class="lb-logo lb-logo-text${dark}">${Lx.logo_mark === 'pixberry' ? MARK : ''}${name ? `<span>${esc(name)}</span>` : ''}</div>`;
+  return `<div class="lbl${Lx.font === 'classic' ? '' : ' lb-pix'}" style="${zoom === 1 ? '' : `zoom:${zoom};`}width:${w}mm;height:${h}mm;font-size:${(3.2 * s).toFixed(2)}mm">
+    ${Lx.header ? `<div class="lb-head">${esc(Lx.header)}</div>` : ''}
+    ${logo}
+    ${Lx.show_name && name && useImage ? `<div class="lb-cafe">${esc(name)}</div>` : ''}
+    <div class="lb-rows">
+      <div class="lb-r lb-item"><span>ITEM</span><b>${esc(d.name).toUpperCase()}</b></div>
+      <div class="lb-r lb-price"><span>${esc(Lx.price_label)}</span><b>${d.price === '' ? '' : money(d.price)}</b></div>
+      <div class="lb-r"><span>${esc(Lx.mfg_label)}</span><em>${esc(fmtDate(d.mfg, Lx.date_format))}</em></div>
+      <div class="lb-r"><span>${esc(Lx.exp_label)}</span><em><b>${esc(fmtDate(d.exp, Lx.date_format))}</b></em></div>
+    </div>
+    ${Lx.footer ? `<div class="lb-foot">${esc(Lx.footer)}</div>` : ''}
+  </div>`;
+}
+const prevZoom = Lx => +(Math.min(1.6, 80 / sizeOf(Lx.size)[0])).toFixed(2);
+
+// Prints through a hidden frame: one page per copy, sized to the label, so a cutter cuts between copies.
+function printLabels(d, copies) {
+  const [, h, paper] = sizeOf(L.size);
+  const one = labelHtml(L, d);
+  const f = $('#printer'); const doc = f.contentDocument;
+  doc.open();
+  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Labels</title>${$('#font-css').outerHTML}${$('#label-css').outerHTML}<style>
+    @page{size:${paper}mm ${h}mm;margin:0}html,body{margin:0;padding:0;background:#fff}
+    .pg{width:${paper}mm;height:${h}mm;display:flex;justify-content:center;overflow:hidden;page-break-after:always;break-after:page}
+    .pg:last-child{page-break-after:auto;break-after:auto}</style></head>
+    <body>${Array.from({ length: copies }, () => `<div class="pg">${one}</div>`).join('')}</body></html>`);
+  doc.close();
+  const imgs = [...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }));
+  Promise.all([doc.fonts.ready, ...imgs]).then(() => { f.contentWindow.focus(); f.contentWindow.print(); });
+}
+
+// ---------- Small modal ----------
+function modal(title, body, onSave) {
+  const ov = document.createElement('div'); ov.className = 'overlay';
+  ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2><button class="btn ghost sm" data-x aria-label="Close">✕</button></header>
+    <form class="body">${body}</form><footer><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Save</button></footer></div>`;
+  const close = () => { ov.remove(); document.removeEventListener('keydown', key); };
+  const key = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', key);
+  ov.addEventListener('click', e => {
+    if (e.target === ov || e.target.closest('[data-x]')) return close();
+    if (e.target.closest('[data-ok]')) { if (onSave(ov) !== false) close(); }
+  });
+  ov.querySelector('form').addEventListener('submit', e => { e.preventDefault(); if (onSave(ov) !== false) close(); });
+  document.body.append(ov); ov.querySelector('input')?.focus();
+}
+
+// ---------- Tabs ----------
+let tab = 'make';
+$('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); };
+function show(t) {
+  tab = t;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ({ make, productsView, layout })[t === 'products' ? 'productsView' : t]();
+}
+
+// ---------- Print tab ----------
+function make() {
+  const v = $('#view');
+  v.innerHTML = `<div class="wrap"><div class="card">
+    <div class="field"><label for="pick">Pick a product</label><select id="pick"><option value="">— type your own below —</option>${products.map(p => `<option value="${esc(p.id)}">${esc(p.name)} · ₹${money(p.price)} · ${p.shelf_days}d</option>`).join('')}</select></div>
+    <div class="grid g2">
+      <div class="field"><label for="nm">Item name</label><input id="nm" maxlength="60" value="${esc(draft.name)}"></div>
+      <div class="field"><label for="pr">${esc(L.price_label || 'MRP')} (₹)</label><input id="pr" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(draft.price)}"></div>
+    </div>
+    <div class="grid g3">
+      <div class="field"><label for="mfg">Manufactured</label><input id="mfg" type="date" value="${draft.mfg}"></div>
+      <div class="field"><label for="days">Shelf life (days)</label><input id="days" type="number" min="0" max="3650" value="${draft.days}"></div>
+      <div class="field"><label for="exp">Expires</label><input id="exp" type="date" value="${draft.exp}"></div>
+    </div>
+    <p class="hint" style="margin-top:-6px">Change the shelf life and the expiry date updates, or set the expiry date yourself.</p>
+    <div class="row">
+      <div style="width:110px"><label for="cp">Copies</label><input id="cp" type="number" min="1" max="500" value="${draft.copies}"></div>
+      <span class="grow"></span>
+      <button class="btn" id="save">💾 Save as product</button>
+      <button class="btn primary lg" id="print">🖨 Print</button>
+    </div>
+    <p class="hint">Printing on <b>${esc(sizeOf(L.size)[3])}</b>. In the print dialog pick your thermal printer, paper ${sizeOf(L.size)[2]} × ${sizeOf(L.size)[1]} mm (or the printer's roll size), margins none, scale 100%, background graphics on.</p>
+  </div><div class="stage" id="prev"></div></div>`;
+  const val = id => $(`#${id}`).value;
+  const sync = () => {
+    Object.assign(draft, { name: val('nm'), price: val('pr'), mfg: val('mfg') || today(), days: +val('days') || 0, exp: val('exp'), copies: Math.max(1, Math.min(500, +val('cp') || 1)) });
+    $('#prev').innerHTML = labelHtml(L, draft, prevZoom(L));
+  };
+  v.oninput = e => {
+    if (e.target.id === 'mfg' || e.target.id === 'days') $('#exp').value = addDays(val('mfg') || today(), val('days'));
+    if (e.target.id === 'exp' && val('exp')) $('#days').value = Math.max(0, daysBetween(val('mfg') || today(), val('exp')));
+    sync();
+  };
+  v.onchange = null;
+  $('#pick').onchange = e => {
+    const p = products.find(x => x.id === e.target.value); if (!p) return;
+    $('#nm').value = p.name; $('#pr').value = p.price; $('#days').value = p.shelf_days;
+    $('#exp').value = addDays(val('mfg') || today(), p.shelf_days); sync();
+  };
+  $('#print').onclick = () => {
+    sync();
+    if (!draft.name.trim()) return toast('Enter the item name', 'bad');
+    if (draft.exp && draft.exp < draft.mfg) return toast('Expiry is before the manufacture date', 'bad');
+    store.set('pbl.last', { name: draft.name, price: draft.price, days: draft.days, copies: draft.copies });
+    printLabels(draft, draft.copies);
+  };
+  $('#save').onclick = () => {
+    sync();
+    const name = draft.name.trim(); if (!name) return toast('Enter the item name', 'bad');
+    const ex = products.find(p => p.name.toLowerCase() === name.toLowerCase());
+    const row = { id: ex?.id || uid(), name, price: Number(draft.price) || 0, shelf_days: draft.days };
+    products = ex ? products.map(p => (p === ex ? row : p)) : [...products, row];
+    saveProducts(); toast(ex ? 'Product updated' : 'Product saved', 'ok'); make();
+  };
+  sync();
+}
+
+// ---------- Products tab ----------
+function productsView() {
+  const v = $('#view');
+  v.oninput = v.onchange = null;
+  v.innerHTML = `<div class="toolbar"><button class="btn primary" id="add">＋ Add product</button><span class="grow"></span>
+    <button class="btn" id="exp-btn">⬇ Backup</button><button class="btn" id="imp-btn">⬆ Restore</button><input type="file" id="imp" accept="application/json,.json" hidden></div>
+    ${products.length ? `<div class="table-wrap"><table><thead><tr><th>Item</th><th>${esc(L.price_label || 'MRP')}</th><th>Shelf life</th><th></th></tr></thead><tbody>
+    ${products.map(p => `<tr><td><b>${esc(p.name)}</b></td><td>₹${money(p.price)}</td><td>${p.shelf_days} day${p.shelf_days === 1 ? '' : 's'}</td>
+      <td class="act"><button class="btn sm" data-print="${esc(p.id)}" aria-label="Print ${esc(p.name)}">🖨</button> <button class="btn sm" data-edit="${esc(p.id)}">Edit</button> <button class="btn sm danger" data-del="${esc(p.id)}">Delete</button></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="card empty">No products yet. Add one, or save one from the Print tab.</div>'}
+    <p class="hint">Products and layout are saved in this browser on this computer. <b>Backup</b> downloads them as a file; <b>Restore</b> loads that file on another computer.</p>`;
+  const edit = p => modal(p ? 'Edit product' : 'New product', `
+    <div class="field"><label for="m-n">Item name</label><input id="m-n" maxlength="60" value="${esc(p?.name || '')}" required></div>
+    <div class="grid g2"><div class="field"><label for="m-p">${esc(L.price_label || 'MRP')} (₹)</label><input id="m-p" type="number" min="0" step="0.01" value="${esc(p?.price ?? '')}"></div>
+    <div class="field"><label for="m-d">Shelf life (days)</label><input id="m-d" type="number" min="0" max="3650" value="${esc(p?.shelf_days ?? 3)}"></div></div>`, ov => {
+    const name = $('#m-n', ov).value.trim(); if (!name) { toast('Enter the item name', 'bad'); return false; }
+    const row = { id: p?.id || uid(), name, price: Number($('#m-p', ov).value) || 0, shelf_days: Math.max(0, Math.round(+$('#m-d', ov).value || 0)) };
+    products = p ? products.map(x => (x.id === p.id ? row : x)) : [...products, row];
+    saveProducts(); toast('Saved', 'ok'); productsView();
+  });
+  $('#add').onclick = () => edit(null);
+  $('#exp-btn').onclick = () => {
+    const blob = new Blob([JSON.stringify({ app: 'pixberry-labels', version: 1, layout: L, products }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pixberry-labels-backup-${today()}.json`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('#imp-btn').onclick = () => $('#imp').click();
+  $('#imp').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!Array.isArray(data.products)) throw new Error('bad file');
+      products = data.products.filter(p => p && p.name).map(p => ({ id: String(p.id || uid()), name: String(p.name).slice(0, 60), price: Number(p.price) || 0, shelf_days: Math.max(0, Math.round(+p.shelf_days || 0)) }));
+      if (data.layout && typeof data.layout === 'object') { L = { ...DEFAULT_LAYOUT, ...data.layout }; store.set('pbl.layout', L); }
+      saveProducts(); toast(`Restored ${products.length} products`, 'ok'); productsView();
+    } catch { toast('That file is not a Pixberry Labels backup', 'bad'); }
+  };
+  v.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const id = b.dataset.edit || b.dataset.del || b.dataset.print; const p = products.find(x => x.id === id); if (!p) return;
+    if (b.dataset.edit) edit(p);
+    if (b.dataset.del && confirm(`Delete “${p.name}”?`)) { products = products.filter(x => x !== p); saveProducts(); productsView(); }
+    if (b.dataset.print) { Object.assign(draft, { name: p.name, price: p.price, days: p.shelf_days, mfg: today(), exp: addDays(today(), p.shelf_days) }); show('make'); }
+  };
+}
+
+// ---------- Layout tab ----------
+function layout() {
+  const v = $('#view');
+  v.onclick = null;
+  const f = (id, label, val, extra = '') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${extra}></div>`;
+  v.innerHTML = `<div class="wrap"><div class="card">
+    <div class="grid g2">${f('y-head', 'Header text (top of label)', L.header, 'maxlength="60"')}
+      <div class="field"><label for="y-size">Printer / paper</label><select id="y-size">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === L.size ? 'selected' : ''}>${s[3]}</option>`).join('')}</select></div></div>
+    <div class="grid g3">${f('y-price', 'Price caption', L.price_label, 'maxlength="20"')}${f('y-mfg', 'Made-on caption', L.mfg_label, 'maxlength="20"')}${f('y-exp', 'Expiry caption', L.exp_label, 'maxlength="20"')}</div>
+    <div class="grid g2">
+      <div class="field"><label for="y-fmt">Date format</label><select id="y-fmt">${FORMATS.map(x => `<option ${x === L.date_format ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      ${f('y-foot', 'Footer (optional, e.g. FSSAI no. or “Keep refrigerated”)', L.footer, 'maxlength="120"')}</div>
+    <div class="grid g2">${f('y-brand', 'Café name on the label', L.brand_name, 'maxlength="60"')}
+      <div class="field"><label>Name box colours</label><div class="row" style="min-height:38px">
+        <label class="check"><input type="radio" name="y-style" value="light" ${L.brand_style !== 'dark' ? 'checked' : ''}>Black on white</label>
+        <label class="check"><input type="radio" name="y-style" value="dark" ${L.brand_style === 'dark' ? 'checked' : ''}>White on black</label></div></div></div>
+    <div class="grid g2">
+      <div class="field"><label for="y-mark">Logo</label><select id="y-mark">
+        <option value="pixberry" ${L.logo_mark === 'pixberry' ? 'selected' : ''}>Pixberry logo + name</option>
+        <option value="none" ${L.logo_mark === 'none' ? 'selected' : ''}>Name only</option>
+        <option value="image" ${L.logo_mark === 'image' ? 'selected' : ''}>My own logo image</option></select></div>
+      <div class="field"><label for="y-font">Font</label><select id="y-font">
+        <option value="pixberry" ${L.font !== 'classic' ? 'selected' : ''}>Pixberry (Inter)</option>
+        <option value="classic" ${L.font === 'classic' ? 'selected' : ''}>Classic (Calibri, like a till slip)</option></select></div></div>
+    <div class="field" id="y-imgrow" ${L.logo_mark === 'image' ? '' : 'hidden'}><label for="y-img">Logo image (PNG, JPG or SVG, black and white works best)</label>
+      <div class="row"><input id="y-img" type="file" accept="image/*" style="max-width:280px">${L.logo_image ? `<img class="logo-prev" src="${esc(L.logo_image)}" alt="Current logo">` : ''}</div></div>
+    <label class="check"><input type="checkbox" id="y-logo" ${L.show_logo ? 'checked' : ''}>Show the logo / name box</label>
+    <label class="check"><input type="checkbox" id="y-name" ${L.show_name ? 'checked' : ''}>Print café name under a logo image</label>
+    <div class="row" style="margin-top:14px"><button class="btn ghost" id="y-reset">Reset to default</button><span class="grow"></span><button class="btn primary" id="y-save">Save layout</button></div>
+  </div><div class="stage" id="y-prev"></div></div>`;
+  let img = L.logo_image;
+  const read = () => ({ ...L, header: $('#y-head').value, size: $('#y-size').value, price_label: $('#y-price').value, mfg_label: $('#y-mfg').value, exp_label: $('#y-exp').value,
+    date_format: $('#y-fmt').value, footer: $('#y-foot').value, brand_name: $('#y-brand').value, brand_style: document.querySelector('input[name=y-style]:checked').value,
+    logo_mark: $('#y-mark').value, font: $('#y-font').value, logo_image: img, show_logo: $('#y-logo').checked, show_name: $('#y-name').checked });
+  const prev = () => { const x = read(); $('#y-imgrow').hidden = x.logo_mark !== 'image'; $('#y-prev').innerHTML = labelHtml(x, draft, prevZoom(x)); };
+  v.oninput = v.onchange = e => {
+    if (e.target.id === 'y-img' && e.target.files[0]) {
+      const file = e.target.files[0];
+      if (file.size > 1.5e6) return toast('Pick an image under 1.5 MB', 'bad');
+      const r = new FileReader(); r.onload = () => { img = r.result; prev(); }; r.readAsDataURL(file); return;
+    }
+    prev();
+  };
+  $('#y-save').onclick = () => { L = read(); saveLayout(); };
+  $('#y-reset').onclick = () => { if (confirm('Reset the label layout to the default?')) { L = { ...DEFAULT_LAYOUT }; saveLayout(); layout(); } };
+  prev();
+}
+
+// ---------- Theme ----------
+const th = store.get('pbl.theme', null); if (th) document.documentElement.dataset.theme = th;
+$('#theme').onclick = () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const next = cur === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = next; store.set('pbl.theme', next);
+};
+
+show('make');
+})();
+</script>
+</body>
+</html>

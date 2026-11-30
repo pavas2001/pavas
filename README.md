@@ -57,6 +57,8 @@ Customers can browse the menu from anywhere. They can only **place an order, add
 
 ## Product labels (MRP / MFG / EXP stickers)
 
+**One-file version:** [`labels-app/pixberry-labels.html`](labels-app/pixberry-labels.html) is the same label maker as a single HTML file (about 92 KB) with no server, login or install. Open it in Chrome or Edge, even offline. Products and layout are saved in that browser; **Label products › Backup / Restore** moves them to another computer as a `.json` file. Rebuild it after editing `labels-app/template.html` with `node scripts/build-labels-html.js`.
+
 > **Labels-only build (temporary).** Right now the app runs with only Product labels switched on. The back office shows just this screen. QR ordering, the kitchen display, Signal, receipts and the customer and device APIs are turned off. There is **no username or password**: anyone who opens the app can print labels and edit label products and the layout, and the server answers only those calls. No data is deleted. To bring every feature back, set the environment variable `PIXBERRY_FEATURES=all` and restart.
 
 **Back office › Product labels** prints the small stickers that go on bakery slices, cakes and packed items: a header, the café logo, the item name, the MRP, the manufacture date and the expiry date.
