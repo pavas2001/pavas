@@ -18,6 +18,7 @@ const PB_DEFAULTS = [
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '', 'license_ended' => false,
 ];
+const PB_VERSION = '2.4';  // shown in the back office sidebar
 const PB_TRIAL_DAYS = 14;   // days a new install runs before it needs a licence key
 const PB_GRACE_DAYS = 7;    // days after expiry before the app locks
 

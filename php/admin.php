@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#241a3d"><title><?= h($s['cafe_name']) ?> · Pixberry</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="assets/admin.css">
+<link rel="stylesheet" href="assets/admin.css?v=<?= @filemtime(__DIR__ . '/assets/admin.css') ?>">
 <script>try { const t = localStorage.getItem('pb.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script></head>
 <body>
 <div id="login" class="center" hidden>
@@ -16,7 +16,7 @@
 </div>
 <div id="app" class="shell" hidden>
   <aside class="side" id="side">
-    <div class="brand"><div class="mark">P</div><div><b id="cafeName"></b><small>Pixberry café ERP</small></div></div>
+    <div class="brand"><div class="mark">P</div><div><b id="cafeName"></b><small>Pixberry café ERP · v<?= h(PB_VERSION) ?></small></div></div>
     <nav class="nav" id="nav"></nav>
     <div class="foot"><span id="who"></span><button class="btn sm" id="logout" style="background:var(--side-2);color:var(--side-ink);border-color:var(--side-2)">Sign out</button></div>
   </aside>
@@ -33,7 +33,7 @@
 </div>
 <div id="toasts" aria-live="polite"></div>
 <iframe id="printFrame" title="Print" style="position:fixed;width:0;height:0;border:0;right:0;bottom:0"></iframe>
-<script src="assets/qrcode.js"></script>
-<script src="assets/art.js"></script>
-<script src="assets/admin.js"></script>
+<script src="assets/qrcode.js?v=<?= @filemtime(__DIR__ . '/assets/qrcode.js') ?>"></script>
+<script src="assets/art.js?v=<?= @filemtime(__DIR__ . '/assets/art.js') ?>"></script>
+<script src="assets/admin.js?v=<?= @filemtime(__DIR__ . '/assets/admin.js') ?>"></script>
 </body></html>
