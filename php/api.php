@@ -42,11 +42,14 @@ function save_image(array $file, int $max = 900): string {
         $dst = imagecreatetruecolor((int)round($w * $k), (int)round($hgt * $k));
         imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
         imagecopyresampled($dst, $src, 0, 0, 0, 0, imagesx($dst), imagesy($dst), $w, $hgt);
-        imagejpeg($dst, __DIR__ . "/uploads/$name.jpg", 84);
+        $ok = @imagejpeg($dst, __DIR__ . "/uploads/$name.jpg", 84);
+        if (!$ok || !is_file(__DIR__ . "/uploads/$name.jpg") || filesize(__DIR__ . "/uploads/$name.jpg") === 0)
+            fail("The photo couldn't be saved on the server. In File Manager, check that htdocs has an 'uploads' folder.");
         return "$name.jpg";
     }
     $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$info[2]];
-    move_uploaded_file($file['tmp_name'], __DIR__ . "/uploads/$name.$ext");
+    if (!@move_uploaded_file($file['tmp_name'], __DIR__ . "/uploads/$name.$ext"))
+        fail("The photo couldn't be saved on the server. In File Manager, check that htdocs has an 'uploads' folder.");
     return "$name.$ext";
 }
 function remove_upload(string $f): void { if (preg_match('/^[a-f0-9]{20}\.(jpg|png|webp)$/', $f)) @unlink(__DIR__ . "/uploads/$f"); }

@@ -103,7 +103,7 @@
     const ctl = i.sold_out ? '<button class="add" disabled>SOLD OUT</button>' : n ? `<span class="step"><button data-dec="${i.id}" aria-label="Remove one">−</button><span>${n}</span><button data-inc="${i.id}" aria-label="Add one">+</button></span>` : `<button class="add" data-inc="${i.id}">ADD</button>`;
     return `<article class="item ${i.sold_out ? 'soldout' : ''}"><div class="info"><div class="nm"><span class="diet ${esc(i.diet)}"></span>${esc(i.name)}</div>
       <div class="pr">${money(i.price)}</div>${i.desc ? `<div class="ds">${esc(i.desc)}</div>` : ''}</div>
-      <div class="pic"><div class="ph">${i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy">` : PBArt.svg(i)}</div><div class="ctl">${ctl}</div></div></article>`;
+      <div class="pic"><div class="ph">${i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy" data-art="${i.id}">` : PBArt.svg(i)}</div><div class="ctl">${ctl}</div></div></article>`;
   }
   function drawCartBar() {
     const n = count(); const c = $('#count'); c.hidden = !n; c.textContent = n;
@@ -191,6 +191,7 @@
     }
   });
 
+  document.addEventListener('error', e => { const img = e.target; if (img.tagName === 'IMG' && img.dataset.art && S.ctx) { const it = item(Number(img.dataset.art)); if (it) img.outerHTML = PBArt.svg(it); } }, true);
   (async () => {
     try { S.ctx = await api('menu'); }
     catch (e) { $('#app').innerHTML = `<div class="wrap"><div class="card" style="text-align:center;margin-top:40px"><h2>Sorry!</h2><p>${esc(e.status ? e.message : "We couldn't load the menu. Check your internet and try again.")}</p><button class="btn primary" onclick="location.reload()">Try again</button></div></div>`; return; }

@@ -45,7 +45,9 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
   };
   const icon = (k, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || ''}</svg>`;
-  const pic = i => i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy">` : PBArt.svg(i);
+  const pic = i => i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy" data-art="${esc(JSON.stringify({ name: i.name, cat: i.cat }))}">` : PBArt.svg(i);
+  // A photo that fails to load (deleted, blocked by the host) shows the drawn picture instead
+  document.addEventListener('error', e => { const img = e.target; if (img.tagName === 'IMG' && img.dataset.art) { try { img.outerHTML = PBArt.svg(JSON.parse(img.dataset.art)); } catch { /* ignore */ } } }, true);
   const diet = d => `<span class="diet ${esc(d)}" title="${d === 'nonveg' ? 'Non-veg' : d === 'egg' ? 'Egg' : 'Veg'}"></span>`;
 
   // ---------- navigation ----------
