@@ -22,6 +22,14 @@ function createApp() {
   // Health check for hosting platforms (checks the database is reachable)
   app.get('/healthz', (_req, res) => { get('SELECT 1 AS ok'); res.json({ ok: true }); });
 
+  // ---------- Labels-only mode: switch off everything customer- and device-facing ----------
+  if (U.LABELS_ONLY) {
+    const off = (req, res) => (req.originalUrl.startsWith('/api')
+      ? res.status(404).json({ error: 'This feature is turned off' })
+      : res.redirect('/admin'));
+    app.use(['/api/public', '/api/device', '/order', '/kds', '/signal', '/r'], off);
+  }
+
   // ---------- Public (customer) API ----------
   app.use('/api/public', require('./routes/public').router);
   // ---------- Signal Cube devices (authenticated by device key) ----------

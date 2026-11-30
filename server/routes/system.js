@@ -31,7 +31,7 @@ r.post('/auth/login', (req, res) => {
 r.post('/auth/logout', A.requireUser, (req, res) => { run('DELETE FROM sessions WHERE token = ?', req.sessionToken); res.json({ ok: true }); });
 r.get('/auth/me', A.requireUser, (req, res) => {
   const att = get('SELECT * FROM attendance WHERE user_id = ? AND clock_out IS NULL ORDER BY id DESC LIMIT 1', req.user.id);
-  res.json({ user: req.user, clocked_in: att || null, branches: all('SELECT id, name FROM branches WHERE active = 1 ORDER BY id'), permissions: A.PERMISSIONS, cafe: U.getSetting('cafe'), currency: U.getSetting('currency') });
+  res.json({ user: req.user, clocked_in: att || null, branches: all('SELECT id, name FROM branches WHERE active = 1 ORDER BY id'), permissions: A.PERMISSIONS, cafe: U.getSetting('cafe'), currency: U.getSetting('currency'), labels_only: U.LABELS_ONLY });
 });
 r.post('/auth/password', A.requireUser, (req, res) => {
   const { current, next } = req.body || {};

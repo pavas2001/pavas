@@ -11,6 +11,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixberry-signal-'));
 process.env.PIXBERRY_DB = path.join(dir, 'test.db');
 process.env.PIXBERRY_BACKUP_DIR = path.join(dir, 'backups');
 process.env.ADMIN_PASSWORD = 'admin-pass-123';
+process.env.PIXBERRY_FEATURES = 'all'; // test the full ERP, not the labels-only build
 const CAFE = { lat: 12.9716, lng: 77.5946 };
 execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(__dirname, '..', 'scripts', 'seed.js')], { env: { ...process.env, CAFE_LAT: String(CAFE.lat), CAFE_LNG: String(CAFE.lng) } });
 

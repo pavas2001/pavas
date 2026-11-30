@@ -236,7 +236,12 @@ function toPaise(v) {
 
 function httpError(status, message, extra) { const e = new Error(message); e.status = status; if (extra) e.extra = extra; return e; }
 
+// Temporary "labels only" build: only the Product labels screen is offered. Data for every
+// other feature stays in the database untouched. Set PIXBERRY_FEATURES=all to bring them back.
+const LABELS_ONLY = process.env.PIXBERRY_FEATURES !== 'all';
+
 module.exports = {
+  LABELS_ONLY,
   DEFAULT_SETTINGS, getSetting, setSetting, allSettings,
   distanceMeters, checkGeofence, formatDistance,
   nowIso, localParts, tzOffsetMinutes, inWindow, isOpenNow, hoursWindow, secondsUntilNextOpen, itemScheduledNow,

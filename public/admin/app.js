@@ -26,7 +26,9 @@ const NAV = [
   ['audit', '🔍', 'Audit log', ['audit.view']],
   ['settings', '⚙️', 'Settings', ['settings.manage']],
 ];
-const allowed = n => !n[3] || n[3].some(can);
+// Labels-only build (server PIXBERRY_FEATURES unset): the back office shows just Product labels.
+const labelsOnly = () => !!session.me?.labels_only;
+const allowed = n => (!labelsOnly() || n[0] === 'labels') && (!n[3] || n[3].some(can));
 export const ctx = { listeners: new Set(), settings: null };
 export function onLive(fn) { ctx.listeners.add(fn); return () => ctx.listeners.delete(fn); }
 export async function getSettings(force = false) { if (!ctx.settings || force) ctx.settings = await api('GET', '/settings'); return ctx.settings; }
@@ -38,6 +40,7 @@ async function start() {
   $('#shell').hidden = false;
   if (store.get('pb.theme')) document.documentElement.dataset.theme = store.get('pb.theme');
   renderNav(); renderTop();
+  if (labelsOnly()) { addEventListener('hashchange', route); route(); return; }
   connectEvents((type, data) => {
     if (type === 'notification') onNotification(data);
     ctx.listeners.forEach(fn => { try { fn(type, data); } catch (e) { console.error(e); } });
@@ -54,7 +57,7 @@ async function start() {
 
 function renderNav() {
   const first = NAV.find(n => n.length > 1 && allowed(n) && !n[4]);
-  ctx.home = first ? first[0] : 'messages';
+  ctx.home = first ? first[0] : labelsOnly() ? 'labels' : 'messages';
   $('#nav').innerHTML = `<div class="logo"><img src="/assets/icon.svg" width="28" height="28" alt=""> ${esc(session.me.cafe.name || 'Pixberry ERP')}</div>` +
     NAV.map(n => n.length === 1 ? `<div class="grp">${esc(n[0])}</div>` : allowed(n) ? `<a href="${n[4] || `#/${n[0]}`}" data-nav="${n[0]}" ${n[4] ? 'target="_blank"' : ''}><span class="ic">${n[1]}</span>${esc(n[2])}${n[0] === 'tables' ? '<span class="badge" id="reqBadge" hidden></span>' : ''}</a>` : '').join('')
       .replace(/<div class="grp">[^<]*<\/div>(?=<div class="grp">|$)/g, '');
@@ -82,6 +85,7 @@ function renderTop() {
     document.documentElement.dataset.theme = next; store.set('pb.theme', next);
   };
   $('#bell').onclick = toggleNotifs;
+  if (labelsOnly()) { $('#clockBtn').remove(); $('#bell').remove(); $('#branchSel')?.remove(); }
   $('#userBtn').onclick = userMenu;
 }
 async function userMenu() {
@@ -141,7 +145,12 @@ async function flushQueue() {
 async function route() {
   const [name, ...rest] = (location.hash.replace(/^#\/?/, '') || ctx.home).split('/');
   const nav = NAV.find(n => n[0] === name);
-  if (!nav || !allowed(nav)) { location.hash = `#/${ctx.home}`; return; }
+  if (!nav || !allowed(nav)) {
+    const home = NAV.find(n => n[0] === ctx.home);
+    if (home && allowed(home)) { location.hash = `#/${ctx.home}`; return; }
+    $('#view').innerHTML = '<div class="empty">Your login can\'t use Product labels. Ask a manager to sign in.</div>';
+    return;
+  }
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === name));
   $('#title').textContent = nav[2];
   document.title = `${nav[2]} · Pixberry ERP`;
@@ -157,6 +166,6 @@ async function route() {
     console.error(e);
     view.innerHTML = `<div class="banner bad">${esc(e.message || 'Failed to load this page')}</div>`;
   }
-  refreshReqBadge();
+  if (!labelsOnly()) refreshReqBadge();
 }
 start();

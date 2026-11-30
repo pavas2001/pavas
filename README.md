@@ -55,6 +55,8 @@ Customers can browse the menu from anywhere. They can only **place an order, add
 
 ## Product labels (MRP / MFG / EXP stickers)
 
+> **Labels-only build (temporary).** Right now the app runs with only Product labels switched on. The back office shows just this screen. QR ordering, the kitchen display, Signal, receipts and the customer and device APIs are turned off. No data is deleted. To bring every feature back, set the environment variable `PIXBERRY_FEATURES=all` and restart.
+
 **Back office › Product labels** prints the small stickers that go on bakery slices, cakes and packed items: a header, the café logo, the item name, the MRP, the manufacture date and the expiry date.
 
 - **Print labels:** pick a saved product (or a menu item, or type any name), check the price and dates, set the number of copies and press **Print**. The expiry date is the manufacture date plus the shelf life; change either one, or type the expiry date directly. The preview shows exactly what will print.
@@ -155,6 +157,7 @@ The health check is at `/healthz`. Run one copy (replica) only, because the data
 | Variable | Default | |
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
+| `PIXBERRY_FEATURES` | labels only | Set to `all` to turn the full ERP back on (POS, QR ordering, KDS, Signal…). Unset, only Product labels is available. |
 | `PIXBERRY_DB` | `data/pixberry.db` | Database file |
 | `PIXBERRY_BACKUP_DIR` | `backups/` | Where backups are written |
 | `ADMIN_PASSWORD` | random, printed | Password for the first `admin` user |
