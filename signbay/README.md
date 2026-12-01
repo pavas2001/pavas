@@ -6,6 +6,7 @@ Everything is inside the app, so it works **offline**, and your work is saved on
 | Project | What it does |
 | --- | --- |
 | 🧾 Quotation Maker | Cover, introduction, estimate, mockup and thank-you pages. **Save as PDF** saves it to *Documents/SIGNBAY* and opens Android's share sheet (WhatsApp, Gmail, Drive…). |
+| 🔠 Letter Calculator | Prices sign letters: letters × height (inch) × rate per inch for each letter type, plus metal frame (sq.ft), SMPS, fitting, transport, discount and GST. Shows a preview of the sign. **Add to quotation** puts every line into a new or existing quotation in the Quotation Maker. **Copy** gives a text summary for WhatsApp. The rates under *Letter rates* are examples: set your own once and they stay on the phone. Source: `projects-src/letter-calculator.html`. |
 
 Android's back button goes back to the project list. The ⌂ **Home** button in each project does the same.
 

@@ -9,11 +9,19 @@
  */
 window.SIGNBAY_PROJECTS = [
   {
-    id: 'quotation',
-    name: 'Quotation Maker',
-    description: 'Make SIGNBAY quotations with cover, estimate, mockups and thank-you pages. Save as PDF and send on WhatsApp.',
-    icon: '🧾',
-    file: 'quotation.html',
-    status: 'ready',
+    "id": "quotation",
+    "name": "Quotation Maker",
+    "description": "Make SIGNBAY quotations with cover, estimate, mockups and thank-you pages. Save as PDF and send on WhatsApp.",
+    "icon": "🧾",
+    "file": "quotation.html",
+    "status": "ready"
   },
+  {
+    "id": "letter-calculator",
+    "name": "Letter Calculator",
+    "description": "Price sign letters by height and type: acrylic LED, SS, ACP and more. Add frame, SMPS and fitting, then send it to a quotation.",
+    "icon": "🔠",
+    "file": "letter-calculator.html",
+    "status": "ready"
+  }
 ];
