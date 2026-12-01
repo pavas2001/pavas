@@ -14,7 +14,7 @@ on:
       - .github/workflows/signbay-android.yml
 
 permissions:
-  contents: read
+  contents: write   # to publish the APK on the "signbay-latest" release (the download page links there)
 
 jobs:
   build:
@@ -61,3 +61,16 @@ jobs:
           name: signbay-android
           path: signbay/out/*
           if-no-files-found: error
+      - name: Publish on the download link
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=signbay-latest
+          NOTES="Latest SIGNBAY Android app, build ${{ github.run_number }} ($(date -u +%Y-%m-%d)). Download SIGNBAY.apk and open it on your phone."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "SIGNBAY app (latest)" --notes "$NOTES"
+          else
+            gh release create "$TAG" --target "${{ github.sha }}" --title "SIGNBAY app (latest)" --notes "$NOTES" --latest
+          fi
+          gh release upload "$TAG" out/SIGNBAY.apk --clobber
