@@ -1,0 +1,8 @@
+{
+  "appId": "com.signbay.app",
+  "appName": "SIGNBAY",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ffffff"
+  }
+}
