@@ -12,11 +12,38 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const PT = 4 / 3; // CSS px per pt
 const CE = (() => { const d = document.createElement('div'); d.contentEditable = 'plaintext-only'; return d.contentEditable === 'plaintext-only' ? 'plaintext-only' : 'true'; })();
 
+/* ---------------------------------------------------------------- hosted on claude.ai? */
+// When this page runs as a claude.ai artifact, quotations are kept in the artifact's private
+// database (per signed-in person), images in its asset store and PDFs are offered as downloads.
+const HOSTED = typeof window.claude?.use === 'function';
+const CAP = {};
+async function useCap(name) {
+  if (!HOSTED) return null;
+  try { return await Promise.race([window.claude.use(name), new Promise((r) => setTimeout(() => r(null), 10000))]); } catch { return null; }
+}
+// Files referenced from code (inlined as data: URIs by the single-file build)
+const assetUrl = (p) => (window.__ASSETS && window.__ASSETS[p]) || p;
+
 /* ---------------------------------------------------------------- storage */
 const DB = {
   db: null,
+  remote: null,
   mem: { quotes: new Map(), meta: new Map() },
+  chain: Promise.resolve(),
   async open() {
+    if (HOSTED) {
+      const [db, user] = await Promise.all([useCap('db'), useCap('user')]);
+      CAP.assets = await useCap('assets');
+      CAP.downloads = await useCap('downloads');
+      if (db && user) {
+        try {
+          const me = await user.id();
+          const base = db.doc(`data/users/${me}`);
+          this.remote = { quotes: base.collection('quotes'), meta: base.collection('meta') };
+          return;
+        } catch (e) { console.warn('Shared storage unavailable', e); }
+      }
+    }
     try {
       this.db = await new Promise((res, rej) => {
         const r = indexedDB.open('signbay-quotation', 1);
@@ -30,9 +57,11 @@ const DB = {
     } catch (e) {
       console.warn('IndexedDB not available, using memory only', e);
       this.db = null;
-      alert('This browser is not allowing the app to save. Your work will be lost when the page closes. Use Export to keep a copy.');
+      setTimeout(() => notify('This browser is not letting the app save. Your work will be lost when the page closes. Use Export to keep a copy.', true), 500);
     }
   },
+  // one write at a time
+  queue(fn) { const p = this.chain.then(fn, fn); this.chain = p.catch(() => {}); return p; },
   tx(store, mode, fn) {
     return new Promise((res, rej) => {
       const t = this.db.transaction(store, mode);
@@ -41,11 +70,44 @@ const DB = {
       t.onerror = () => rej(t.error);
     });
   },
-  async all(store) { return this.db ? this.tx(store, 'readonly', (s) => s.getAll()) : [...this.mem[store].values()]; },
-  async get(store, key) { return this.db ? this.tx(store, 'readonly', (s) => s.get(key)) : this.mem[store].get(key); },
-  async put(store, val) { if (this.db) return this.tx(store, 'readwrite', (s) => s.put(val)); this.mem[store].set(val.id ?? val.key, clone(val)); },
-  async del(store, key) { if (this.db) return this.tx(store, 'readwrite', (s) => s.delete(key)); this.mem[store].delete(key); },
+  async all(store) {
+    if (this.remote) { const s = await this.remote[store].limit(1000).get(); return s.docs.map((d) => d.data()); }
+    return this.db ? this.tx(store, 'readonly', (s) => s.getAll()) : [...this.mem[store].values()];
+  },
+  async get(store, key) {
+    if (this.remote) { const d = await this.remote[store].doc(key).get(); return d.exists ? d.data() : undefined; }
+    return this.db ? this.tx(store, 'readonly', (s) => s.get(key)) : this.mem[store].get(key);
+  },
+  async put(store, val) {
+    if (this.remote) return this.queue(() => this.remote[store].doc(val.id ?? val.key).set(clone(val)));
+    if (this.db) return this.tx(store, 'readwrite', (s) => s.put(val));
+    this.mem[store].set(val.id ?? val.key, clone(val));
+  },
+  async del(store, key) {
+    if (this.remote) return this.queue(() => this.remote[store].doc(key).delete());
+    if (this.db) return this.tx(store, 'readwrite', (s) => s.delete(key));
+    this.mem[store].delete(key);
+  },
 };
+
+/* ---------------------------------------------------------------- in-page messages (no alert/confirm) */
+function notify(msg, sticky) {
+  let box = $('#toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.append(box); }
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  t.onclick = () => t.remove();
+  box.append(t);
+  if (!sticky) setTimeout(() => t.remove(), 4000);
+}
+function ask(msg, yes = 'Delete', danger = true) {
+  return new Promise((res) => {
+    const bg = el(`<div class="modal-bg"><div class="modal" style="width:min(420px,100%)"><div class="body" style="padding:18px"><p style="margin:0 0 16px;font-size:15px"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-a="no">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" data-a="yes"></button></div></div></div></div>`);
+    $('p', bg).textContent = msg; $('[data-a=yes]', bg).textContent = yes;
+    bg.addEventListener('click', (ev) => { const a = ev.target.dataset.a; if (ev.target === bg || a) { bg.remove(); res(a === 'yes'); } });
+    document.body.append(bg); $('[data-a=yes]', bg).focus();
+  });
+}
 
 /* ---------------------------------------------------------------- defaults */
 // Wording used for new quotations. "Save as default" in Settings replaces it.
@@ -267,7 +329,7 @@ function tailBlocks() {
       ${Q.gstMode === 'excluded' && E.gstNote ? `<div class="gstnote" data-f="est.gstNote" data-edit contenteditable="${CE}">${esc(E.gstNote)}</div>` : ''}
     </div></div>`);
   if (E.terms.length || E.termsTitle) {
-    out.push(`<div class="terms"><img class="ticon" src="assets/terms-icon.png" alt=""><div class="tbody">
+    out.push(`<div class="terms"><img class="ticon" src="${assetUrl('assets/terms-icon.png')}" alt=""><div class="tbody">
       ${e('est.termsTitle', 'h-or')}${chevList(E.terms, 'est.terms')}</div></div>`);
   }
   return out;
@@ -354,7 +416,7 @@ function renderPreview() {
       const need = h + capH + (groups.at(-1).length ? GAP : 0);
       if (groups.at(-1).length && used + need > H) { groups.push([]); used = 0; }
       used += h + capH + (groups.at(-1).length ? GAP : 0);
-      groups.at(-1).push(`<figure data-f="images.${i}"><img src="${esc(im.src)}" style="width:${wFinal}pt;height:${h}pt" alt="">${im.caption ? `<figcaption data-f="images.${i}.caption" data-edit contenteditable="${CE}">${esc(im.caption)}</figcaption>` : ''}</figure>`);
+      groups.at(-1).push(`<figure data-f="images.${i}"><img src="${esc(assetUrl(im.src))}" style="width:${wFinal}pt;height:${h}pt" alt="">${im.caption ? `<figcaption data-f="images.${i}.caption" data-edit contenteditable="${CE}">${esc(im.caption)}</figcaption>` : ''}</figure>`);
     });
     for (const g of groups) {
       const figs = g.length ? g.join('') : '<div class="empty" data-f="images">Add mockup images from the panel (Mockup page ▸ Add images)</div>';
@@ -431,7 +493,7 @@ function totalsMini() {
   return `<div class="totals-mini" id="totalsMini"><span>Sub total</span><b>${esc(fmt(T.sub))}</b>${T.disc ? `<span>Discount</span><b>- ${esc(fmt(T.disc))}</b>` : ''}${Q.gstMode === 'add' ? `<span>GST ${num(Q.gstRate)}%</span><b>${esc(fmt(T.gst))}</b>` : ''}<span>Total</span><b>${esc(fmt(T.total))}</b></div>`;
 }
 function imagesEditor() {
-  return Q.images.map((im, i) => `<div class="img-row"><img src="${esc(im.src)}" alt="">
+  return Q.images.map((im, i) => `<div class="img-row"><img src="${esc(assetUrl(im.src))}" alt="">
     <div class="grow">
       <div class="row2">${F('Width %', `images.${i}.size`, { type: 'number', num: true })}${F('Caption (optional)', `images.${i}.caption`)}</div>
     </div>
@@ -592,7 +654,7 @@ async function showList() {
     if (t.dataset.x === 'new') { bg.remove(); return newQuote(); }
     if (t.dataset.del) {
       const q = all.find((x) => x.id === t.dataset.del);
-      if (!confirm(`Delete quotation ${q.quoteNo} (${q.client || 'no client'})? This cannot be undone.`)) return;
+      if (!(await ask(`Delete quotation ${q.quoteNo} (${q.client || 'no client'})? This cannot be undone.`))) return;
       await DB.del('quotes', q.id); all.splice(all.indexOf(q), 1);
       if (q.id === Q.id) { bg.remove(); return all.length ? loadQuote(all[0]) : newQuote(); }
       return draw($('input', bg).value);
@@ -605,45 +667,99 @@ async function showList() {
 }
 
 /* ---------------------------------------------------------------- files */
-function download(name, data) {
+async function saveFile(name, data) {
+  const blob = data instanceof Blob ? data : new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 1)], { type: 'application/octet-stream' });
+  if (HOSTED) {
+    if (!CAP.downloads) return notify('Downloads are not available here. Open this page in a browser on a computer.');
+    try { await CAP.downloads.save({ filename: name, data: blob }); notify('Saved ' + name); }
+    catch (e) { if (e?.code !== 'declined') notify('Could not save the file' + (e?.message ? ': ' + e.message : '.')); }
+    return;
+  }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-  a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+const download = (name, data) => saveFile(name, data);
 async function importFile(file) {
   let data;
-  try { data = JSON.parse(await file.text()); } catch { return alert('That file is not a quotation backup.'); }
+  try { data = JSON.parse(await file.text()); } catch { return notify('That file is not a quotation backup.'); }
   const list = data.quotes || (data.quoteNo ? [data] : null);
-  if (!list) return alert('That file is not a quotation backup.');
+  if (!list) return notify('That file is not a quotation backup.');
   for (const q of list) { q.id ||= uid(); await DB.put('quotes', upgrade(q)); }
   if (data.template) { TPL = data.template; await DB.put('meta', { key: 'template', value: TPL }); }
-  alert(`Imported ${list.length} quotation${list.length === 1 ? '' : 's'}.`);
+  notify(`Imported ${list.length} quotation${list.length === 1 ? '' : 's'}.`);
   await loadQuote(list[0]);
 }
-// Shrink very large photos so the saved quotation stays small
+// Shrink very large photos so the saved quotation stays small.
+// On claude.ai the image goes to the artifact's asset store; elsewhere it is kept inside the quotation.
 function readImage(file) {
   return new Promise((res, rej) => {
-    const fr = new FileReader();
-    fr.onerror = () => rej(fr.error);
-    fr.onload = () => {
-      const img = new Image();
-      img.onerror = () => rej(new Error('Not an image'));
-      img.onload = () => {
-        let { naturalWidth: w, naturalHeight: h } = img;
-        const MAX = 2400;
-        if (w <= MAX && file.size < 1.5e6) return res({ src: fr.result, w, h });
-        const k = Math.min(1, MAX / w);
-        const cv = document.createElement('canvas');
-        cv.width = Math.round(w * k); cv.height = Math.round(h * k);
-        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-        const png = file.type === 'image/png';
-        res({ src: cv.toDataURL(png ? 'image/png' : 'image/jpeg', 0.9), w: cv.width, h: cv.height });
-      };
-      img.src = fr.result;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('not an image')); };
+    img.onload = async () => {
+      try {
+        const w0 = img.naturalWidth, h0 = img.naturalHeight;
+        const k = Math.min(1, 2400 / w0);
+        let blob = file, w = w0, h = h0;
+        if (k < 1 || file.size > 1.5e6) {
+          const cv = document.createElement('canvas');
+          cv.width = w = Math.round(w0 * k); cv.height = h = Math.round(h0 * k);
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          const png = file.type === 'image/png';
+          blob = await new Promise((r) => cv.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.9));
+        }
+        URL.revokeObjectURL(url);
+        if (CAP.assets) { const a = await CAP.assets.upload(blob); return res({ src: a.url, assetId: a.id, w, h }); }
+        const fr = new FileReader();
+        fr.onload = () => res({ src: fr.result, w, h });
+        fr.onerror = () => rej(fr.error);
+        fr.readAsDataURL(blob);
+      } catch (e) { rej(e); }
     };
-    fr.readAsDataURL(file);
+    img.src = url;
   });
+}
+
+/* ---------------------------------------------------------------- PDF (used where printing is blocked) */
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('could not load the PDF tool'));
+    document.head.append(sc);
+  });
+}
+async function makePdf() {
+  const btn = $('#btnPrint'); const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Making PDF…';
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-20000px;top:0;';
+  try {
+    if (!window.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    await document.fonts.ready;
+    document.body.append(host);
+    const pages = $$('#preview .page');
+    const pdf = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true });
+    for (let i = 0; i < pages.length; i++) {
+      btn.textContent = `Making PDF… ${i + 1}/${pages.length}`;
+      host.replaceChildren(pages[i].cloneNode(true));
+      const canvas = await window.html2canvas(host.firstElementChild, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+      if (i) pdf.addPage();
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 595.28, 841.89);
+    }
+    await saveFile(`${docTitle()}.pdf`, pdf.output('blob'));
+  } catch (e) {
+    notify('Could not make the PDF: ' + (e.message || e), true);
+  } finally {
+    host.replaceChildren();
+    if (host.parentNode) host.parentNode.removeChild(host);
+    btn.disabled = false; btn.textContent = label;
+  }
 }
 
 /* ---------------------------------------------------------------- events */
@@ -672,7 +788,7 @@ function bindEvents() {
     const L = path ? getPath(Q, path) : null;
     switch (act) {
       case 'iadd': Q.items.push(blankItem()); changed({ panel: true }); setTimeout(() => $(`[data-p="items.${Q.items.length - 1}.name"]`)?.focus(), 30); return;
-      case 'idel': if (Q.items[i].name && !confirm(`Delete item “${Q.items[i].name}”?`)) return; Q.items.splice(i, 1); break;
+      case 'idel': if (Q.items[i].name && !(await ask(`Delete item “${Q.items[i].name}”?`))) return; Q.items.splice(i, 1); break;
       case 'iup': move(Q.items, i, -1); break;
       case 'idown': move(Q.items, i, 1); break;
       case 'icopy': Q.items.splice(i + 1, 0, clone(Q.items[i])); break;
@@ -687,15 +803,15 @@ function bindEvents() {
       case 'mdown': move(Q.images, i, 1); break;
       case 'saveDefault':
         TPL = templateFrom(Q); await DB.put('meta', { key: 'template', value: TPL });
-        alert('Saved. New quotations will start with this wording.'); return;
+        notify('Saved. New quotations will start with this wording.'); return;
       case 'resetWording':
-        if (!confirm('Replace all wording in this quotation with the original Signbay wording? Items, client and images stay.')) return;
+        if (!(await ask('Replace all wording in this quotation with the original Signbay wording? Items, client and images stay.', 'Reset wording'))) return;
         Object.assign(Q, originalTemplate()); break;
       case 'exportOne': download(`${docTitle()}.json`, Q); return;
       case 'exportAll': download(`signbay-quotations-backup-${today()}.json`, { quotes: await DB.all('quotes'), template: TPL }); return;
       case 'import': $('#fileImport').click(); return;
       case 'deleteQuote': {
-        if (!confirm(`Delete quotation ${Q.quoteNo}? This cannot be undone.`)) return;
+        if (!(await ask(`Delete quotation ${Q.quoteNo}? This cannot be undone.`))) return;
         await DB.del('quotes', Q.id); dirty = false;
         const rest = (await DB.all('quotes')).sort((a, b) => (b.updated || 0) - (a.updated || 0));
         return rest.length ? loadQuote(rest[0]) : newQuote();
@@ -744,7 +860,7 @@ function bindEvents() {
 
   $('#fileImages').addEventListener('change', async (ev) => {
     for (const f of ev.target.files) {
-      try { const r = await readImage(f); Q.images.push({ ...r, size: 100, caption: '' }); } catch { alert(`Could not read ${f.name}`); }
+      try { const r = await readImage(f); Q.images.push({ ...r, size: 100, caption: '' }); } catch (err) { notify(`Could not add ${f.name}: ${err.message || err}`); }
     }
     ev.target.value = '';
     openSecs.add('mockup');
@@ -755,7 +871,7 @@ function bindEvents() {
   $('#btnOpen').onclick = showList;
   $('#btnNew').onclick = newQuote;
   $('#btnDup').onclick = duplicateQuote;
-  $('#btnPrint').onclick = async () => { if (document.activeElement?.blur) document.activeElement.blur(); renderPreview(); await save(); window.print(); };
+  $('#btnPrint').onclick = async () => { if (document.activeElement?.blur) document.activeElement.blur(); renderPreview(); await save(); if (HOSTED) makePdf(); else window.print(); };
   $('#zoomIn').onclick = () => { zoom = Math.min(3, (zoom ?? currentFit()) * 1.15); applyZoom(); };
   $('#zoomOut').onclick = () => { zoom = Math.max(0.25, (zoom ?? currentFit()) / 1.15); applyZoom(); };
   $('#zoomFit').onclick = () => { zoom = null; applyZoom(); };
@@ -770,6 +886,8 @@ const currentFit = () => Math.min(1.5, ($('#previewWrap').clientWidth - 32) / (5
 
 /* ---------------------------------------------------------------- start */
 (async function start() {
+  if (HOSTED) $('#btnPrint').textContent = '⬇ Download PDF';
+  $('#preview').innerHTML = '<div class="loading">Loading your quotations…</div>';
   await DB.open();
   const t = await DB.get('meta', 'template');
   TPL = t ? upgrade({ ...t.value, items: [], projects: [], images: [] }) : originalTemplate();

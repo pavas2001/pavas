@@ -4,7 +4,11 @@ Makes Signbay proposals in the same 5-page design: Cover, Introduction, Estimate
 
 ## How to open it
 
-Keep the whole `quotation` folder together and open `index.html` in Chrome or Edge (double-click works). It doesn't need the internet or a server.
+**Easiest:** open `signbay-quotation.html` in Chrome or Edge. It is one single web page with everything inside (fonts, backgrounds, logo), so you can copy it to any computer, pen drive or website. It works offline.
+
+You can also open `index.html` instead, but then you have to keep the whole `quotation` folder together. After changing `app.js`, `styles.css` or the images, run `python3 build-single.py` to rebuild `signbay-quotation.html`.
+
+On claude.ai, the same page saves quotations to your account and has a **⬇ Download PDF** button instead of the print dialog.
 
 ## Making a quotation
 
