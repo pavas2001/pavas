@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signbay Quotation</title>
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img src="assets/logo.png" alt=""> Quotation Maker</div>
+  <div class="current" id="current"></div>
+  <span class="saved" id="saved"></span>
+  <button class="btn dark" id="btnOpen" title="Open a saved quotation">📂 Quotations</button>
+  <button class="btn dark" id="btnNew" title="Start a new quotation">＋ New</button>
+  <button class="btn dark" id="btnDup" title="Copy this quotation as a new one">⧉ Duplicate</button>
+  <button class="btn dark" id="zoomOut" title="Zoom out">−</button>
+  <button class="btn dark" id="zoomFit" title="Fit to screen">Fit</button>
+  <button class="btn dark" id="zoomIn" title="Zoom in">＋</button>
+  <button class="btn primary" id="btnPrint" title="Print, or choose “Save as PDF” as the printer">⬇ Save PDF / Print</button>
+</header>
+
+<main class="layout">
+  <aside class="panel" id="panel"></aside>
+  <section class="preview-wrap" id="previewWrap">
+    <div class="preview-scaler" id="scaler"><div class="preview" id="preview"></div></div>
+  </section>
+</main>
+
+<input type="file" id="fileImport" accept=".json,application/json" hidden>
+<input type="file" id="fileImages" accept="image/*" multiple hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
