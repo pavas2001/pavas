@@ -35,6 +35,9 @@ head_extra = (f'<style>\n{css}\n</style>')
 scripts = (f'<script>window.__ASSETS = {json.dumps(assets)};</script>\n'
            f'<script>\n{js.replace("</script", "<\\/script")}\n</script>')
 
+# bundled libraries (PDF maker): inline them so the file works offline
+html = re.sub(r'<script src="(assets/lib/[^"]+)"></script>',
+              lambda m: '<script>\n' + re.sub(r'//# sourceMappingURL=\S+', '', read(m.group(1))).replace('</script', '<\\/script') + '\n</script>', html)
 full = html.replace('<link rel="stylesheet" href="styles.css">', head_extra).replace('<script src="app.js"></script>', scripts)
 assert 'styles.css' not in full and 'app.js"' not in full
 out = os.path.join(HERE, 'signbay-quotation.html')

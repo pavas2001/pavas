@@ -12,13 +12,16 @@ On claude.ai, the same page saves quotations to your account and has a **⬇ Dow
 
 ## Making a quotation
 
-1. Click **＋ New**. It gets the next quotation number and today's date.
+1. Click **＋ New**. It gets the next quotation number and today's date by itself. (**⧉ Duplicate** also gets a new number.)
+   - A number is never given out twice, even after a quotation is deleted. If you type a number that is already used, the app warns you. **↻ Give next number** gives the open quotation a fresh number.
+   - Under **Settings ▸ Quotation numbers** you can add a prefix (for example `SB-`) and choose the next number.
 2. Type the client name. It fills in the cover and the introduction.
 3. In **Items & prices**, add each item: name, small note, second line, qty, unit, and rate. The amount is qty × rate unless you type your own. The sub total and total add up by themselves.
    - **GST**: choose "Not included" (shows "GST Not Included") or "Add GST to total" (adds a GST row at the % you set).
    - **Discount**: an amount taken off the sub total.
 4. **Mockup page ▸ Add images**: upload your mockups and drawings. If they don't fit on one page, the rest go on another mockup page.
-5. Click **⬇ Save PDF / Print**, choose **Save as PDF** as the printer, and set *Margins: None* and *Background graphics: on*. The file name is already set to `PROPOSAL to <CLIENT> <No>`.
+5. Click **⬇ Save as PDF**. It downloads `PROPOSAL to <CLIENT> <No>.pdf` straight away, even offline.
+   - **🖨 Print** opens the normal print dialog. If you choose "Save as PDF" there instead (with *Margins: None* and *Background graphics* on), the PDF keeps real, selectable text.
 
 ## Editing anything
 

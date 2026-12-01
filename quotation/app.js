@@ -507,7 +507,8 @@ function renderPanel() {
   $('#panel').innerHTML = [
     `<div class="note">Tip: click any text on the page preview to change it right there. Everything is also listed below.</div>`,
     sec('quote', '📄 Quotation details', '', `
-      <div class="row2">${F('Quotation No.', 'quoteNo')}${F('Date', 'date', { type: 'date' })}</div>
+      <div class="row2">${F('Quotation No. (automatic)', 'quoteNo')}${F('Date', 'date', { type: 'date' })}</div>
+      <div class="note"><button class="btn sm" data-act="renumber" title="Give this quotation the next free number">↻ Give next number</button> <span id="dupNo" style="color:var(--ui-danger)"></span></div>
       ${F('Client / Quotation for', 'client', { ph: 'Client name' })}
       <div class="note">Pages to include:</div>
       ${pg('cover', 'Cover page')}${pg('intro', 'Introduction')}${pg('estimate', 'Estimate (price table)')}${pg('mockup', 'Mockup')}${pg('thanks', 'Thank-you page')}`),
@@ -557,6 +558,10 @@ function renderPanel() {
       <div class="row2">${F('Big text', 'thanks.big')}${F('Small text', 'thanks.small')}</div>
       ${F('Phone', 'thanks.phone')}${F('Email', 'thanks.email')}${F('Address', 'thanks.address')}`),
     sec('settings', '⚙️ Settings & backup', '', `
+      <div class="note"><b>Quotation numbers</b>: every new or duplicated quotation gets the next number by itself.</div>
+      <div class="row2"><label class="f"><span>Number prefix (optional)</span><input type="text" data-n="prefix" value="${esc(NUMS.prefix)}" placeholder="e.g. SB-"></label>
+      <label class="f"><span>Next number</span><input type="number" data-n="next" placeholder="automatic" value="${NUMS.next ? esc(NUMS.next) : ''}"></label></div>
+      <div class="note" id="nextNoHint"></div>
       ${F('Page number prefix', 'pagePrefix')}
       <p class="note">“Save as default” keeps this quotation's wording (cover, introduction, terms, warranty, contact…) for every <b>new</b> quotation. Items, client, number and images are not copied.</p>
       <button class="btn sm" data-act="saveDefault">💾 Save wording as default</button>
@@ -568,6 +573,7 @@ function renderPanel() {
       <p class="note" style="margin-top:14px"><button class="btn sm danger" data-act="deleteQuote">🗑 Delete this quotation</button></p>`),
   ].join('');
   $('#panel').scrollTop = st;
+  showNextHint(); checkDuplicateNo();
 }
 
 /* Refresh the parts of the panel that show computed numbers */
@@ -610,10 +616,37 @@ async function loadQuote(q) {
   $('#saved').textContent = '';
   await DB.put('meta', { key: 'last', id: Q.id });
 }
+/* ---------------------------------------------------------------- automatic quotation numbers */
+// NUMS.prefix is put before the number (e.g. "SB-"); NUMS.next is the next number to give out.
+// A number is never handed out twice, even if a quotation is deleted.
+let NUMS = { prefix: '', next: 0 };
+const numPart = (no) => {
+  const s = String(no ?? ''); const p = NUMS.prefix || '';
+  if (p && !s.startsWith(p)) return NaN;
+  return parseInt(s.slice(p.length).replace(/\D/g, ''), 10);
+};
+async function loadNumbering() {
+  const m = await DB.get('meta', 'numbering');
+  if (m?.value) NUMS = { ...NUMS, ...m.value };
+}
+async function peekNumber() {
+  const nums = (await DB.all('quotes')).map((q) => numPart(q.quoteNo)).filter(Number.isFinite);
+  const next = num(NUMS.next) || 0;
+  if (!nums.length) return next || 700611;
+  return Math.max(next, Math.max(...nums) + 1);
+}
 async function nextNumber() {
-  const all = await DB.all('quotes');
-  const nums = all.map((q) => parseInt(String(q.quoteNo).replace(/\D/g, ''), 10)).filter(Number.isFinite);
-  return String(nums.length ? Math.max(...nums) + 1 : 700611);
+  const n = await peekNumber();
+  NUMS.next = n + 1;
+  await DB.put('meta', { key: 'numbering', value: NUMS });
+  return (NUMS.prefix || '') + n;
+}
+async function showNextHint() {
+  const h = $('#nextNoHint'); if (h) h.textContent = `The next new quotation gets number ${(NUMS.prefix || '') + (await peekNumber())}.`;
+}
+async function checkDuplicateNo() {
+  const same = (await DB.all('quotes')).filter((q) => q.id !== Q.id && String(q.quoteNo).trim() === String(Q.quoteNo).trim());
+  const w = $('#dupNo'); if (w) w.textContent = same.length ? `⚠ Number ${Q.quoteNo} is already used by ${same[0].client || 'another quotation'}.` : '';
 }
 async function newQuote() {
   const q = { ...clone(TPL), id: uid(), quoteNo: await nextNumber(), date: today(), client: '', items: [blankItem()], projects: [], images: [], discount: 0, gstMode: 'excluded', gstRate: 18, created: Date.now(), updated: Date.now() };
@@ -734,7 +767,7 @@ function loadScript(src) {
   });
 }
 async function makePdf() {
-  const btn = $('#btnPrint'); const label = btn.textContent;
+  const btn = $('#btnPdf'); const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making PDF…';
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:-20000px;top:0;';
@@ -748,7 +781,8 @@ async function makePdf() {
     for (let i = 0; i < pages.length; i++) {
       btn.textContent = `Making PDF… ${i + 1}/${pages.length}`;
       host.replaceChildren(pages[i].cloneNode(true));
-      const canvas = await window.html2canvas(host.firstElementChild, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+      for (const hint of host.querySelectorAll('.empty')) hint.replaceWith(); // screen-only hints
+      const canvas = await window.html2canvas(host.firstElementChild, { scale: 2.5, useCORS: true, backgroundColor: '#ffffff', logging: false });
       if (i) pdf.addPage();
       pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 595.28, 841.89);
     }
@@ -772,8 +806,17 @@ function bindEvents() {
     d.open ? openSecs.add(d.dataset.sec) : openSecs.delete(d.dataset.sec);
   }, true);
 
+  let numTimer = null;
   panel.addEventListener('input', (ev) => {
-    const t = ev.target; const p = t.dataset.p; if (!p) return;
+    const t = ev.target;
+    if (t.dataset.n) {
+      NUMS[t.dataset.n] = t.dataset.n === 'next' ? (t.value === '' ? 0 : Math.floor(num(t.value))) : t.value.trim();
+      clearTimeout(numTimer);
+      numTimer = setTimeout(async () => { await DB.put('meta', { key: 'numbering', value: NUMS }); showNextHint(); }, 300);
+      return;
+    }
+    const p = t.dataset.p; if (!p) return;
+    if (p === 'quoteNo') setTimeout(checkDuplicateNo, 0);
     let v = t.type === 'checkbox' ? t.checked : t.value;
     if (t.hasAttribute('data-num')) v = t.value === '' ? '' : num(t.value);
     setPath(Q, p, v);
@@ -796,6 +839,7 @@ function bindEvents() {
       case 'ldel': L.splice(i, 1); break;
       case 'lup': move(L, i, -1); break;
       case 'ldown': move(L, i, 1); break;
+      case 'renumber': Q.quoteNo = await nextNumber(); notify(`Quotation number is now ${Q.quoteNo}`); break;
       case 'projFromItems': Q.projects = Q.items.map((it) => (it.name || '').toUpperCase()).filter(Boolean); break;
       case 'madd': $('#fileImages').click(); return;
       case 'mdel': Q.images.splice(i, 1); break;
@@ -871,14 +915,16 @@ function bindEvents() {
   $('#btnOpen').onclick = showList;
   $('#btnNew').onclick = newQuote;
   $('#btnDup').onclick = duplicateQuote;
-  $('#btnPrint').onclick = async () => { if (document.activeElement?.blur) document.activeElement.blur(); renderPreview(); await save(); if (HOSTED) makePdf(); else window.print(); };
+  const ready = async () => { if (document.activeElement?.blur) document.activeElement.blur(); clearTimeout(renderTimer); renderPreview(); await save(); };
+  $('#btnPdf').onclick = async () => { await ready(); makePdf(); };
+  $('#btnPrint').onclick = async () => { await ready(); window.print(); };
   $('#zoomIn').onclick = () => { zoom = Math.min(3, (zoom ?? currentFit()) * 1.15); applyZoom(); };
   $('#zoomOut').onclick = () => { zoom = Math.max(0.25, (zoom ?? currentFit()) / 1.15); applyZoom(); };
   $('#zoomFit').onclick = () => { zoom = null; applyZoom(); };
   window.addEventListener('resize', () => applyZoom());
   window.addEventListener('beforeprint', () => { document.title = docTitle(); });
   document.addEventListener('keydown', (ev) => {
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'p') { ev.preventDefault(); $('#btnPrint').click(); }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'p') { ev.preventDefault(); $(HOSTED ? '#btnPdf' : '#btnPrint').click(); }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') { ev.preventDefault(); save(); }
   });
 }
@@ -886,9 +932,10 @@ const currentFit = () => Math.min(1.5, ($('#previewWrap').clientWidth - 32) / (5
 
 /* ---------------------------------------------------------------- start */
 (async function start() {
-  if (HOSTED) $('#btnPrint').textContent = '⬇ Download PDF';
+  if (HOSTED) $('#btnPrint').hidden = true; // printing is blocked on claude.ai
   $('#preview').innerHTML = '<div class="loading">Loading your quotations…</div>';
   await DB.open();
+  await loadNumbering();
   const t = await DB.get('meta', 'template');
   TPL = t ? upgrade({ ...t.value, items: [], projects: [], images: [] }) : originalTemplate();
   for (const k of PER_QUOTE) delete TPL[k];

@@ -18,7 +18,8 @@
   <button class="btn dark" id="zoomOut" title="Zoom out">−</button>
   <button class="btn dark" id="zoomFit" title="Fit to screen">Fit</button>
   <button class="btn dark" id="zoomIn" title="Zoom in">＋</button>
-  <button class="btn primary" id="btnPrint" title="Print, or choose “Save as PDF” as the printer">⬇ Save PDF / Print</button>
+  <button class="btn dark" id="btnPrint" title="Open the print dialog">🖨 Print</button>
+  <button class="btn primary" id="btnPdf" title="Download this quotation as a PDF file">⬇ Save as PDF</button>
 </header>
 
 <main class="layout">
@@ -31,6 +32,8 @@
 <input type="file" id="fileImport" accept=".json,application/json" hidden>
 <input type="file" id="fileImages" accept="image/*" multiple hidden>
 
+<script src="assets/lib/html2canvas.min.js"></script>
+<script src="assets/lib/jspdf.umd.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
