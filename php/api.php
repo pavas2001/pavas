@@ -132,12 +132,32 @@ function accept_qr(int $id, ?int $uid): array {
     $pdo->commit();
     return [q('SELECT * FROM pb_qr_orders WHERE id = ?', [$qo['id']])->fetch(), $o];
 }
+/** Bill / KOT print layout from the Customize screen, checked field by field. */
+function clean_print($p): array {
+    $p = is_array($p) ? $p : []; $out = [];
+    foreach (['bill' => ['logo', 'header', 'address', 'title', 'info', 'customer', 'items', 'totals', 'payments', 'upi', 'footer'], 'kot' => ['title', 'where', 'info', 'items', 'note']] as $kind => $secs) {
+        $c = is_array($p[$kind] ?? null) ? $p[$kind] : [];
+        $order = array_values(array_unique(array_filter(array_map('strval', (array)($c['sections'] ?? [])), fn($x) => in_array($x, $secs, true))));
+        foreach ($secs as $x) if (!in_array($x, $order, true)) $order[] = $x;
+        $out[$kind] = [
+            'paper' => in_array((string)($c['paper'] ?? ''), ['58', '80', 'a5', 'a4', 'custom'], true) ? (string)$c['paper'] : '80',
+            'width' => max(30, min(200, (int)($c['width'] ?? 72))), 'margin' => max(0, min(15, (int)($c['margin'] ?? 3))),
+            'theme' => in_array($c['theme'] ?? '', ['classic', 'modern', 'compact'], true) ? $c['theme'] : 'classic',
+            'size' => max(8, min(20, (int)($c['size'] ?? 12))), 'title' => mb_substr(trim((string)($c['title'] ?? ($kind === 'kot' ? 'KOT' : ''))), 0, 30),
+            'sections' => $order, 'hidden' => array_values(array_intersect(array_map('strval', (array)($c['hidden'] ?? [])), $secs)),
+        ] + ($kind === 'bill'
+            ? ['item_style' => ($c['item_style'] ?? '') === 'one_line' ? 'one_line' : 'two_line', 'gst_split' => !array_key_exists('gst_split', $c) || !empty($c['gst_split'])]
+            : ['item_size' => max(10, min(28, (int)($c['item_size'] ?? 15))), 'prices' => !empty($c['prices'])]);
+    }
+    return $out;
+}
 function count_dev(): int { return (int)q("SELECT COUNT(*) FROM pb_staff WHERE role = 'developer' AND active = 1")->fetchColumn(); }
 /** The developer's settings as the back office needs them. */
 function ui_public(): array {
     $u = ui(); $f = []; foreach (PB_FEATURES as $k => $d) $f[$k] = feature($k);
     return ['nav' => is_array($u['nav'] ?? null) ? $u['nav'] : (object)[], 'apps' => is_array($u['apps'] ?? null) ? $u['apps'] : null, 'features' => $f,
-            'pay_methods' => pay_methods(), 'dev_contact' => (string)($u['dev_contact'] ?? ''), 'links' => is_array($u['links'] ?? null) ? $u['links'] : []];
+            'pay_methods' => pay_methods(), 'dev_contact' => (string)($u['dev_contact'] ?? ''), 'links' => is_array($u['links'] ?? null) ? $u['links'] : [],
+            'print' => is_array($u['print'] ?? null) ? $u['print'] : null];
 }
 function range_days(): array {
     $re = '/^\d{4}-\d{2}-\d{2}$/';
@@ -772,7 +792,7 @@ case 'ui_save':
     $f = []; foreach (PB_FEATURES as $k => $d) $f[$k] = array_key_exists($k, (array)($b['features'] ?? [])) ? (bool)$b['features'][$k] : $d;
     $pm = array_values(array_unique(array_filter(array_map(fn($m) => mb_substr(trim((string)$m), 0, 20), (array)($b['pay_methods'] ?? [])))));
     if (!$pm) fail('Keep at least one payment method.');
-    save_settings(['ui' => ['nav' => $nav ?: (object)[], 'apps' => $apps, 'links' => $links, 'features' => $f, 'pay_methods' => $pm,
+    save_settings(['ui' => ['nav' => $nav ?: (object)[], 'apps' => $apps, 'links' => $links, 'features' => $f, 'pay_methods' => $pm, 'print' => clean_print($b['print'] ?? []),
                             'dev_contact' => preg_replace('/[^\d+]/', '', (string)($b['dev_contact'] ?? ''))]]);
     out(['ok' => true]);
 

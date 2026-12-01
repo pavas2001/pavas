@@ -190,37 +190,79 @@
   const halves = tax => { const cg = Math.floor(Math.round(tax * 100) / 2) / 100; return [cg, Math.round((tax - cg) * 100) / 100]; };
   const qrSvg = text => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
 
-  // ---------- printing (80 mm thermal friendly) ----------
+  // ---------- printing: paper size, theme and section order come from the developer's Customize screen ----------
+  const PAPERS = { 58: ['58 mm thermal', 48], 80: ['80 mm thermal', 72], a5: ['A5 sheet', 128], a4: ['A4 sheet', 190], custom: ['Custom width', 0] };
+  const SECTIONS = {
+    bill: [['logo', 'Logo'], ['header', 'Café name'], ['address', 'Address, phone, GSTIN'], ['title', 'Title (e.g. TAX INVOICE)'], ['info', 'Bill no., date, table'], ['customer', 'Customer'],
+      ['items', 'Items'], ['totals', 'Totals & GST'], ['payments', 'Payments'], ['upi', 'UPI pay QR (unpaid bills)'], ['footer', 'Footer message']],
+    kot: [['title', 'Title (KOT no.)'], ['where', 'Table / order type'], ['info', 'Order no. & time'], ['items', 'Items'], ['note', 'Kitchen note']],
+  };
+  const PRINT_DEFAULT = {
+    bill: { paper: '80', width: 72, margin: 3, theme: 'classic', size: 12, title: '', item_style: 'two_line', gst_split: true, sections: SECTIONS.bill.map(x => x[0]), hidden: [] },
+    kot: { paper: '80', width: 72, margin: 3, theme: 'classic', size: 12, title: 'KOT', item_size: 15, prices: false, sections: SECTIONS.kot.map(x => x[0]), hidden: [] },
+  };
+  const printCfg = (kind, over) => ({ ...PRINT_DEFAULT[kind], ...((over || UI().print || {})[kind] || {}) });
+  function printDoc(body, c) {
+    const w = c.paper === 'custom' ? c.width : (PAPERS[c.paper] || PAPERS[80])[1];
+    const page = c.paper === 'a4' ? 'A4' : c.paper === 'a5' ? 'A5' : `${w + 2 * c.margin}mm auto`;
+    const sans = c.theme === 'modern', tight = c.theme === 'compact', sz = Number(c.size) || 12;
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Print</title><style>
+      @page { size: ${page}; margin: ${c.margin}mm; } html { background: #fff; }
+      body { font: ${sz}px/${tight ? 1.18 : 1.38} ${sans ? 'Arial, Helvetica, sans-serif' : 'ui-monospace, Menlo, Consolas, monospace'}; color: #000; width: ${w}mm; max-width: 100%; margin: 0; }
+      h1 { font-size: ${sz + (sans ? 6 : 4)}px; text-align: center; margin: 0 0 2px; ${sans ? 'text-transform: uppercase; letter-spacing: .04em;' : ''} }
+      .c { text-align: center; } .r { text-align: right; } .ttl { text-align: center; font-weight: 700; ${sans ? 'letter-spacing: .12em;' : ''} margin: 2px 0; }
+      hr { border: 0; border-top: 1px ${sans ? 'solid' : tight ? 'dotted' : 'dashed'} #000; margin: ${tight ? 3 : 6}px 0; }
+      table { width: 100%; border-collapse: collapse; } td, th { vertical-align: top; padding: ${tight ? 0 : 1}px 0; } td.r, th.r { padding-left: 5px; white-space: nowrap; } th { text-align: left; border-bottom: 1px solid #000; font-size: ${sz - 1}px; }
+      .big td { font-size: ${sz + 3}px; font-weight: 700; } ${sans ? '.big td { border-top: 2px solid #000; border-bottom: 2px solid #000; padding: 3px 0; }' : ''}
+      .logo { max-width: 40mm; max-height: 20mm; display: block; margin: 0 auto 4px; } .qr svg { width: 34mm; height: 34mm; }
+      .kot li { font-size: ${Number(c.item_size) || 15}px; font-weight: 700; margin: ${tight ? 1 : 3}px 0; } ul { padding-left: 14px; margin: 4px 0; } .where { font-size: ${sz + 4}px; font-weight: 700; text-align: center; }
+    </style></head><body>${body}</body></html>`;
+  }
   function printHtml(body) {
+    const kind = body.includes('class="doc kot"') ? 'kot' : 'bill';
     const f = $('#printFrame'), d = f.contentDocument;
-    d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Print</title><style>
-      @page { size: 80mm auto; margin: 3mm; } body { font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #000; width: 72mm; margin: 0; }
-      h1 { font-size: 16px; text-align: center; margin: 0 0 2px; } .c { text-align: center; } .r { text-align: right; } hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
-      table { width: 100%; border-collapse: collapse; } td { vertical-align: top; padding: 1px 0; } .big { font-size: 15px; font-weight: 700; } .logo { max-width: 40mm; max-height: 20mm; display: block; margin: 0 auto 4px; }
-      .qr svg { width: 34mm; height: 34mm; } .kot li { font-size: 15px; font-weight: 700; margin: 3px 0; } ul { padding-left: 14px; margin: 4px 0; }
-    </style></head><body>${body}</body></html>`); d.close();
+    d.open(); d.write(printDoc(body, printCfg(kind))); d.close();
     setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 250);
   }
-  function billHtml(o) {
-    const b = ME.bill || {};
-    const rows = o.items.map(l => `<tr><td>${esc(l.name)}<br>${l.qty} × ${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('');
-    const pays = (o.payments || []).map(p => `<tr><td>Paid · ${esc(p.method)}</td><td class="r">${money2(p.amount)}</td></tr>`).join('');
-    const gst = ME.gst || {};
-    return `${b.logo ? `<img class="logo" src="${location.href.replace(/admin\.php.*$/, '') + esc(b.logo)}" alt="">` : ''}<h1>${esc(ME.cafe)}</h1>
-      <div class="c">${esc(b.address || '')}${b.phone ? '<br>Ph: ' + esc(b.phone) : ''}${b.gstin ? '<br>GSTIN: ' + esc(b.gstin) : ''}</div><hr>
-      <table><tr><td>Bill #${o.number}</td><td class="r">${fmtDate(o.created_at)}</td></tr><tr><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr>
-      ${o.customer || o.phone ? `<tr><td colspan="2">${esc(o.customer || '')} ${esc(o.phone || '')}</td></tr>` : ''}</table><hr>
-      <table>${rows}</table><hr><table><tr><td>Subtotal</td><td class="r">${money2(o.sub)}</td></tr>${o.discount ? `<tr><td>Discount</td><td class="r">−${money2(o.discount)}</td></tr>` : ''}
-      ${o.tax ? `<tr><td>CGST ${gst.rate / 2}%</td><td class="r">${money2(halves(o.tax)[0])}</td></tr><tr><td>SGST ${gst.rate / 2}%</td><td class="r">${money2(halves(o.tax)[1])}</td></tr>` : ''}
-      <tr class="big"><td>TOTAL</td><td class="r">${money2(o.total)}</td></tr>${gst.mode === 'inclusive' ? '<tr><td colspan="2">(prices include GST)</td></tr>' : ''}${pays}</table>
-      ${!o.paid && ME.upi_id ? `<hr><div class="c">Scan to pay by UPI<div class="qr">${qrSvg(upiUri(o))}</div>${esc(ME.upi_id)}</div>` : ''}
-      <hr><div class="c">${esc(b.footer || 'Thank you!')}</div>`;
+  // join the visible sections in the chosen order, with a rule between groups
+  function arrange(kind, c, parts, groups) {
+    let out = '', last = null;
+    for (const k of c.sections) { if ((c.hidden || []).includes(k)) continue; const h = parts[k]; if (!h) continue; if (last && groups[k] !== last) out += '<hr>'; out += h; last = groups[k]; }
+    return `<div class="doc ${kind}">${out}</div>`;
   }
-  function kotHtml(o, kotNo) {
-    const lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo);
-    return `<h1>KOT ${kotNo || ''}</h1><div class="c big">${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</div>
-      <div class="c">Order #${o.number} · ${fmtTime(new Date().toISOString())}</div><hr><ul class="kot">${lines.map(l => `<li>${l.qty} × ${esc(l.name)}${l.note ? `<br><small>— ${esc(l.note)}</small>` : ''}</li>`).join('')}</ul>
-      ${o.note ? `<hr><b>Note:</b> ${esc(o.note)}` : ''}`;
+  function billHtml(o, over) {
+    const c = printCfg('bill', over), b = ME.bill || {}, gst = ME.gst || {};
+    const items = c.item_style === 'one_line'
+      ? `<table><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amt</th></tr>${o.items.map(l => `<tr><td>${esc(l.name)}</td><td class="r">${l.qty}</td><td class="r">${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('')}</table>`
+      : `<table>${o.items.map(l => `<tr><td>${esc(l.name)}<br>${l.qty} × ${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('')}</table>`;
+    const tax = !o.tax ? '' : c.gst_split ? `<tr><td>CGST ${gst.rate / 2}%</td><td class="r">${money2(halves(o.tax)[0])}</td></tr><tr><td>SGST ${gst.rate / 2}%</td><td class="r">${money2(halves(o.tax)[1])}</td></tr>`
+      : `<tr><td>GST ${gst.rate}%</td><td class="r">${money2(o.tax)}</td></tr>`;
+    const parts = {
+      logo: b.logo ? `<img class="logo" src="${location.href.replace(/admin\.php.*$/, '') + esc(b.logo)}" alt="">` : '',
+      header: `<h1>${esc(ME.cafe)}</h1>`,
+      address: b.address || b.phone || b.gstin ? `<div class="c">${esc(b.address || '')}${b.phone ? '<br>Ph: ' + esc(b.phone) : ''}${b.gstin ? '<br>GSTIN: ' + esc(b.gstin) : ''}</div>` : '',
+      title: c.title ? `<div class="ttl">${esc(c.title)}</div>` : '',
+      info: `<table><tr><td>Bill #${o.number}</td><td class="r">${fmtDate(o.created_at)}</td></tr><tr><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr></table>`,
+      customer: o.customer || o.phone ? `<div>${esc(o.customer || '')} ${esc(o.phone || '')}</div>` : '',
+      items,
+      totals: `<table><tr><td>Subtotal</td><td class="r">${money2(o.sub)}</td></tr>${o.discount ? `<tr><td>Discount</td><td class="r">−${money2(o.discount)}</td></tr>` : ''}${tax}
+        <tr class="big"><td>TOTAL</td><td class="r">${money2(o.total)}</td></tr>${gst.mode === 'inclusive' ? '<tr><td colspan="2">(prices include GST)</td></tr>' : ''}</table>`,
+      payments: (o.payments || []).length ? `<table>${o.payments.map(p => `<tr><td>Paid · ${esc(p.method)}</td><td class="r">${money2(p.amount)}</td></tr>`).join('')}</table>` : '',
+      upi: !o.paid && ME.upi_id ? `<div class="c">Scan to pay by UPI<div class="qr">${qrSvg(upiUri(o))}</div>${esc(ME.upi_id)}</div>` : '',
+      footer: `<div class="c">${esc(b.footer || 'Thank you!')}</div>`,
+    };
+    return arrange('bill', c, parts, { logo: 'h', header: 'h', address: 'h', title: 'h', info: 'i', customer: 'i', items: 'it', totals: 't', payments: 't', upi: 'u', footer: 'f' });
+  }
+  function kotHtml(o, kotNo, over) {
+    const c = printCfg('kot', over), lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo);
+    const parts = {
+      title: `<h1>${esc(c.title || 'KOT')} ${kotNo || ''}</h1>`,
+      where: `<div class="where">${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</div>`,
+      info: `<div class="c">Order #${o.number} · ${fmtTime(new Date().toISOString())}</div>`,
+      items: `<ul class="kot">${lines.map(l => `<li>${l.qty} × ${esc(l.name)}${c.prices ? ` <span style="font-weight:400">${money2(l.qty * l.price)}</span>` : ''}${l.note ? `<br><small>— ${esc(l.note)}</small>` : ''}</li>`).join('')}</ul>`,
+      note: o.note ? `<b>Note:</b> ${esc(o.note)}` : '',
+    };
+    return arrange('kot', c, parts, { title: 'h', where: 'h', info: 'h', items: 'it', note: 'n' });
   }
   function waLink(o) {
     const text = `${ME.cafe}\nBill #${o.number} · ${fmtDate(o.created_at)}\n` + o.items.map(l => `${l.qty} × ${l.name} — ${money2(l.qty * l.price)}`).join('\n') +
@@ -918,6 +960,30 @@
     const u = JSON.parse(JSON.stringify(UI()));
     u.nav = Array.isArray(u.nav) ? {} : (u.nav || {}); u.links = u.links || [];
     let apps = Array.isArray(u.apps) && u.apps.length ? [...u.apps] : [...DEFAULT_APPS];
+    const pr = { bill: printCfg('bill', u.print || {}), kot: printCfg('kot', u.print || {}) };
+    let ptab = 'bill';
+    const sample = { number: 128, created_at: new Date().toISOString(), kind: 'dine_in', table: 'T4', customer: 'Riya', phone: '9876543210', paid: false, kot: 2, discount: 20, note: 'Birthday table',
+      items: [{ name: 'Cappuccino', qty: 2, price: 160, kot: 1 }, { name: 'Paneer tikka wrap', qty: 1, price: 199, kot: 2, note: 'Less spicy' }, { name: 'Walnut brownie', qty: 1, price: 140, kot: 2 }], payments: [] };
+    { const sub = sample.items.reduce((a, l) => a + l.qty * l.price, 0), c = calc(sub, 20); Object.assign(sample, { sub, tax: c.tax, total: c.total }); }
+    const printCard = () => { const c = pr[ptab], secs = SECTIONS[ptab];
+      return `<div class="card-h"><h2>Bills &amp; KOT printing</h2><div class="seg">${[['bill', 'Bill'], ['kot', 'KOT']].map(([k, l]) => `<button data-ptab="${k}" class="${ptab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <div class="g2"><label>Paper size<select data-pc="paper">${Object.entries(PAPERS).map(([k, [l]]) => `<option value="${k}" ${String(c.paper) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          ${c.paper === 'custom' ? `<label>Printable width (mm)<input data-pc="width" type="number" min="30" max="200" value="${c.width}"></label>` : `<label>Margin (mm)<input data-pc="margin" type="number" min="0" max="15" value="${c.margin}"></label>`}
+          ${c.paper === 'custom' ? `<label>Margin (mm)<input data-pc="margin" type="number" min="0" max="15" value="${c.margin}"></label>` : ''}
+          <label>Text size (px)<input data-pc="size" type="number" min="8" max="20" value="${c.size}"></label>
+          <label>${ptab === 'bill' ? 'Title (e.g. TAX INVOICE)' : 'Ticket title'}<input data-pc="title" maxlength="30" value="${esc(c.title)}"></label>
+          ${ptab === 'bill' ? `<label>Item layout<select data-pc="item_style"><option value="two_line" ${c.item_style === 'two_line' ? 'selected' : ''}>Name, then qty × rate (narrow paper)</option><option value="one_line" ${c.item_style === 'one_line' ? 'selected' : ''}>Columns: item · qty · rate · amount</option></select></label>`
+            : `<label>Item text size (px)<input data-pc="item_size" type="number" min="10" max="28" value="${c.item_size}"></label>`}</div>
+        <div><div class="hint" style="margin-bottom:6px">Layout theme</div><div class="seg">${[['classic', 'Classic'], ['modern', 'Modern'], ['compact', 'Compact']].map(([k, l]) => `<button data-ptheme="${k}" class="${c.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        ${ptab === 'bill' ? `<label class="check"><input type="checkbox" data-pc="gst_split" ${c.gst_split ? 'checked' : ''}> Split GST into CGST + SGST</label>` : `<label class="check"><input type="checkbox" data-pc="prices" ${c.prices ? 'checked' : ''}> Show prices on the KOT</label>`}
+        <div class="psplit"><div><div class="hint" style="margin-bottom:6px">Sections: tick to print, arrows to arrange</div><div class="psecs">${c.sections.map((k, i) => `<div class="psec"><label class="check"><input type="checkbox" data-psh="${k}" ${(c.hidden || []).includes(k) ? '' : 'checked'}> ${esc((secs.find(x => x[0] === k) || [k, k])[1])}</label><span><button class="btn sm" data-pup="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button><button class="btn sm" data-pdn="${i}" aria-label="Move down" ${i < c.sections.length - 1 ? '' : 'disabled'}>↓</button></span></div>`).join('')}</div>
+          <button class="btn sm ghost" data-preset="1" style="margin-top:6px">Reset ${ptab === 'bill' ? 'bill' : 'KOT'} to default</button></div>
+          <div><div class="row between"><span class="hint">Preview</span><button class="btn sm" data-ptest="1">${icon('print')} Print test</button></div><div class="pprev"><iframe id="pframe" title="Print preview"></iframe></div></div></div>`; };
+    const preview = () => { const f = $('#pframe'); if (!f) return; const over = { [ptab]: pr[ptab] };
+      const body = ptab === 'bill' ? billHtml(sample, over) : kotHtml(sample, 2, over), c = pr[ptab];
+      const w = c.paper === 'custom' ? c.width : PAPERS[c.paper][1];
+      f.style.width = `calc(${w + 2 * c.margin}mm + 24px)`; f.srcdoc = printDoc(body, c).replace('<body>', '<body style="padding:12px;box-sizing:content-box">'); };
+    const drawPrint = () => { const el = $('#printCard'); if (el) { el.innerHTML = printCard(); preview(); } };
     const ROLE_NAMES = ['admin', 'cashier', 'waiter', 'kitchen'];
     const FEAT = [['qr_ordering', 'Guests can order from the QR menu'], ['qr_takeaway', 'Takeaway QR orders (paid online by UPI first)'], ['qr_confirm', 'A waiter confirms QR orders before they reach the kitchen'],
       ['loyalty', 'Loyalty points for customers'], ['cleaning', 'Show "needs cleaning" after a table pays']];
@@ -943,6 +1009,7 @@
             <div class="row"><input id="dpass" type="password" autocomplete="new-password" placeholder="${ME.dev_pass_set ? 'New passcode (6+ characters)' : 'Set a passcode (6+ characters)'}" style="flex:1"><button class="btn" id="dpassBtn">${ME.dev_pass_set ? 'Change' : 'Set'} passcode</button></div></div>
           <div class="card"><h2>Data safety</h2><p class="hint">Download every menu item, bill, customer and setting as one file before big changes.</p><a class="btn violet" href="api.php?a=backup">${icon('import')} Download full backup</a></div>
         </div></div>
+        <div class="card" id="printCard"></div>
         <div class="row" style="position:sticky;bottom:14px"><button class="btn primary lg" id="csave">Save customisation</button></div></div>`;
     };
     const collect = () => {
@@ -956,21 +1023,35 @@
       u.pay_methods = $('#pm').value.split('\n').map(x => x.trim()).filter(Boolean);
       u.dev_contact = $('#dcon').value.trim();
     };
-    draw();
-    cleanup.push(() => { $('#view').onclick = null; });
+    const _draw = draw;
+    const drawAll = () => { _draw(); drawPrint(); };
+    drawAll();
+    // print settings update the preview as you type
+    $('#view').oninput = e => { const f = e.target.closest('[data-pc]'); if (!f || f.type === 'checkbox' || f.tagName === 'SELECT') return; const c = pr[ptab], k = f.dataset.pc; c[k] = f.type === 'number' ? Number(f.value) || 0 : f.value; preview(); };
+    $('#view').onchange = e => { const f = e.target.closest('[data-pc], [data-psh]'); if (!f) return; const c = pr[ptab];
+      if (f.dataset.psh) { const k = f.dataset.psh; c.hidden = f.checked ? c.hidden.filter(x => x !== k) : [...c.hidden, k]; preview(); return; }
+      const k = f.dataset.pc; c[k] = f.type === 'checkbox' ? f.checked : f.type === 'number' ? Number(f.value) || 0 : f.value; if (f.tagName === 'SELECT') drawPrint(); else preview(); };
+    cleanup.push(() => { $('#view').onclick = null; $('#view').oninput = null; $('#view').onchange = null; });
     $('#view').onclick = guard(async e => {
       const t = e.target, idx = k => Number(t.closest(`[${k}]`).getAttribute(k));
-      if (t.closest('[data-al]')) { collect(); const i = idx('data-al'); if (i > 0) [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; draw(); }
-      else if (t.closest('[data-ar]')) { collect(); const i = idx('data-ar'); if (i < apps.length - 1) [apps[i + 1], apps[i]] = [apps[i], apps[i + 1]]; draw(); }
-      else if (t.closest('[data-ax]')) { collect(); apps.splice(idx('data-ax'), 1); draw(); }
-      else if (t.id === 'aaddBtn' || t.closest('#aaddBtn')) { collect(); const v = $('#aadd').value; if (v) apps.push(v); draw(); }
-      else if (t.id === 'areset') { collect(); apps = [...DEFAULT_APPS]; draw(); }
-      else if (t.closest('#ladd')) { collect(); u.links.push({ label: 'New link', url: 'https://' }); draw(); }
-      else if (t.closest('[data-lx]')) { collect(); const i = idx('data-lx'); u.links.splice(i, 1); apps = apps.filter(a => a !== 'link:' + i).map(a => a.startsWith('link:') && Number(a.slice(5)) > i ? 'link:' + (Number(a.slice(5)) - 1) : a); draw(); }
+      const c = pr[ptab], mv = (i, d) => { const a = c.sections; [a[i], a[i + d]] = [a[i + d], a[i]]; drawPrint(); };
+      if (t.closest('[data-ptab]')) { ptab = t.closest('[data-ptab]').dataset.ptab; drawPrint(); return; }
+      if (t.closest('[data-ptheme]')) { c.theme = t.closest('[data-ptheme]').dataset.ptheme; drawPrint(); return; }
+      if (t.closest('[data-pup]')) { mv(idx('data-pup'), -1); return; }
+      if (t.closest('[data-pdn]')) { mv(idx('data-pdn'), 1); return; }
+      if (t.closest('[data-preset]')) { pr[ptab] = JSON.parse(JSON.stringify(PRINT_DEFAULT[ptab])); drawPrint(); return; }
+      if (t.closest('[data-ptest]')) { const f = $('#printFrame'), d = f.contentDocument, over = { [ptab]: pr[ptab] }; d.open(); d.write(printDoc(ptab === 'bill' ? billHtml(sample, over) : kotHtml(sample, 2, over), pr[ptab])); d.close(); setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 250); return; }
+      if (t.closest('[data-al]')) { collect(); const i = idx('data-al'); if (i > 0) [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; drawAll(); }
+      else if (t.closest('[data-ar]')) { collect(); const i = idx('data-ar'); if (i < apps.length - 1) [apps[i + 1], apps[i]] = [apps[i], apps[i + 1]]; drawAll(); }
+      else if (t.closest('[data-ax]')) { collect(); apps.splice(idx('data-ax'), 1); drawAll(); }
+      else if (t.id === 'aaddBtn' || t.closest('#aaddBtn')) { collect(); const v = $('#aadd').value; if (v) apps.push(v); drawAll(); }
+      else if (t.id === 'areset') { collect(); apps = [...DEFAULT_APPS]; drawAll(); }
+      else if (t.closest('#ladd')) { collect(); u.links.push({ label: 'New link', url: 'https://' }); drawAll(); }
+      else if (t.closest('[data-lx]')) { collect(); const i = idx('data-lx'); u.links.splice(i, 1); apps = apps.filter(a => a !== 'link:' + i).map(a => a.startsWith('link:') && Number(a.slice(5)) > i ? 'link:' + (Number(a.slice(5)) - 1) : a); drawAll(); }
       else if (t.id === 'dpassBtn') { await api('dev_passcode', { passcode: $('#dpass').value }); ME = await api('me'); toast('Developer passcode saved', 'ok'); $('#dpass').value = ''; }
       else if (t.id === 'csave') {
         collect();
-        await api('ui_save', { nav: u.nav, apps, links: u.links.filter(l => l.label && /^https?:\/\//i.test(l.url)), features: u.features, pay_methods: u.pay_methods, dev_contact: u.dev_contact });
+        await api('ui_save', { nav: u.nav, apps, links: u.links.filter(l => l.label && /^https?:\/\//i.test(l.url)), features: u.features, pay_methods: u.pay_methods, dev_contact: u.dev_contact, print: pr });
         ME = await api('me'); renderNav(); route(); toast('Customisation saved for everyone', 'ok');
       }
     });

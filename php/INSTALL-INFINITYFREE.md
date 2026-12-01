@@ -8,6 +8,15 @@
 4. If `install.php` came back with the zip, delete it again.
 5. **Setup → Billing & payments:** add your **UPI ID**, address, phone and GSTIN so they print on bills.
 
+### New in 2.8
+- **Bill & KOT printing (developer → Customize → Bills & KOT printing):**
+  - **Paper:** 58 mm, 80 mm, A5, A4 or a custom width, plus margins.
+  - **Look:** Classic, Modern or Compact theme, text size, and a title (e.g. *TAX INVOICE*).
+  - **Items:** in columns or on two lines. GST as CGST + SGST or as one line.
+  - **KOT:** bigger item text, with or without prices.
+  - **Sections:** tick which parts print and arrange their order with the arrows.
+  - **Preview:** a live preview and a **Print test** button.
+
 ### New in 2.7
 - **Table orders:** guest QR orders no longer go straight to the kitchen. They wait in **Table orders** (with a chime) until a waiter presses **Confirm**. Then they become a KOT and join that table's bill.
 - **Second guest at a table:** each order round is its own kitchen ticket. A second guest's order no longer makes the first one look cancelled, and each guest sees only their own order.
