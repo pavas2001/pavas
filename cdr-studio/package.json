@@ -1,0 +1,14 @@
+{
+  "name": "cdr-studio",
+  "version": "1.0.0",
+  "description": "View and convert CorelDRAW (.cdr) files: SVG, PDF, PNG, JPG, EPS, EMF and more. Also reads Call Detail Record (.cdr) call logs.",
+  "license": "MIT",
+  "private": true,
+  "bin": { "cdr-studio": "bin/cdr-studio.js" },
+  "main": "src/cdr.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node bin/cdr-studio.js serve",
+    "test": "node --test test/*.test.js"
+  }
+}

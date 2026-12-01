@@ -25,6 +25,8 @@ On the first start, the server creates the user **`admin`** and prints its passw
 
 Get the QR codes from **Tables & floor › Tables & QR codes**. "Print all QR codes" gives you a printable sheet.
 
+> **Also in this repository:** [CDR Studio](cdr-studio/README.md), a stand-alone tool to view and convert CorelDRAW `.cdr` files (to SVG, PDF, PNG, JPG, EPS and more). It is separate from Pixberry ERP and has no dependencies on it.
+
 ## QR ordering is limited to a radius around the café
 
 Customers can browse the menu from anywhere. They can only **place an order, add items, call a waiter or ask for the bill** while their phone is within the set radius of the café.

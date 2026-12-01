@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CDR Studio</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="icon.svg" alt="" width="26" height="26"> CDR Studio</div>
+    <label class="btn primary" for="file-input">Open files…</label>
+    <input id="file-input" type="file" multiple accept=".cdr,.cdt,.cmx,.ccx,.csv,.txt,application/octet-stream" hidden>
+    <span id="engine" class="pill" title="Rendering engine">Checking…</span>
+  </header>
+
+  <div class="layout">
+    <aside class="files" aria-label="Open files">
+      <h2>Files</h2>
+      <ul id="file-list"></ul>
+      <p id="files-empty" class="muted small">No files open yet.</p>
+    </aside>
+
+    <main class="viewer">
+      <div class="toolbar" id="toolbar" hidden>
+        <div class="group" id="page-nav" hidden>
+          <button class="icon" id="prev-page" title="Previous page" aria-label="Previous page">‹</button>
+          <span id="page-label">Page 1 of 1</span>
+          <button class="icon" id="next-page" title="Next page" aria-label="Next page">›</button>
+        </div>
+        <div class="group" id="zoom-group">
+          <button class="icon" id="zoom-out" title="Zoom out (−)" aria-label="Zoom out">−</button>
+          <span id="zoom-label">100%</span>
+          <button class="icon" id="zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+          <button id="zoom-fit" title="Fit to window (0)">Fit</button>
+          <button id="zoom-100" title="Actual size (1)">1:1</button>
+        </div>
+        <div class="group" id="view-group">
+          <label class="check"><input type="checkbox" id="crop"> Crop to artwork</label>
+          <select id="background" title="Background" aria-label="Background">
+            <option value="checker">Checkerboard</option>
+            <option value="white">White</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="banner" class="banner" hidden></div>
+
+      <div id="stage" class="stage checker" tabindex="0" aria-label="Drawing">
+        <div id="welcome" class="welcome">
+          <div class="drop-art" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="72" height="72"><path d="M14 6h26l12 12v40H14z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M40 6v12h12" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><text x="33" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor" font-family="system-ui, sans-serif">CDR</text></svg>
+          </div>
+          <h1>Open a CorelDRAW file</h1>
+          <p>Drag .cdr files here, or <label for="file-input" class="link">choose files</label>.</p>
+          <p class="muted small">View every page, zoom in, check fonts and versions, and convert to SVG, PDF, PNG, JPG, EPS, EMF and more.<br>Files never leave this computer.</p>
+        </div>
+        <div id="canvas" class="canvas"></div>
+        <div id="spinner" class="spinner" hidden><div></div><span id="spinner-text">Rendering…</span></div>
+      </div>
+
+      <section id="records" class="records" hidden>
+        <div class="records-head">
+          <strong id="records-title">Call records</strong>
+          <span id="records-count" class="muted"></span>
+          <input id="records-filter" type="search" placeholder="Filter rows…" aria-label="Filter rows">
+        </div>
+        <div class="table-wrap"><table id="records-table"></table></div>
+        <div class="records-foot">
+          <button id="records-prev">‹ Previous</button>
+          <span id="records-range" class="muted"></span>
+          <button id="records-next">Next ›</button>
+        </div>
+      </section>
+    </main>
+
+    <aside class="panel" id="panel" hidden>
+      <section>
+        <h2>Convert</h2>
+        <div id="export-drawing">
+          <label class="field">Format
+            <select id="format"></select>
+          </label>
+          <div id="size-fields" class="row" hidden>
+            <label class="field">Width (px)<input id="out-width" type="number" min="16" max="20000" placeholder="auto"></label>
+            <label class="field">Height (px)<input id="out-height" type="number" min="16" max="20000" placeholder="auto"></label>
+          </div>
+          <p id="format-note" class="muted small"></p>
+          <button class="btn primary wide" id="export-btn">Download</button>
+          <details class="quick">
+            <summary>This page only</summary>
+            <p class="muted small">Exports what you see now: the current page, cropped if “Crop to artwork” is on.</p>
+            <div class="row">
+              <button id="quick-svg">SVG</button>
+              <button id="quick-png">PNG</button>
+              <label class="field inline">Scale <select id="quick-scale"><option>1</option><option selected>2</option><option>4</option><option>8</option></select>×</label>
+            </div>
+          </details>
+        </div>
+        <div id="export-records" hidden>
+          <p class="muted small">Save the call records as a spreadsheet or data file.</p>
+          <div class="row wrap" id="records-formats"></div>
+        </div>
+        <p id="export-status" class="small" role="status"></p>
+      </section>
+
+      <section>
+        <h2>Details</h2>
+        <dl id="details" class="details"></dl>
+        <ul id="warnings" class="warnings"></ul>
+      </section>
+
+      <section id="previews-section" hidden>
+        <h2>Embedded previews</h2>
+        <div id="previews" class="previews"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div id="drop-overlay" class="drop-overlay" hidden><div>Drop to open</div></div>
+  <script src="app.js"></script>
+</body>
+</html>
