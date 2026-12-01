@@ -82,7 +82,7 @@
         ${p.instagram ? `<div class="ig">Instagram: ${esc(p.instagram)}</div>` : ''}
         <h2 class="welcome">🍽️ ${esc((p.welcome || 'Welcome to {cafe}').replace('{cafe}', c.cafe.name))}</h2>
         ${p.tagline ? `<p class="tagline">${esc(p.tagline)}</p>` : ''}
-        <div class="chips"><span>${c.table.kind === 'counter' ? 'Takeaway' : `Table ${esc(c.table.label)}`}</span><span>${c.table.kind === 'counter' ? 'Pickup at counter' : 'Dine-in'}</span></div>
+        <div class="chips"><span>${c.table.kind === 'counter' ? 'Takeaway' : `Table ${esc(c.table.label)}`}</span>${c.table.floor && c.table.kind !== 'counter' ? `<span>${esc(c.table.floor)}</span>` : ''}<span>${c.table.kind === 'counter' ? 'Pickup at counter' : 'Dine-in'}</span></div>
         ${!c.ordering.enabled ? `<div class="loc bad" style="width:100%"><div class="t"><b>Ordering here is not available</b>${esc(c.ordering.why)} You can still browse the menu.</div></div>` : ''}
         ${c.ordering.prepay && c.ordering.enabled ? '<div class="loc idle" style="width:100%"><div class="t"><b>Takeaway is paid online</b>Pay by UPI when you place the order. No cash on delivery.</div></div>' : ''}
         <div id="loc" style="width:100%"></div><div id="mine" style="width:100%"></div>

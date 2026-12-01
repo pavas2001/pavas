@@ -151,6 +151,27 @@ function clean_print($p): array {
     }
     return $out;
 }
+function floors_list(): array {
+    return array_map(fn($f) => ['id' => (int)$f['id'], 'name' => $f['name'], 'prefix' => $f['prefix'], 'tables' => (int)$f['n']],
+        q("SELECT f.*, (SELECT COUNT(*) FROM pb_tables t WHERE t.floor_id = f.id AND t.active = 1 AND t.kind = 'table') n FROM pb_floors f WHERE f.active = 1 ORDER BY f.sort, f.id")->fetchAll());
+}
+function table_in_use(string $label): bool {
+    return open_order_for($label) !== null || (bool)q("SELECT 1 FROM pb_qr_orders WHERE table_label = ? AND status = 'pending'", [$label])->fetchColumn();
+}
+/** Make a floor have exactly $n tables, named <letters>1 … <letters>n. Removing tables in use is refused. */
+function set_floor_tables(int $fid, int $n): void {
+    $f = q('SELECT * FROM pb_floors WHERE id = ? AND active = 1', [$fid])->fetch(); if (!$f) fail('Floor not found', 404);
+    $cur = q("SELECT id, label FROM pb_tables WHERE floor_id = ? AND kind = 'table' AND active = 1 ORDER BY sort, id", [$fid])->fetchAll();
+    $gone = array_slice($cur, $n);
+    $busy = array_values(array_filter($gone, fn($r) => table_in_use($r['label'])));
+    if ($busy) fail('Settle the open bill on ' . implode(', ', array_column($busy, 'label')) . ' before removing it.', 409);
+    for ($i = count($cur) + 1; $i <= $n; $i++) {
+        $label = $f['prefix'] . $i;
+        if (q('SELECT 1 FROM pb_tables WHERE label = ? AND active = 1', [$label])->fetchColumn()) fail("A table called $label already exists on another floor. Change this floor's letters.");
+        q('INSERT INTO pb_tables (label, token, sort, floor_id) VALUES (?, ?, ?, ?)', [$label, token(), $i, $fid]);
+    }
+    foreach ($gone as $r) { q('UPDATE pb_tables SET active = 0, token = ? WHERE id = ?', [token(), $r['id']]); q('UPDATE pb_cubes SET table_id = NULL WHERE table_id = ?', [$r['id']]); }
+}
 function count_dev(): int { return (int)q("SELECT COUNT(*) FROM pb_staff WHERE role = 'developer' AND active = 1")->fetchColumn(); }
 /** The developer's settings as the back office needs them. */
 function ui_public(): array {
@@ -184,7 +205,7 @@ case 'menu':
          : ($counter && $s['upi_id'] === '' ? 'Online payment is not set up yet, so please order at the counter.' : ''));
     out(['cafe' => ['name' => $s['cafe_name'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : ''],
          'page' => ['title' => $s['title'], 'welcome' => $s['welcome'], 'tagline' => $s['tagline'], 'accent' => $s['accent'], 'instagram' => $s['instagram']],
-         'table' => ['label' => $t['label'], 'kind' => $t['kind']], 'currency' => $s['currency'],
+         'table' => ['label' => $t['label'], 'kind' => $t['kind'], 'floor' => $t['floor_id'] ? (string)q('SELECT name FROM pb_floors WHERE id = ?', [$t['floor_id']])->fetchColumn() : ''], 'currency' => $s['currency'],
          // takeaway is paid online before ordering (no cash on delivery); table orders are paid to the staff, so no payment here
          'upi' => $counter && $s['upi_id'] ? ['id' => $s['upi_id'], 'name' => $s['cafe_name']] : null,
          'ordering' => ['enabled' => $why === '', 'why' => $why, 'confirm' => feature('qr_confirm'), 'prepay' => $counter],
@@ -449,14 +470,16 @@ case 'waiter_done':
 
 case 'floor':
     require_staff('waiter');
-    $tables = q("SELECT t.id, t.label, t.call_at, t.bill_at, t.dirty_at, MAX(c.seen) AS cube_seen FROM pb_tables t LEFT JOIN pb_cubes c ON c.table_id = t.id
-                 WHERE t.active = 1 AND t.kind = 'table' GROUP BY t.id, t.label, t.call_at, t.bill_at, t.dirty_at, t.sort ORDER BY t.sort, t.id")->fetchAll();
+    $tables = q("SELECT t.id, t.label, t.call_at, t.bill_at, t.dirty_at, t.floor_id, MAX(c.seen) AS cube_seen FROM pb_tables t LEFT JOIN pb_cubes c ON c.table_id = t.id
+                 LEFT JOIN pb_floors f ON f.id = t.floor_id
+                 WHERE t.active = 1 AND t.kind = 'table' GROUP BY t.id, t.label, t.call_at, t.bill_at, t.dirty_at, t.floor_id, t.sort, f.sort ORDER BY f.sort, t.sort, t.id")->fetchAll();
     $open = q("SELECT * FROM pb_orders WHERE paid = 0 AND status != 'cancelled' AND kind = 'dine_in'")->fetchAll();
     $byT = []; foreach ($open as $o) $byT[$o['table_label']] = staff_order($o);
     $pend = array_column(q("SELECT table_label, COUNT(*) n FROM pb_qr_orders WHERE status = 'pending' GROUP BY table_label")->fetchAll(), 'n', 'table_label');
     out(['tables' => array_map(fn($t) => ['label' => $t['label'], 'order' => $byT[$t['label']] ?? null, 'call' => (bool)$t['call_at'], 'bill' => (bool)$t['bill_at'],
-            'dirty' => (bool)$t['dirty_at'] && !isset($byT[$t['label']]), 'pending' => (int)($pend[$t['label']] ?? 0),
+            'dirty' => (bool)$t['dirty_at'] && !isset($byT[$t['label']]), 'pending' => (int)($pend[$t['label']] ?? 0), 'floor' => $t['floor_id'] ? (int)$t['floor_id'] : null,
             'cube' => $t['cube_seen'] !== null ? (time() - (int)$t['cube_seen'] < 60 ? 'online' : 'offline') : null], $tables),
+         'floors' => floors_list(),
          'others' => array_map('staff_order', q("SELECT * FROM pb_orders WHERE kind != 'dine_in' AND status != 'cancelled' AND (paid = 0 OR (day = ? AND status != 'served')) ORDER BY id", [date('Y-m-d')])->fetchAll())]);
 
 case 'table_clean':   // the table has been cleaned after the guests left
@@ -682,16 +705,61 @@ case 'customer_save':
 // ================= Tables =================
 case 'tables':
     require_staff('tables');
-    out(q('SELECT id, label, token, kind FROM pb_tables WHERE active = 1 ORDER BY sort, id')->fetchAll());
+    out(q('SELECT t.id, t.label, t.token, t.kind, t.floor_id FROM pb_tables t LEFT JOIN pb_floors f ON f.id = t.floor_id WHERE t.active = 1 ORDER BY t.kind = \'counter\', f.sort, t.sort, t.id')->fetchAll());
 
-case 'tables_count':
+case 'floors':
+    require_staff('waiter');
+    out(floors_list());
+
+case 'floor_save':   // add a floor, or rename it / change its table letters
     require_staff('tables');
-    $n = max(1, min(60, (int)($b['count'] ?? 0)));
-    $cur = q("SELECT id, label FROM pb_tables WHERE kind = 'table' AND active = 1 ORDER BY sort, id")->fetchAll();
-    for ($i = count($cur) + 1; $i <= $n; $i++) q('INSERT INTO pb_tables (label, token, sort) VALUES (?, ?, ?)', ["T$i", token(), $i]);
-    $busy = array_values(array_filter(array_slice($cur, $n), fn($r) => open_order_for($r['label'])));
-    if ($busy) fail('Settle the open bill on ' . implode(', ', array_column($busy, 'label')) . ' before removing it.', 409);
-    foreach (array_slice($cur, $n) as $r) q('UPDATE pb_tables SET active = 0, token = ? WHERE id = ?', [token(), $r['id']]);
+    if ($method !== 'POST') fail('POST only', 405);
+    $name = mb_substr(trim((string)($b['name'] ?? '')), 0, 30);
+    $prefix = strtoupper(trim((string)($b['prefix'] ?? '')));
+    if ($name === '') fail('Give the floor a name, e.g. First floor or Rooftop.');
+    if (!preg_match('/^[A-Z]{1,4}$/', $prefix)) fail('Table letters: 1 to 4 letters (A–Z), e.g. F for F1, F2, F3.');
+    $id = (int)($b['id'] ?? 0);
+    if (q('SELECT 1 FROM pb_floors WHERE prefix = ? AND active = 1 AND id != ?', [$prefix, $id])->fetchColumn()) fail("Another floor already uses the letters $prefix. Pick different letters so every table name is unique.");
+    if (!$id) {
+        q('INSERT INTO pb_floors (name, prefix, sort) VALUES (?, ?, ?)', [$name, $prefix, 1 + (int)q('SELECT COALESCE(MAX(sort), 0) FROM pb_floors')->fetchColumn()]);
+        $id = (int)db()->lastInsertId();
+        set_floor_tables($id, max(0, min(60, (int)($b['count'] ?? 4))));
+        out(['ok' => true, 'id' => $id]);
+    }
+    $f = q('SELECT * FROM pb_floors WHERE id = ? AND active = 1', [$id])->fetch(); if (!$f) fail('Floor not found', 404);
+    if ($prefix !== $f['prefix']) {   // new letters: rename the tables (only while none of them is in use)
+        $ts = q("SELECT id, label FROM pb_tables WHERE floor_id = ? AND active = 1 AND kind = 'table' ORDER BY sort, id", [$id])->fetchAll();
+        $busy = array_values(array_filter($ts, fn($t) => table_in_use($t['label'])));
+        if ($busy) fail('Settle the open bills on ' . implode(', ', array_column($busy, 'label')) . ' before changing the table letters.', 409);
+        foreach ($ts as $n => $t) {
+            $new = $prefix . ($n + 1);
+            if (q("SELECT 1 FROM pb_tables WHERE label = ? AND active = 1 AND id != ?", [$new, $t['id']])->fetchColumn()) fail("A table called $new already exists. Pick different letters.");
+        }
+        foreach ($ts as $n => $t) q('UPDATE pb_tables SET label = ?, sort = ? WHERE id = ?', [$prefix . ($n + 1), $n + 1, $t['id']]);
+    }
+    q('UPDATE pb_floors SET name = ?, prefix = ? WHERE id = ?', [$name, $prefix, $id]);
+    if (isset($b['count'])) set_floor_tables($id, max(0, min(60, (int)$b['count'])));
+    out(['ok' => true, 'id' => $id]);
+
+case 'floor_delete':
+    require_staff('tables');
+    if ($method !== 'POST') fail('POST only', 405);
+    $id = (int)($b['id'] ?? 0);
+    if ((int)q('SELECT COUNT(*) FROM pb_floors WHERE active = 1')->fetchColumn() <= 1) fail('Keep at least one floor.');
+    set_floor_tables($id, 0);   // refuses if a table there has an open bill
+    q('UPDATE pb_floors SET active = 0 WHERE id = ?', [$id]);
+    out(['ok' => true]);
+
+case 'floor_move':   // reorder floors
+    require_staff('tables');
+    if ($method !== 'POST') fail('POST only', 405);
+    foreach (array_values((array)($b['order'] ?? [])) as $n => $fid) q('UPDATE pb_floors SET sort = ? WHERE id = ?', [$n + 1, (int)$fid]);
+    out(['ok' => true]);
+
+case 'tables_count':   // older screens: number of tables on the first floor
+    require_staff('tables');
+    $fid = (int)($b['floor_id'] ?? q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn());
+    set_floor_tables($fid, max(1, min(60, (int)($b['count'] ?? 0))));
     out(['ok' => true]);
 
 case 'table_regen':   // a new QR code stops the printed one working, so it needs the developer's passcode

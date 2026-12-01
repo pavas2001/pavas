@@ -8,6 +8,12 @@
 4. If `install.php` came back with the zip, delete it again.
 5. **Setup → Billing & payments:** add your **UPI ID**, address, phone and GSTIN so they print on bills.
 
+### New in 2.9
+- **Floors:** add floors or areas such as Ground floor, First floor or Rooftop in **QR codes → Floors & tables**. Each floor gets its own table letters (F1, F2 … or RT1, RT2 …), its own number of tables and its own QR codes, with a **Print** button per floor.
+- **Tables screen:** a tab for each floor shows how many of its tables are busy; *All floors* shows each floor under its own heading.
+- **POS and guest menu:** the POS table list is grouped by floor, and guests see the floor name on the QR menu.
+- **Your existing tables** move to *Ground floor* with the same names and QR codes, so printed QR codes keep working.
+
 ### New in 2.8
 - **Bill & KOT printing (developer → Customize → Bills & KOT printing):**
   - **Paper:** 58 mm, 80 mm, A5, A4 or a custom width, plus margins.

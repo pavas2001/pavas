@@ -287,3 +287,12 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--surface-2); 
 .psec .check { font-size: 13px; } .psec .btn.sm { min-height: 26px; padding: 0 8px; }
 .pprev { margin-top: 6px; background: #e9e5f1; border-radius: 12px; padding: 10px; overflow: auto; max-height: 560px; }
 .pprev iframe { display: block; margin: 0 auto; height: 520px; max-width: none; border: 0; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.18); border-radius: 4px; }
+
+/* ---------- floors ---------- */
+.ftabs { flex-wrap: wrap; max-width: 100%; }
+.ftabs button .faint { font-weight: 600; font-size: 12px; margin-left: 2px; }
+.fhead { margin: 4px 0 -4px; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.qr-floor { display: grid; gap: 12px; } .qr-floor h3 { font-size: 18px; }
+.qr .fl { color: #5b2d9e; font-weight: 700; font-size: 13px; margin-top: -4px; }
+#flist input { min-height: 36px; }
+#flist tr.fadd td { background: var(--surface-2); }

@@ -383,8 +383,10 @@
   async function pos() {
     const S = posState;
     ITEMS = await api('items').catch(e => { toast(e.message, 'bad'); return []; });
-    let tables = [];
-    try { tables = (await api('floor')).tables; } catch { /* ignore */ }
+    let tables = [], floorsP = [];
+    try { const fl = await api('floor'); tables = fl.tables; floorsP = fl.floors || []; } catch { /* ignore */ }
+    const tOpt = t => `<option value="${esc(t.label)}" ${t.label === S.table ? 'selected' : ''}>${esc(t.label)}${t.order ? ` · running ${money(t.order.total)}` : ''}</option>`;
+    const tableOpts = () => floorsP.length > 1 ? floorsP.map(fl => `<optgroup label="${esc(fl.name)}">${tables.filter(t => t.floor === fl.id).map(tOpt).join('')}</optgroup>`).join('') : tables.map(tOpt).join('');
     if (S.kind === 'dine_in' && !S.table && !S.order) S.table = tables.find(t => !t.order)?.label || tables[0]?.label || '';
     if (S.order_id) { try { S.order = await api('order_get', null, { query: '&id=' + S.order_id }); S.kind = S.order.kind; S.table = S.order.table; } catch { S.order = null; } S.order_id = null; }
     else if (S.kind === 'dine_in' && S.table && !S.order) S.order = tables.find(t => t.label === S.table)?.order || null;
@@ -411,7 +413,7 @@
       const c = calc(sub, disc);
       $('#ticket').innerHTML = `
         <div class="seg" role="group" aria-label="Order type">${['dine_in', 'takeaway', 'delivery'].map(k => `<button data-kind="${k}" class="${S.kind === k ? 'on' : ''}" ${o ? 'disabled' : ''}>${kindLabel(k)}</button>`).join('')}</div>
-        ${S.kind === 'dine_in' ? `<label>Table<select id="ptable" ${o && o.source === 'pos' && !tables.length ? 'disabled' : ''}>${tables.map(t => `<option value="${esc(t.label)}" ${t.label === S.table ? 'selected' : ''}>${esc(t.label)}${t.order ? ` · running ${money(t.order.total)}` : ''}</option>`).join('')}</select></label>` : ''}
+        ${S.kind === 'dine_in' ? `<label>Table<select id="ptable" ${o && o.source === 'pos' && !tables.length ? 'disabled' : ''}>${tableOpts()}</select></label>` : ''}
         <div class="g2"><label>Customer phone<input id="pphone" inputmode="tel" maxlength="14" value="${esc(o ? o.phone : S.phone)}" placeholder="For WhatsApp bill & points"></label><label>Name<input id="pname" maxlength="80" value="${esc(o ? o.customer : S.customer)}"></label></div>
         <div id="custHint" class="hint"></div>
         ${!o ? `<label>${S.kind === 'delivery' ? 'Delivery address' : 'Note for the kitchen'}<input id="pnote" maxlength="200" value="${esc(S.note)}" placeholder="${S.kind === 'delivery' ? 'House, street, landmark' : 'e.g. birthday, serve together'}"></label>` : o.note ? `<div class="banner info">📝 ${esc(o.note)}</div>` : ''}
@@ -521,13 +523,19 @@
 
   // =========================================================== TABLES (floor)
   function floor() {
+    let curFloor = store.get('pb.floor', 0);
     const draw = guard(async () => {
       const f = await api('floor');
+      if (curFloor && !f.floors.some(fl => fl.id === curFloor)) curFloor = 0;
       const st = (o, t) => t.pending ? ['bill', `📥 ${t.pending} QR order${t.pending > 1 ? 's' : ''} to confirm`] : (t.bill || o?.bill_requested) ? ['bill', '🧾 Bill requested'] : (t.call || o?.waiter_called) ? ['bill', '🔔 Calling waiter']
         : t.dirty ? ['dirty', '🧹 Needs cleaning'] : !o ? ['', 'Free'] : o.status === 'ready' ? ['ready', 'Food ready'] : ['busy', o.status === 'served' ? 'Served' : 'Ordered'];
       $('#view').innerHTML = `<div class="grid"><div class="card-h"><div class="legend"><span><i style="background:var(--line-2)"></i>Free</span><span><i style="background:var(--violet)"></i>Occupied</span><span><i style="background:var(--pista-2)"></i>Food ready</span><span><i style="background:var(--warn)"></i>Needs cleaning</span><span><i style="background:var(--bad)"></i>Needs attention</span></div>
         <div class="row"><button class="btn" data-new="takeaway">${icon('plus')} Takeaway</button><button class="btn" data-new="delivery">${icon('plus')} Delivery</button></div></div>
-        <div class="floor">${f.tables.map(t => { const [cls, label] = st(t.order, t); return `<button class="tcard ${cls}" data-t="${esc(t.label)}"><div class="row between"><span class="lb">${esc(t.label)}</span><span class="faint num">${t.cube ? `<span title="Table cube ${t.cube}" style="color:${t.cube === 'online' ? 'var(--ok)' : 'var(--faint)'}">◆</span> ` : ''}${t.order ? `${ago(t.order.created_at)}m` : ''}</span></div><div class="st">${label}</div>${t.order ? `<div class="amt">${money(t.order.total)} · #${t.order.number}</div>` : t.dirty ? '<div class="faint">Tap when cleaned</div>' : '<div class="faint">Tap to start a bill</div>'}</button>`; }).join('') || '<div class="empty">No tables yet. Add them in QR codes.</div>'}</div>
+        ${f.floors.length > 1 ? `<div class="seg ftabs" role="tablist">${[{ id: 0, name: 'All floors' }, ...f.floors].map(fl => { const ts = f.tables.filter(t => !fl.id || t.floor === fl.id), busy = ts.filter(t => t.order).length;
+          return `<button role="tab" data-ftab="${fl.id}" class="${curFloor === fl.id ? 'on' : ''}">${esc(fl.name)} <span class="faint">${busy}/${ts.length}</span></button>`; }).join('')}</div>` : ''}
+        ${(() => { const card = t => { const [cls, label] = st(t.order, t); return `<button class="tcard ${cls}" data-t="${esc(t.label)}"><div class="row between"><span class="lb">${esc(t.label)}</span><span class="faint num">${t.cube ? `<span title="Table cube ${t.cube}" style="color:${t.cube === 'online' ? 'var(--ok)' : 'var(--faint)'}">◆</span> ` : ''}${t.order ? `${ago(t.order.created_at)}m` : ''}</span></div><div class="st">${label}</div>${t.order ? `<div class="amt">${money(t.order.total)} · #${t.order.number}</div>` : t.dirty ? '<div class="faint">Tap when cleaned</div>' : '<div class="faint">Tap to start a bill</div>'}</button>`; };
+          const groups = f.floors.length > 1 && !curFloor ? f.floors.map(fl => [fl.name, f.tables.filter(t => t.floor === fl.id)]) : [[null, f.tables.filter(t => !curFloor || t.floor === curFloor)]];
+          return groups.map(([name, ts]) => `${name ? `<h3 class="fhead">${esc(name)}</h3>` : ''}<div class="floor">${ts.map(card).join('') || '<div class="empty">No tables on this floor. Add them in QR codes.</div>'}</div>`).join(''); })()}
         <div class="card"><h2>Takeaway & delivery in progress</h2>${f.others.length ? `<div class="tbl"><table><tbody>${f.others.map(o => `<tr class="click" data-o="${o.id}"><td><b>#${o.number}</b> ${esc(kindLabel(o.kind))}</td><td>${esc(o.customer || o.phone || '')}</td><td><span class="chip ${o.status}">${o.status}</span></td><td class="r num"><b>${money(o.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="faint">None right now.</p>'}</div></div>`;
       $$('[data-t]').forEach(b => b.onclick = async () => { const t = f.tables.find(x => x.label === b.dataset.t);
         if (t.call || t.bill || t.order?.waiter_called) await api('table_ack', { table: t.label }).catch(() => {});
@@ -541,6 +549,7 @@
         }
         openPos({ kind: 'dine_in', table: t.label }); });
       $$('[data-new]').forEach(b => b.onclick = () => openPos({ kind: b.dataset.new }));
+      $$('[data-ftab]').forEach(b => b.onclick = () => { curFloor = Number(b.dataset.ftab); store.set('pb.floor', curFloor); draw(); });
       $$('[data-o]').forEach(r => r.onclick = () => openPos({ order_id: Number(r.dataset.o) }));
     });
     draw(); every(draw, 8000);
@@ -762,17 +771,38 @@
   // =========================================================== QR CODES
   function qr() {
     const base = location.href.replace(/admin\.php.*$/, '').replace(/#.*$/, '');
-    $('#view').innerHTML = `<div class="card"><div class="card-h"><h2>Table QR codes</h2><div class="row"><label class="row" style="grid-auto-flow:column">Tables <input type="number" id="tcount" min="1" max="60" style="width:90px"></label><button class="btn" id="tsave">Update</button><button class="btn primary" id="qprint">${icon('print')} Print all</button></div></div>
+    $('#view').innerHTML = `<div class="card"><div class="card-h"><h2>Floors &amp; tables</h2><button class="btn primary" id="qprint">${icon('print')} Print all QR codes</button></div>
+      <div class="tbl"><table><thead><tr><th>Floor / area</th><th>Table letters</th><th>Tables</th><th></th></tr></thead><tbody id="flist"></tbody></table></div>
+      <p class="hint" style="margin:0">Tables are named with the floor's letters: letters <b>F</b> and 6 tables make F1 … F6. Every floor needs different letters.</p>
       ${location.protocol !== 'https:' ? '<p class="banner bad">This site is not on https yet. Turn on SSL before printing: phones only share location on https links.</p>' : ''}
       <p class="hint">Each table has its own QR code. “New code” makes an old printed QR stop working. The Takeaway code is for counter / pickup orders.</p></div>
       <div class="card" style="margin-top:14px"><div class="card-h"><h2>Table cubes</h2><span class="hint">Cubes talk by radio to your hub; the hub connects to this website.</span></div><div class="tbl" id="cubes"></div></div>
-      <div class="qrs" id="qrs" style="margin-top:14px"></div>`;
-    let rows = [];
+      <div id="qrs" style="margin-top:14px;display:grid;gap:22px"></div>`;
+    let rows = [], floors = [];
+    const fname = id => floors.find(f => f.id === id)?.name || '';
+    const card = r => `<div class="qr"><strong>${esc(ME.cafe)}</strong><div class="code">${qrSvg(`${base}menu.php?t=${r.token}`)}</div><b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b>${r.kind === 'table' && fname(r.floor_id) ? `<span class="fl">${esc(fname(r.floor_id))}</span>` : ''}<span>Scan to view menu &amp; order</span>
+        <small>${esc(base)}menu.php?t=${esc(r.token)}</small><div class="row"><a class="btn sm" href="menu.php?t=${encodeURIComponent(r.token)}" target="_blank" rel="noopener">Open</a><button class="btn sm" data-regen="${r.id}">New code</button></div></div>`;
     const draw = guard(async () => {
-      rows = await api('tables');
-      $('#tcount').value = rows.filter(r => r.kind === 'table').length;
-      $('#qrs').innerHTML = rows.map(r => `<div class="qr"><strong>${esc(ME.cafe)}</strong><div class="code">${qrSvg(`${base}menu.php?t=${r.token}`)}</div><b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b><span>Scan to view menu &amp; order</span>
-        <small>${esc(base)}menu.php?t=${esc(r.token)}</small><div class="row"><a class="btn sm" href="menu.php?t=${encodeURIComponent(r.token)}" target="_blank" rel="noopener">Open</a><button class="btn sm" data-regen="${r.id}">New code</button></div></div>`).join('');
+      [rows, floors] = await Promise.all([api('tables'), api('floors')]);
+      $('#flist').innerHTML = floors.map((f, i) => `<tr data-f="${f.id}"><td><input data-fn value="${esc(f.name)}" maxlength="30" aria-label="Floor name"></td><td><input data-fp value="${esc(f.prefix)}" maxlength="4" style="width:80px;text-transform:uppercase" aria-label="Table letters"></td>
+          <td><input data-fc type="number" min="0" max="60" value="${f.tables}" style="width:80px" aria-label="Number of tables"></td>
+          <td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-fup="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button><button class="btn sm violet" data-fsave="${f.id}">Save</button><button class="btn sm" data-fprint="${f.id}">${icon('print')} Print</button>${floors.length > 1 ? `<button class="btn sm danger" data-fdel="${f.id}" aria-label="Remove floor">✕</button>` : ''}</div></td></tr>`).join('')
+        + `<tr class="fadd"><td><input id="nfn" maxlength="30" placeholder="New floor, e.g. First floor"></td><td><input id="nfp" maxlength="4" placeholder="F" style="width:80px;text-transform:uppercase"></td><td><input id="nfc" type="number" min="0" max="60" value="4" style="width:80px"></td>
+          <td class="r"><button class="btn sm primary" id="nfadd">${icon('plus')} Add floor</button></td></tr>`;
+      const counter = rows.filter(r => r.kind === 'counter');
+      $('#qrs').innerHTML = floors.map(f => { const ts = rows.filter(r => r.kind === 'table' && r.floor_id === f.id);
+          return `<div class="qr-floor"><h3>${esc(f.name)} <span class="faint">· ${ts.length} table${ts.length === 1 ? '' : 's'}</span></h3><div class="qrs">${ts.map(card).join('') || '<p class="faint">No tables on this floor.</p>'}</div></div>`; }).join('')
+        + (counter.length ? `<div class="qr-floor"><h3>Takeaway counter</h3><div class="qrs">${counter.map(card).join('')}</div></div>` : '');
+    });
+    let farm = null;
+    $('#flist').onclick = guard(async e => {
+      const row = e.target.closest('[data-f]'), val = (sel) => $(sel, row)?.value;
+      const sv = e.target.closest('[data-fsave]'), del = e.target.closest('[data-fdel]'), up = e.target.closest('[data-fup]'), pr = e.target.closest('[data-fprint]');
+      if (sv) { await api('floor_save', { id: Number(sv.dataset.fsave), name: val('[data-fn]'), prefix: val('[data-fp]'), count: Number(val('[data-fc]')) }); toast('Floor saved', 'ok'); draw(); }
+      if (del) { if (farm !== del.dataset.fdel) { farm = del.dataset.fdel; del.textContent = 'Remove floor?'; return; } farm = null; await api('floor_delete', { id: Number(del.dataset.fdel) }); toast('Floor removed. Its old QR codes stop working.'); draw(); }
+      if (up) { const i = Number(up.dataset.fup), ids = floors.map(f => f.id); [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; await api('floor_move', { order: ids }); draw(); }
+      if (pr) printQrs(rows.filter(r => r.kind === 'table' && r.floor_id === Number(pr.dataset.fprint)));
+      if (e.target.closest('#nfadd')) { await api('floor_save', { name: $('#nfn').value, prefix: $('#nfp').value, count: Number($('#nfc').value) }); toast('Floor added with its QR codes', 'ok'); draw(); }
     });
     $('#qrs').onclick = e => {
       const b = e.target.closest('[data-regen]'); if (!b) return;
@@ -823,8 +853,8 @@
       if (hn) { if (hn.textContent.includes('New') && karm !== 'hub') { karm = 'hub'; hn.textContent = 'Tap again: the old hub stops'; return; } karm = null; await api('hub_key', {}); toast('Hub key ready. Enter it in the hub setup page', 'ok'); drawCubes(); }
     });
     drawCubes(); every(drawCubes, 4000);
-    $('#tsave').onclick = guard(async () => { await api('tables_count', { count: Number($('#tcount').value) }); toast('Tables updated', 'ok'); draw(); });
-    $('#qprint').onclick = () => { const f = $('#printFrame'), d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}.q{border:2px solid #5b2d9e;border-radius:6mm;padding:5mm;text-align:center;break-inside:avoid}.q svg{width:45mm;height:45mm}b{font-size:18px;display:block}small{color:#555}</style></head><body><div class="g">${rows.map(r => `<div class="q"><div>${esc(ME.cafe)}</div>${qrSvg(`${base}menu.php?t=${r.token}`)}<b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b><small>Scan to view menu & order</small></div>`).join('')}</div></body></html>`); d.close(); setTimeout(() => f.contentWindow.print(), 300); };
+    const printQrs = list => { const f = $('#printFrame'), d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}.q{border:2px solid #5b2d9e;border-radius:6mm;padding:5mm;text-align:center;break-inside:avoid}.q svg{width:45mm;height:45mm}b{font-size:18px;display:block}i{font-style:normal;color:#5b2d9e;font-weight:700;display:block}small{color:#555}</style></head><body><div class="g">${list.map(r => `<div class="q"><div>${esc(ME.cafe)}</div>${qrSvg(`${base}menu.php?t=${r.token}`)}<b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b>${r.kind === 'table' && fname(r.floor_id) ? `<i>${esc(fname(r.floor_id))}</i>` : ''}<small>Scan to view menu & order</small></div>`).join('')}</div></body></html>`); d.close(); setTimeout(() => f.contentWindow.print(), 300); };
+    $('#qprint').onclick = () => printQrs([...floors.flatMap(fl => rows.filter(r => r.kind === 'table' && r.floor_id === fl.id)), ...rows.filter(r => r.kind === 'counter')]);
     draw();
   }
 
