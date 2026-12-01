@@ -83,6 +83,8 @@
         <h2 class="welcome">🍽️ ${esc((p.welcome || 'Welcome to {cafe}').replace('{cafe}', c.cafe.name))}</h2>
         ${p.tagline ? `<p class="tagline">${esc(p.tagline)}</p>` : ''}
         <div class="chips"><span>${c.table.kind === 'counter' ? 'Takeaway' : `Table ${esc(c.table.label)}`}</span><span>${c.table.kind === 'counter' ? 'Pickup at counter' : 'Dine-in'}</span></div>
+        ${!c.ordering.enabled ? `<div class="loc bad" style="width:100%"><div class="t"><b>Ordering here is not available</b>${esc(c.ordering.why)} You can still browse the menu.</div></div>` : ''}
+        ${c.ordering.prepay && c.ordering.enabled ? '<div class="loc idle" style="width:100%"><div class="t"><b>Takeaway is paid online</b>Pay by UPI when you place the order. No cash on delivery.</div></div>' : ''}
         <div id="loc" style="width:100%"></div><div id="mine" style="width:100%"></div>
       </section>
       <main class="wrap" id="main"></main><div class="cartbar" id="cartbar"></div>`;
@@ -120,7 +122,12 @@
       ${counter ? `<label>Your name (for pickup)<input id="cn" maxlength="80" autocomplete="name" value="${esc(ls.get('pbg.name', ''))}"></label>` : ''}
       <label>Phone (optional): for your bill on WhatsApp &amp; loyalty points<input id="ph" type="tel" inputmode="tel" maxlength="14" autocomplete="tel" value="${esc(ls.get('pbg.phone', ''))}"></label>
       <label>Note for the kitchen<input id="note" maxlength="200" placeholder="e.g. less spicy, no onion"></label>
-      <div id="sum"></div><div id="sloc"></div><button class="btn primary lg" id="place">Place order</button>
+      <div id="sum"></div>
+      ${counter && S.ctx.upi ? `<div class="card pay-step"><b>Pay online first (no cash on delivery)</b>
+        <a class="btn primary lg" id="upiPay" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Pay by UPI</a>
+        <div class="muted">Opens GPay, PhonePe, Paytm or any UPI app. After paying, copy the <b>UPI transaction ID</b> (12-digit UTR / reference number) from the app.</div>
+        <label>UPI transaction ID<input id="utr" inputmode="numeric" autocomplete="off" maxlength="30" placeholder="e.g. 412345678901"></label></div>` : ''}
+      <div id="sloc"></div><button class="btn primary lg" id="place">Place order</button>
       <p class="muted" style="text-align:center;margin:0">${S.ctx.geofence.enabled ? `Orders are accepted only within ${S.ctx.geofence.radius_m} m of the café.` : ''}</p></div>`;
     document.body.append(bg);
     const draw = () => {
@@ -128,8 +135,11 @@
       bg.querySelector('#lines').innerHTML = [...S.cart].map(([id, q]) => { const i = item(id); return `<div class="line"><div class="grow"><b>${esc(i.name)}</b><div class="muted">${money(i.price)} each</div></div><span class="step"><button data-dec="${id}">−</button><span>${q}</span><button data-inc="${id}">+</button></span><b>${money(i.price * q)}</b></div>`; }).join('');
       const sub = subtotal(), b = bill(sub), g = S.ctx.gst;
       bg.querySelector('#sum').innerHTML = `<div class="row muted"><span>Items</span><span>${money(sub)}</span></div><div class="row muted"><span>GST ${g.rate}%${g.mode === 'inclusive' ? ' (included)' : ''}</span><span>${money(b.tax)}</span></div><div class="row tot"><span>Total</span><span>${money(b.total)}</span></div>`;
-      bg.querySelector('#sloc').innerHTML = canOrder() ? '' : $('#loc').innerHTML;
-      const btn = bg.querySelector('#place'); btn.disabled = S.busy; btn.textContent = S.busy ? 'Placing order…' : canOrder() ? `Place order · ${money(b.total)}` : 'Check location & place order';
+      bg.querySelector('#sloc').innerHTML = !S.ctx.ordering.enabled ? `<div class="loc bad"><div class="t">${esc(S.ctx.ordering.why)}</div></div>` : canOrder() ? '' : $('#loc').innerHTML;
+      const up = bg.querySelector('#upiPay');
+      if (up) { up.href = `upi://pay?pa=${encodeURIComponent(S.ctx.upi.id)}&pn=${encodeURIComponent(S.ctx.upi.name)}&am=${b.total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Takeaway order')}`; up.textContent = `Pay ${money(b.total)} by UPI`; }
+      const btn = bg.querySelector('#place'); btn.disabled = S.busy || !S.ctx.ordering.enabled;
+      btn.textContent = S.busy ? 'Placing order…' : !S.ctx.ordering.enabled ? 'Ordering not available' : canOrder() ? (counter ? `I've paid · place order` : `Place order · ${money(b.total)}`) : 'Check location & place order';
     };
     bg.addEventListener('click', async e => {
       if (e.target === bg || e.target.closest('[data-x]')) return bg.remove();
@@ -141,15 +151,17 @@
         if (counter && !name) { toast('Please enter your name for the pickup order.', true); return; }
         if (counter) ls.set('pbg.name', name);
         const phone = bg.querySelector('#ph').value.trim(); ls.set('pbg.phone', phone);
+        const utr = (bg.querySelector('#utr')?.value || '').replace(/\s+/g, '');
+        if (counter && !/^[A-Za-z0-9]{10,30}$/.test(utr)) { toast('Pay by UPI first, then type the UPI transaction ID from your payment app.', true); bg.querySelector('#utr')?.focus(); return; }
         S.busy = true; draw();
         try {
           if (!(await checkLocation())) { toast(S.loc.res?.reason || 'We could not confirm you are at the café.', true); return; }
           const ref = ls.get('pbg.pending.' + T, null) || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
           ls.set('pbg.pending.' + T, ref);
-          const r = await api('order', { items: [...S.cart].map(([id, qty]) => ({ id, qty })), note: bg.querySelector('#note').value, customer: name, phone, location: S.coords, client_ref: ref });
+          const r = await api('order', { items: [...S.cart].map(([id, qty]) => ({ id, qty })), note: bg.querySelector('#note').value, customer: name, phone, utr, location: S.coords, client_ref: ref });
           ls.set('pbg.pending.' + T, null);
           S.cart.clear(); saveCart(); S.mine = [r.order.key, ...S.mine.filter(k => k !== r.order.key)].slice(0, 10); ls.set('pbg.mine.' + T, S.mine);
-          bg.remove(); drawMenu(); await loadMine(); toast(`Order #${r.order.number} sent to the kitchen!`); $('#mine').scrollIntoView({ behavior: 'smooth' });
+          bg.remove(); drawMenu(); await loadMine(); toast(r.order.state === 'pending' ? `Order #${r.order.number} sent! A waiter will confirm it shortly.` : `Order #${r.order.number} sent to the kitchen!`); $('#mine').scrollIntoView({ behavior: 'smooth' });
         } catch (err) {
           if (err.status) { ls.set('pbg.pending.' + T, null); toast(err.message, true); if (err.data?.geofence) { S.loc = { state: err.data.geofence.code, res: err.data.geofence }; drawLoc(); } if (err.status === 409) reloadMenu(); }
           else toast("You seem to be offline. Your cart is saved; tap Place order again when you're back online.", true);
@@ -162,16 +174,17 @@
   async function reloadMenu() { try { S.ctx = await api('menu'); drawMenu(); } catch { /* offline */ } }
 
   // ---------- my orders ----------
+  const FINAL = ['rejected', 'cancelled', 'paid', 'served'];
   async function loadMine() {
     if (!S.mine.length) { $('#mine').innerHTML = ''; return; }
     try { S.orders = await api('status', null, '&keys=' + S.mine.join(',')); } catch { return; }
     const today = new Date().toDateString();
     const list = S.orders.filter(o => new Date(o.created_at).toDateString() === today);
-    const label = o => o.status === 'cancelled' ? ['Cancelled', ''] : o.paid ? ['Paid — thank you!', 'ok'] : ({ new: ['Received', ''], preparing: ['Preparing', 'warn'], ready: ['Ready', 'ok'], served: ['Served', 'ok'] })[o.status];
-    const open = list.find(o => !o.paid && o.status !== 'cancelled');
-    $('#mine').innerHTML = list.length ? `<div class="card" style="text-align:left"><b>Your orders today</b>${list.map(o => { const [l, c] = label(o); return `<div class="line"><div class="grow">#${o.number} · ${o.items.map(i => `${i.qty}× ${esc(i.name)}`).join(', ')}<div class="muted">${money(o.total)}</div></div><span class="chip ${c}">${l}</span></div>`; }).join('')}
-      ${open && S.ctx.upi ? `<a class="btn primary lg" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="upi://pay?pa=${encodeURIComponent(S.ctx.upi.id)}&pn=${encodeURIComponent(S.ctx.upi.name)}&am=${open.total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + open.number)}">Pay ${money(open.total)} by UPI</a><div class="muted" style="text-align:center">Opens GPay, PhonePe, Paytm or any UPI app. Show the payment to the staff.</div>` : ''}
-      ${open && S.ctx.table.kind === 'table' ? `<div class="row"><button class="btn" style="flex:1" data-req="waiter" data-key="${esc(open.key)}">🙋 Call waiter</button><button class="btn" style="flex:1" data-req="bill" data-key="${esc(open.key)}">🧾 Ask for bill</button></div>` : ''}</div>` : '';
+    const label = o => ({ pending: ['Waiting for the waiter to confirm', 'warn'], rejected: ['Not accepted' + (o.reason ? ': ' + o.reason : ''), 'bad'], cancelled: ['Cancelled', 'bad'],
+      new: ['Confirmed · sent to the kitchen', ''], preparing: ['Preparing', 'warn'], ready: [o.kind === 'takeaway' ? 'Ready: collect at the counter' : 'Ready', 'ok'], served: [o.kind === 'takeaway' ? 'Collected' : 'Served', 'ok'], paid: ['Paid · thank you!', 'ok'] })[o.state] || [o.state, ''];
+    const active = list.some(o => !['rejected', 'cancelled'].includes(o.state));
+    $('#mine').innerHTML = list.length ? `<div class="card" style="text-align:left"><b>Your orders today</b>${list.map(o => { const [l, c] = label(o); return `<div class="line"><div class="grow">Order #${o.number} · ${o.items.map(i => `${i.qty}× ${esc(i.name)}`).join(', ')}<div class="muted">${money(o.total)}${o.prepaid ? ' · paid online' : ''}</div></div><span class="chip ${c}">${esc(l)}</span></div>`; }).join('')}
+      ${active && S.ctx.table.kind === 'table' ? `<div class="row"><button class="btn" style="flex:1" data-req="waiter">🙋 Call waiter</button><button class="btn" style="flex:1" data-req="bill">🧾 Ask for bill</button></div><div class="muted" style="text-align:center">Pay at the table or the counter when you're done.</div>` : ''}</div>` : '';
   }
 
   // ---------- events ----------
@@ -186,7 +199,7 @@
     if (act === 'search') { S.searchOpen = true; const b = $('#sbox'); b.hidden = false; $('#q').focus(); b.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     if (rq) {
       if (!(await checkLocation())) { toast(S.loc.res?.reason || 'We could not confirm you are at the café.', true); return; }
-      try { await api('request', { key: rq.dataset.key, type: rq.dataset.req, location: S.coords }); toast(rq.dataset.req === 'bill' ? 'Bill requested. Someone will bring it shortly.' : 'A staff member is on the way.'); }
+      try { await api('request', { type: rq.dataset.req, location: S.coords }); toast(rq.dataset.req === 'bill' ? 'Bill requested. Someone will bring it shortly.' : 'A staff member is on the way.'); }
       catch (err) { toast(err.message, true); }
     }
   });
@@ -198,6 +211,6 @@
     cur = S.ctx.currency || '₹';
     for (const id of [...S.cart.keys()]) if (!item(id) || item(id).sold_out) S.cart.delete(id);
     shell(); drawMenu(); checkLocation(); loadMine();
-    setInterval(() => { if (!document.hidden && S.orders.some(o => !o.paid && o.status !== 'cancelled')) loadMine(); }, 10000);
+    setInterval(() => { if (!document.hidden && S.orders.some(o => !FINAL.includes(o.state))) loadMine(); }, 8000);
   })();
 })();

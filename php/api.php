@@ -69,18 +69,75 @@ function next_number(): array {
     $day = date('Y-m-d');
     return [$day, (int)q('SELECT COALESCE(MAX(number), 0) + 1 FROM pb_orders WHERE day = ? FOR UPDATE', [$day])->fetchColumn()];
 }
-/** Append priced lines to an open order as a new kitchen ticket (KOT). */
+/** Append priced lines to an open order as a new kitchen ticket (KOT). Earlier tickets keep their own status. */
 function append_lines(array $o, array $in): array {
     $kot = (int)$o['kot'] + 1;
     [$lines] = price_lines($in, $kot);
+    $map = kot_map($o); $map[(string)$kot] = ['s' => 'new', 't' => time()];
     $all = array_merge(json_decode($o['items'], true), $lines);
     $sub = array_sum(array_map(fn($l) => $l['price'] * $l['qty'], $all));
     [$sub, $tax, $total, $disc] = bill($sub, (float)$o['discount']);
     deduct_stock($lines);
-    // new items go back to the kitchen
-    q("UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, kot = ?, status = 'new', updated_at = ? WHERE id = ?",
-      [json_encode($all, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, $kot, now(), $o['id']]);
+    q("UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, kot = ?, kots = ?, status = 'new', updated_at = ? WHERE id = ?",
+      [json_encode($all, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, $kot, json_encode($map), now(), $o['id']]);
     return order_or_404((int)$o['id']);
+}
+function first_kots(): string { return json_encode(['1' => ['s' => 'new', 't' => time()]]); }
+
+/** What a guest sees about their own QR order (never the rest of the table's bill). */
+function guest_view(array $qo): array {
+    $state = $qo['status']; $bill = null;
+    if ($qo['status'] === 'accepted' && $qo['order_id'] && ($o = q('SELECT * FROM pb_orders WHERE id = ?', [$qo['order_id']])->fetch())) {
+        $bill = (int)$o['number'];
+        if ($o['status'] === 'cancelled') $state = 'cancelled';
+        elseif ($o['paid'] && $o['kind'] === 'dine_in') $state = 'paid';
+        else $state = (kot_map($o)[(string)$qo['kot']] ?? ['s' => $o['status']])['s'];
+    }
+    return ['key' => $qo['okey'], 'number' => (int)$qo['id'], 'bill' => $bill, 'table' => $qo['table_label'], 'kind' => $qo['kind'],
+            'items' => json_decode($qo['items'], true), 'total' => (float)$qo['total'], 'state' => $state, 'reason' => $qo['reason'],
+            'prepaid' => $qo['kind'] === 'takeaway', 'created_at' => $qo['created_at'] . 'Z'];
+}
+function staff_qr(array $qo): array {
+    return guest_view($qo) + ['id' => (int)$qo['id'], 'status' => $qo['status'], 'customer' => $qo['customer'], 'phone' => $qo['phone'], 'note' => $qo['note'],
+            'utr' => $qo['utr'], 'distance_m' => $qo['distance_m'] === null ? null : (int)$qo['distance_m'], 'decided_at' => $qo['decided_at'] ? $qo['decided_at'] . 'Z' : null];
+}
+/** A waiter confirms a guest's QR order: it joins the table's bill as a new KOT (or starts one) and goes to the kitchen. */
+function accept_qr(int $id, ?int $uid): array {
+    $pdo = db(); $pdo->beginTransaction();
+    $qo = q('SELECT * FROM pb_qr_orders WHERE id = ? FOR UPDATE', [$id])->fetch();
+    if (!$qo) { $pdo->rollBack(); fail('Order not found', 404); }
+    if ($qo['status'] !== 'pending') { $pdo->rollBack(); fail('This order was already ' . ($qo['status'] === 'accepted' ? 'confirmed' : 'rejected') . '.', 409); }
+    $in = array_map(fn($l) => ['id' => $l['id'], 'qty' => $l['qty'], 'note' => $l['note'] ?? ''], json_decode($qo['items'], true));
+    $running = $qo['kind'] === 'dine_in' ? open_order_for($qo['table_label']) : null;
+    if ($running) {
+        if ($qo['note'] !== '' && $in) $in[0]['note'] = trim($in[0]['note'] . ' · ' . $qo['note'], ' ·');
+        $o = append_lines($running, $in);
+        if ($qo['phone'] !== '' && $o['phone'] === '') q('UPDATE pb_orders SET phone = ? WHERE id = ?', [$qo['phone'], $o['id']]);
+    } else {
+        [$lines, $subtotal] = price_lines($in);
+        [$sub, $tax, $total] = bill($subtotal);
+        [$day, $num] = next_number();
+        $key = token(16); $prepaid = $qo['kind'] === 'takeaway';
+        q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, distance_m, source, kots, paid, method, payments, paid_at, staff_id, created_at, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+          [$day, $num, $key, $qo['table_label'], $qo['kind'], $qo['customer'], $qo['phone'], json_encode($lines, JSON_UNESCAPED_UNICODE), $qo['note'], $sub, $tax, $total,
+           $qo['distance_m'], 'qr', first_kots(), $prepaid ? 1 : 0, $prepaid ? 'UPI' : '', $prepaid ? json_encode([['method' => 'UPI', 'amount' => $total, 'ref' => $qo['utr']]]) : null,
+           $prepaid ? now() : null, $uid, now(), now()]);
+        deduct_stock($lines);
+        $o = q('SELECT * FROM pb_orders WHERE okey = ?', [$key])->fetch();
+        if ($prepaid) credit_customer($qo['phone'], $qo['customer'], $total);
+    }
+    q("UPDATE pb_qr_orders SET status = 'accepted', order_id = ?, kot = ?, decided_by = ?, decided_at = ? WHERE id = ?", [$o['id'], (int)$o['kot'], $uid, now(), $qo['id']]);
+    if ($qo['kind'] === 'dine_in') q('UPDATE pb_tables SET dirty_at = NULL WHERE label = ?', [$qo['table_label']]);
+    $pdo->commit();
+    return [q('SELECT * FROM pb_qr_orders WHERE id = ?', [$qo['id']])->fetch(), $o];
+}
+function count_dev(): int { return (int)q("SELECT COUNT(*) FROM pb_staff WHERE role = 'developer' AND active = 1")->fetchColumn(); }
+/** The developer's settings as the back office needs them. */
+function ui_public(): array {
+    $u = ui(); $f = []; foreach (PB_FEATURES as $k => $d) $f[$k] = feature($k);
+    return ['nav' => is_array($u['nav'] ?? null) ? $u['nav'] : (object)[], 'apps' => is_array($u['apps'] ?? null) ? $u['apps'] : null, 'features' => $f,
+            'pay_methods' => pay_methods(), 'dev_contact' => (string)($u['dev_contact'] ?? ''), 'links' => is_array($u['links'] ?? null) ? $u['links'] : []];
 }
 function range_days(): array {
     $re = '/^\d{4}-\d{2}-\d{2}$/';
@@ -101,9 +158,16 @@ case 'menu':
     $t = table_by_token(); $s = settings();
     $items = array_map('item_row', q('SELECT * FROM pb_items ORDER BY cat, sort, name')->fetchAll());
     foreach ($items as &$it) { unset($it['stock'], $it['low_stock']); } unset($it);
+    $counter = $t['kind'] === 'counter';
+    $why = !feature('qr_ordering') ? 'Ordering from this menu is switched off. Please order with the staff.'
+         : ($counter && !feature('qr_takeaway') ? 'Takeaway ordering from this menu is switched off. Please order at the counter.'
+         : ($counter && $s['upi_id'] === '' ? 'Online payment is not set up yet, so please order at the counter.' : ''));
     out(['cafe' => ['name' => $s['cafe_name'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : ''],
          'page' => ['title' => $s['title'], 'welcome' => $s['welcome'], 'tagline' => $s['tagline'], 'accent' => $s['accent'], 'instagram' => $s['instagram']],
-         'table' => ['label' => $t['label'], 'kind' => $t['kind']], 'currency' => $s['currency'], 'upi' => $s['upi_id'] ? ['id' => $s['upi_id'], 'name' => $s['cafe_name']] : null,
+         'table' => ['label' => $t['label'], 'kind' => $t['kind']], 'currency' => $s['currency'],
+         // takeaway is paid online before ordering (no cash on delivery); table orders are paid to the staff, so no payment here
+         'upi' => $counter && $s['upi_id'] ? ['id' => $s['upi_id'], 'name' => $s['cafe_name']] : null,
+         'ordering' => ['enabled' => $why === '', 'why' => $why, 'confirm' => feature('qr_confirm'), 'prepay' => $counter],
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode']],
          'geofence' => ['enabled' => (bool)$s['geofence'], 'radius_m' => (int)$s['radius_m'], 'configured' => $s['lat'] !== null],
          'items' => $items]);
@@ -112,53 +176,51 @@ case 'locate':
     table_by_token(); throttle('locate', 30, 60);
     out(geofence($b));
 
-case 'order':
+case 'order':   // a guest's QR order waits in "Table orders" until a waiter confirms it
     if ($method !== 'POST') fail('POST only', 405);
     $t = table_by_token(); throttle('order', 10, 60);
+    $s = settings(); $counter = $t['kind'] === 'counter';
+    if (!feature('qr_ordering')) fail('Ordering from this menu is switched off. Please order with the staff.', 403);
+    if ($counter && !feature('qr_takeaway')) fail('Takeaway ordering from this menu is switched off. Please order at the counter.', 403);
+    if ($counter && $s['upi_id'] === '') fail('Online payment is not set up yet, so please order at the counter.', 403);
     $g = geofence($b['location'] ?? null);
     if (!$g['allowed']) fail($g['reason'], 403, ['geofence' => $g]);   // the real enforcement
     $ref = isset($b['client_ref']) ? substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string)$b['client_ref']), 0, 64) : null;
-    if ($ref) { $dup = q('SELECT * FROM pb_orders WHERE client_ref = ?', [$ref])->fetch(); if ($dup) out(['order' => public_order($dup), 'duplicate' => true]); }
+    if ($ref && ($dup = q('SELECT * FROM pb_qr_orders WHERE client_ref = ?', [$ref])->fetch())) out(['order' => guest_view($dup), 'duplicate' => true]);
     $customer = trim(mb_substr((string)($b['customer'] ?? ''), 0, 80));
     $phone = clean_phone((string)($b['phone'] ?? ''));
-    if ($t['kind'] === 'counter' && $customer === '') fail('Please enter your name for the takeaway order.');
-    start_session();
-    if ($ref && !empty($_SESSION['refs'][$ref])) { $dup = q('SELECT * FROM pb_orders WHERE okey = ?', [$_SESSION['refs'][$ref]])->fetch(); if ($dup) out(['order' => public_order($dup), 'duplicate' => true]); }
-    $pdo = db(); $pdo->beginTransaction();
-    // one running bill per table: a second guest's order is added to it as a new kitchen ticket
-    $running = $t['kind'] === 'table' ? open_order_for($t['label']) : null;
-    if ($running) {
-        $o = append_lines($running, (array)($b['items'] ?? []));
-        if ($phone !== '' && $o['phone'] === '') q('UPDATE pb_orders SET phone = ? WHERE id = ?', [$phone, $o['id']]);
-        $pdo->commit();
-        if ($ref) $_SESSION['refs'][$ref] = $o['okey'];
-        out(['order' => public_order(order_or_404((int)$o['id']))], 201);
+    $utr = null;
+    if ($counter) {
+        if ($customer === '') fail('Please enter your name for the takeaway order.');
+        $utr = strtoupper(preg_replace('/\s+/', '', (string)($b['utr'] ?? '')));
+        if (!preg_match('/^[A-Z0-9]{10,30}$/', $utr)) fail('Pay by UPI first, then type the UPI transaction ID (the 12-digit UTR / reference number shown in your payment app).');
+        if (q('SELECT 1 FROM pb_qr_orders WHERE utr = ?', [$utr])->fetchColumn()) fail('This UPI transaction ID was already used for another order.', 409);
     }
     [$lines, $subtotal] = price_lines((array)($b['items'] ?? []));
-    [$sub, $tax, $total] = bill($subtotal);
-    [$day, $num] = next_number();
+    [, , $total] = bill($subtotal);
     $key = token(16);
-    q('INSERT INTO pb_orders (day, number, okey, client_ref, table_label, kind, customer, phone, items, note, sub, tax, total, distance_m, source, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      [$day, $num, $key, $ref ?: null, $t['label'], $t['kind'] === 'counter' ? 'takeaway' : 'dine_in', $customer, $phone, json_encode($lines, JSON_UNESCAPED_UNICODE),
-       mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $sub, $tax, $total, $g['distance_m'] ?? null, 'qr', now(), now()]);
-    deduct_stock($lines);
-    $pdo->commit();
-    out(['order' => public_order(q('SELECT * FROM pb_orders WHERE okey = ?', [$key])->fetch())], 201);
+    q('INSERT INTO pb_qr_orders (okey, client_ref, table_label, kind, customer, phone, items, note, total, utr, distance_m, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      [$key, $ref ?: null, $t['label'], $counter ? 'takeaway' : 'dine_in', $customer, $phone, json_encode($lines, JSON_UNESCAPED_UNICODE),
+       mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $total, $utr, $g['distance_m'] ?? null, now()]);
+    $qo = q('SELECT * FROM pb_qr_orders WHERE okey = ?', [$key])->fetch();
+    if (!feature('qr_confirm')) [$qo] = accept_qr((int)$qo['id'], null);   // developer switched confirmation off: straight to the kitchen
+    out(['order' => guest_view($qo)], 201);
 
 case 'status':
     $keys = array_slice(array_filter(explode(',', (string)($_GET['keys'] ?? ''))), 0, 20);
     if (!$keys) out([]);
-    $rows = q('SELECT * FROM pb_orders WHERE okey IN (' . implode(',', array_fill(0, count($keys), '?')) . ') ORDER BY id DESC', $keys)->fetchAll();
-    out(array_map('public_order', $rows));
+    $rows = q('SELECT * FROM pb_qr_orders WHERE okey IN (' . implode(',', array_fill(0, count($keys), '?')) . ') ORDER BY id DESC', $keys)->fetchAll();
+    out(array_map('guest_view', $rows));
 
-case 'request':
+case 'request':   // guest taps "Call waiter" / "Ask for bill"
     if ($method !== 'POST') fail('POST only', 405);
-    table_by_token(); throttle('request', 6, 60);
+    $t = table_by_token(); throttle('request', 6, 60);
+    if ($t['kind'] !== 'table') fail('Please ask at the counter.');
     $g = geofence($b['location'] ?? null);
     if (!$g['allowed']) fail($g['reason'], 403, ['geofence' => $g]);
-    $o = q('SELECT * FROM pb_orders WHERE okey = ? AND paid = 0 AND status != \'cancelled\'', [(string)($b['key'] ?? '')])->fetch();
-    if (!$o) fail('No open order found for you.');
-    q('UPDATE pb_orders SET ' . (($b['type'] ?? '') === 'bill' ? 'bill_requested' : 'waiter_called') . ' = 1, updated_at = ? WHERE id = ?', [now(), $o['id']]);
+    $bill = ($b['type'] ?? '') === 'bill';
+    q('UPDATE pb_tables SET ' . ($bill ? 'bill_at' : 'call_at') . ' = ?, ack_at = NULL WHERE id = ?', [time(), $t['id']]);
+    if ($o = open_order_for($t['label'])) q('UPDATE pb_orders SET ' . ($bill ? 'bill_requested' : 'waiter_called') . ' = 1, updated_at = ? WHERE id = ?', [now(), $o['id']]);
     out(['ok' => true]);
 
 // ================= Table cubes via the café hub (ESP32) =================
@@ -225,7 +287,7 @@ case 'me':
     $s = settings();
     out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'],
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'),
-         'license' => license_state(),
+         'license' => license_state(), 'ui' => ui_public(), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
 
 // ================= Subscription =================
@@ -257,16 +319,21 @@ case 'order_get':
     require_staff('kitchen');
     out(staff_order(order_or_404((int)($_GET['id'] ?? 0))));
 
-case 'order_status':
+case 'order_status':   // move one kitchen ticket (KOT), or every ticket when no KOT is given
     require_staff('kitchen');
     $st = (string)($b['status'] ?? '');
-    if (!in_array($st, ['new', 'preparing', 'ready', 'served'], true)) fail('Invalid status');
-    order_or_404((int)($b['id'] ?? 0));
-    q('UPDATE pb_orders SET status = ?, updated_at = ? WHERE id = ? AND status != \'cancelled\'', [$st, now(), (int)$b['id']]);
+    if (!isset(PB_KOT_RANK[$st])) fail('Invalid status');
+    $o = order_or_404((int)($b['id'] ?? 0));
+    if ($o['status'] === 'cancelled') fail('This order was cancelled.', 409);
+    $map = kot_map($o); $k = isset($b['kot']) ? (string)(int)$b['kot'] : null;
+    if ($k !== null && !isset($map[$k])) fail('Ticket not found', 404);
+    foreach ($map as $n => &$v) if ($k === null || (string)$n === $k) $v['s'] = $st; unset($v);
+    save_kots((int)$o['id'], $map);
     out(['ok' => true]);
 
 case 'pos_order':   // staff billing: new order, or add a new KOT to the table's running bill
-    $u = require_staff('counter');
+    $u = require_staff('waiter');
+    $canDiscount = in_array('counter', PB_ROLES[$u['role']] ?? [], true);
     $kind = in_array($b['kind'] ?? '', ['dine_in', 'takeaway', 'delivery'], true) ? $b['kind'] : 'dine_in';
     $label = mb_substr(trim((string)($b['table'] ?? '')), 0, 40);
     if ($kind === 'dine_in' && $label === '') fail('Choose a table.');
@@ -277,15 +344,16 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
         $o = append_lines($existing, (array)($b['items'] ?? []));
     } else {
         [$lines, $subtotal] = price_lines((array)($b['items'] ?? []));
-        [$sub, $tax, $total, $disc] = bill($subtotal, (float)($b['discount'] ?? 0));
+        [$sub, $tax, $total, $disc] = bill($subtotal, $canDiscount ? (float)($b['discount'] ?? 0) : 0);
         [$day, $num] = next_number();
         $key = token(16);
-        q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, discount, source, staff_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, discount, source, staff_id, kots, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
           [$day, $num, $key, $kind === 'dine_in' ? $label : ($kind === 'delivery' ? 'Delivery' : 'Takeaway'), $kind, mb_substr(trim((string)($b['customer'] ?? '')), 0, 80),
-           clean_phone((string)($b['phone'] ?? '')), json_encode($lines, JSON_UNESCAPED_UNICODE), mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $sub, $tax, $total, $disc, 'pos', $u['id'], now(), now()]);
+           clean_phone((string)($b['phone'] ?? '')), json_encode($lines, JSON_UNESCAPED_UNICODE), mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $sub, $tax, $total, $disc, 'pos', $u['id'], first_kots(), now(), now()]);
         deduct_stock($lines);
         $o = q('SELECT * FROM pb_orders WHERE okey = ?', [$key])->fetch();
     }
+    if ($kind === 'dine_in') q('UPDATE pb_tables SET dirty_at = NULL WHERE label = ?', [$o['table_label']]);
     $pdo->commit();
     out(staff_order($o), 201);
 
@@ -309,7 +377,7 @@ case 'order_lines':  // change quantities / remove lines on an unpaid bill
     out(staff_order(order_or_404((int)$o['id'])));
 
 case 'order_customer':
-    require_staff('counter');
+    require_staff('waiter');
     $o = order_or_404((int)($b['id'] ?? 0));
     q('UPDATE pb_orders SET customer = ?, phone = ?, updated_at = ? WHERE id = ?', [mb_substr(trim((string)($b['customer'] ?? '')), 0, 80), clean_phone((string)($b['phone'] ?? '')), now(), $o['id']]);
     out(staff_order(order_or_404((int)$o['id'])));
@@ -324,7 +392,7 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     $in = isset($b['payments']) ? (array)$b['payments'] : [['method' => (string)($b['method'] ?? ''), 'amount' => $total]];
     foreach ($in as $p) {
         $m = (string)($p['method'] ?? ''); $amt = round((float)($p['amount'] ?? 0), 2);
-        if (!in_array($m, ['Cash', 'UPI', 'Card'], true)) fail('Payment method must be Cash, UPI or Card');
+        if (!in_array($m, pay_methods(), true)) fail('Payment method must be one of: ' . implode(', ', pay_methods()));
         if ($amt > 0) $pays[] = ['method' => $m, 'amount' => $amt];
     }
     $paid = array_sum(array_column($pays, 'amount'));
@@ -337,10 +405,12 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
         $pays = array_values(array_filter($pays, fn($p) => $p['amount'] > 0));
     }
     $methodLabel = count(array_unique(array_column($pays, 'method'))) > 1 ? 'Split' : ($pays[0]['method'] ?? '');
-    q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, paid_at = ?, status = 'served', bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
-      [$methodLabel, json_encode($pays), $disc, $tax, $total, now(), now(), $o['id']]);
+    $map = kot_map($o); foreach ($map as &$v) $v['s'] = 'served'; unset($v);
+    q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, paid_at = ?, status = 'served', kots = ?, bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
+      [$methodLabel, json_encode($pays), $disc, $tax, $total, now(), json_encode($map), now(), $o['id']]);
     credit_customer($o['phone'] ?? '', $o['customer'] ?? '', $total);
-    if ($o['kind'] === 'dine_in') q('UPDATE pb_tables SET call_at = NULL, bill_at = NULL, ack_at = NULL WHERE label = ?', [$o['table_label']]);
+    // the guests have left: the table shows "needs cleaning" until a waiter marks it clean
+    if ($o['kind'] === 'dine_in') q('UPDATE pb_tables SET call_at = NULL, bill_at = NULL, ack_at = NULL, dirty_at = ? WHERE label = ?', [feature('cleaning') ? time() : null, $o['table_label']]);
     out(['ok' => true, 'change' => round(max(0, $paid - $total), 2), 'order' => staff_order(order_or_404((int)$o['id']))]);
 
 case 'cancel':
@@ -352,25 +422,48 @@ case 'cancel':
     out(['ok' => true]);
 
 case 'waiter_done':
-    require_staff('counter');
+    require_staff('waiter');
     q('UPDATE pb_orders SET waiter_called = 0, updated_at = ? WHERE id = ?', [now(), (int)($b['id'] ?? 0)]);
     out(['ok' => true]);
 
 case 'floor':
-    require_staff('counter');
-    $tables = q("SELECT t.id, t.label, t.call_at, t.bill_at, MAX(c.seen) AS cube_seen FROM pb_tables t LEFT JOIN pb_cubes c ON c.table_id = t.id
-                 WHERE t.active = 1 AND t.kind = 'table' GROUP BY t.id, t.label, t.call_at, t.bill_at, t.sort ORDER BY t.sort, t.id")->fetchAll();
+    require_staff('waiter');
+    $tables = q("SELECT t.id, t.label, t.call_at, t.bill_at, t.dirty_at, MAX(c.seen) AS cube_seen FROM pb_tables t LEFT JOIN pb_cubes c ON c.table_id = t.id
+                 WHERE t.active = 1 AND t.kind = 'table' GROUP BY t.id, t.label, t.call_at, t.bill_at, t.dirty_at, t.sort ORDER BY t.sort, t.id")->fetchAll();
     $open = q("SELECT * FROM pb_orders WHERE paid = 0 AND status != 'cancelled' AND kind = 'dine_in'")->fetchAll();
     $byT = []; foreach ($open as $o) $byT[$o['table_label']] = staff_order($o);
+    $pend = array_column(q("SELECT table_label, COUNT(*) n FROM pb_qr_orders WHERE status = 'pending' GROUP BY table_label")->fetchAll(), 'n', 'table_label');
     out(['tables' => array_map(fn($t) => ['label' => $t['label'], 'order' => $byT[$t['label']] ?? null, 'call' => (bool)$t['call_at'], 'bill' => (bool)$t['bill_at'],
+            'dirty' => (bool)$t['dirty_at'] && !isset($byT[$t['label']]), 'pending' => (int)($pend[$t['label']] ?? 0),
             'cube' => $t['cube_seen'] !== null ? (time() - (int)$t['cube_seen'] < 60 ? 'online' : 'offline') : null], $tables),
-         'others' => array_map('staff_order', q("SELECT * FROM pb_orders WHERE paid = 0 AND status != 'cancelled' AND kind != 'dine_in' ORDER BY id")->fetchAll())]);
+         'others' => array_map('staff_order', q("SELECT * FROM pb_orders WHERE kind != 'dine_in' AND status != 'cancelled' AND (paid = 0 OR (day = ? AND status != 'served')) ORDER BY id", [date('Y-m-d')])->fetchAll())]);
+
+case 'table_clean':   // the table has been cleaned after the guests left
+    require_staff('waiter');
+    q('UPDATE pb_tables SET dirty_at = NULL WHERE label = ?', [(string)($b['table'] ?? '')]);
+    out(['ok' => true]);
+
+case 'qr_orders':   // "Table orders": guest QR orders waiting for a waiter, plus today's decided ones
+    require_staff('waiter');
+    $pending = q("SELECT * FROM pb_qr_orders WHERE status = 'pending' ORDER BY id")->fetchAll();
+    $done = q("SELECT * FROM pb_qr_orders WHERE status != 'pending' AND created_at >= ? ORDER BY id DESC LIMIT 40", [gmdate('Y-m-d H:i:s', strtotime('today'))])->fetchAll();
+    out(['pending' => array_map('staff_qr', $pending), 'done' => array_map('staff_qr', $done)]);
+
+case 'qr_decide':   // waiter confirms (→ kitchen + bill) or rejects a guest QR order
+    $u = require_staff('waiter');
+    if ($method !== 'POST') fail('POST only', 405);
+    $id = (int)($b['id'] ?? 0);
+    if (!empty($b['accept'])) { [$qo, $o] = accept_qr($id, (int)$u['id']); out(['ok' => true, 'order' => staff_order(order_or_404((int)$o['id'])), 'kot' => (int)$qo['kot']]); }
+    $n = q("UPDATE pb_qr_orders SET status = 'rejected', reason = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
+           [mb_substr(trim((string)($b['reason'] ?? '')), 0, 120), $u['id'], now(), $id])->rowCount();
+    if (!$n) fail('This order was already handled.', 409);
+    out(['ok' => true]);
 
 case 'table_ack':   // staff saw a cube / phone request on this table: clear it and blink the cube blue
-    require_staff('counter');
+    require_staff('waiter');
     $t = q('SELECT * FROM pb_tables WHERE label = ? AND active = 1', [(string)($b['table'] ?? '')])->fetch();
     if (!$t) fail('Table not found', 404);
-    $billToo = !empty($b['bill']);
+    $billToo = !empty($b['bill']) || !open_order_for($t['label']);   // no bill open: nothing to bring, so clear a bill request too
     q('UPDATE pb_tables SET call_at = NULL' . ($billToo ? ', bill_at = NULL' : '') . ', ack_at = ? WHERE id = ?', [time(), $t['id']]);
     if ($o = open_order_for($t['label'])) q('UPDATE pb_orders SET waiter_called = 0, updated_at = ? WHERE id = ?', [now(), $o['id']]);
     out(['ok' => true]);
@@ -379,7 +472,8 @@ case 'calls':   // waiting requests, for the menu badge and chime
     require_staff('kitchen');
     out(['calls' => (int)q("SELECT COUNT(*) FROM pb_tables WHERE active = 1 AND (call_at IS NOT NULL OR bill_at IS NOT NULL)")->fetchColumn()
         + (int)q("SELECT COUNT(*) FROM pb_orders o WHERE paid = 0 AND status != 'cancelled' AND (waiter_called = 1 OR bill_requested = 1)
-                  AND NOT EXISTS (SELECT 1 FROM pb_tables t WHERE t.label = o.table_label AND t.active = 1 AND (t.call_at IS NOT NULL OR t.bill_at IS NOT NULL))")->fetchColumn()]);
+                  AND NOT EXISTS (SELECT 1 FROM pb_tables t WHERE t.label = o.table_label AND t.active = 1 AND (t.call_at IS NOT NULL OR t.bill_at IS NOT NULL))")->fetchColumn(),
+        'qr' => (int)q("SELECT COUNT(*) FROM pb_qr_orders WHERE status = 'pending'")->fetchColumn()]);
 
 case 'cubes':   // hub + cube list for QR codes → Table cubes
     require_staff('tables');
@@ -412,6 +506,7 @@ case 'bills':   // bill history / reprint
     require_staff('counter');
     [$from, $to] = range_days();
     $sql = 'SELECT * FROM pb_orders WHERE day BETWEEN ? AND ?'; $p = [$from, $to];
+    if (!empty($_GET['open'])) { $sql = "SELECT * FROM pb_orders WHERE paid = 0 AND status != 'cancelled'"; $p = []; }   // pending bills, any day
     $qtext = trim((string)($_GET['q'] ?? ''));
     if ($qtext !== '') { $dg = preg_replace('/\D/', '', $qtext); $sql .= ' AND (number = ? OR phone LIKE ? OR customer LIKE ? OR table_label = ?)'; array_push($p, (int)$qtext, strlen($dg) >= 4 ? "%$dg%" : '-', "%$qtext%", $qtext); }
     out(array_map('staff_order', q($sql . ' ORDER BY id DESC LIMIT 500', $p)->fetchAll()));
@@ -439,6 +534,13 @@ case 'dashboard':
          'open' => ['orders' => (int)$open['n'], 'value' => (float)$open['s']], 'week' => $wk, 'hours' => $hours, 'source' => $src,
          'top' => array_slice($items, 0, 6, true),
          'customers' => (int)q('SELECT COUNT(*) FROM pb_customers')->fetchColumn(),
+         'tables' => (function () {
+             $ts = q("SELECT label, dirty_at FROM pb_tables WHERE active = 1 AND kind = 'table'")->fetchAll();
+             $busy = array_flip(array_column(q("SELECT DISTINCT table_label FROM pb_orders WHERE paid = 0 AND status != 'cancelled' AND kind = 'dine_in'")->fetchAll(), 'table_label'));
+             $occ = 0; $dirty = 0; foreach ($ts as $t) { if (isset($busy[$t['label']])) $occ++; elseif ($t['dirty_at']) $dirty++; }
+             return ['total' => count($ts), 'occupied' => $occ, 'cleaning' => $dirty, 'free' => count($ts) - $occ - $dirty];
+         })(),
+         'qr_pending' => (int)q("SELECT COUNT(*) FROM pb_qr_orders WHERE status = 'pending'")->fetchColumn(),
          'low_stock' => array_map('item_row', q('SELECT * FROM pb_items WHERE stock IS NOT NULL AND stock <= low_stock ORDER BY stock LIMIT 8')->fetchAll())]);
 
 case 'report':
@@ -478,7 +580,7 @@ case 'report':
 
 // ================= Menu & stock =================
 case 'items':
-    require_staff('counter');
+    require_staff('waiter');
     out(array_map('item_row', q('SELECT * FROM pb_items ORDER BY cat, sort, name')->fetchAll()));
 
 case 'item_save':
@@ -571,8 +673,14 @@ case 'tables_count':
     foreach (array_slice($cur, $n) as $r) q('UPDATE pb_tables SET active = 0, token = ? WHERE id = ?', [token(), $r['id']]);
     out(['ok' => true]);
 
-case 'table_regen':
-    require_staff('tables');
+case 'table_regen':   // a new QR code stops the printed one working, so it needs the developer's passcode
+    $u = require_staff('tables');
+    if ($u['role'] !== 'developer') {
+        $hash = (string)settings()['dev_pass'];
+        if ($hash === '') fail('No developer passcode has been set yet. Ask your software provider to set one.', 403);
+        if (attempts('devpass', 900) >= 8) fail('Too many wrong passcodes. Wait 15 minutes.', 429);
+        if (!password_verify((string)($b['passcode'] ?? ''), $hash)) { record_attempt('devpass'); fail('Wrong developer passcode.', 403); }
+    }
     q('UPDATE pb_tables SET token = ? WHERE id = ?', [token(), (int)($b['id'] ?? 0)]);
     out(['ok' => true]);
 
@@ -615,17 +723,23 @@ case 'logo':
     out(['logo_url' => "uploads/$f"]);
 
 case 'staff':
-    require_staff('setup');
-    out(q('SELECT id, username, name, role, active FROM pb_staff ORDER BY active DESC, name')->fetchAll());
+    $me = require_staff('setup');
+    // developer logins belong to the software provider: the café's admins don't see or change them
+    out(q('SELECT id, username, name, role, active FROM pb_staff' . ($me['role'] === 'developer' ? '' : " WHERE role != 'developer'") . ' ORDER BY active DESC, name')->fetchAll());
 
 case 'staff_save':
     $me = require_staff('setup');
-    $role = in_array($b['role'] ?? '', ['admin', 'cashier', 'kitchen'], true) ? $b['role'] : 'cashier';
+    $isDev = $me['role'] === 'developer';
+    $roles = ['admin', 'cashier', 'waiter', 'kitchen'];
+    if ($isDev || count_dev() === 0) $roles[] = 'developer';   // the first developer login can be made by an admin, later ones only by a developer
+    if (($b['role'] ?? '') === 'developer' && !in_array('developer', $roles, true)) fail('Only a developer can add developer logins.', 403);
+    $role = in_array($b['role'] ?? '', $roles, true) ? $b['role'] : 'cashier';
+    if (!empty($b['id']) && !$isDev && q("SELECT role FROM pb_staff WHERE id = ?", [(int)$b['id']])->fetchColumn() === 'developer') fail("Developer logins can only be changed by the developer.", 403);
     $name = trim(mb_substr((string)($b['name'] ?? ''), 0, 100)); $pw = (string)($b['password'] ?? '');
     if ($name === '') fail('Enter a name');
     if (!empty($b['id'])) {
         $id = (int)$b['id']; $active = !empty($b['active']) ? 1 : 0;
-        if ($id === (int)$me['id'] && ($active === 0 || $role !== 'admin')) fail("You can't remove your own admin access.");
+        if ($id === (int)$me['id'] && ($active === 0 || $role !== $me['role'])) fail("You can't remove your own access.");
         q('UPDATE pb_staff SET name = ?, role = ?, active = ? WHERE id = ?', [$name, $role, $active, $id]);
         if ($pw !== '') { if (strlen($pw) < 8) fail('Password must be at least 8 characters'); q('UPDATE pb_staff SET pass_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $id]); }
     } else {
@@ -636,6 +750,82 @@ case 'staff_save':
         q('INSERT INTO pb_staff (username, name, pass_hash, role) VALUES (?,?,?,?)', [$user, $name, password_hash($pw, PASSWORD_DEFAULT), $role]);
     }
     out(['ok' => true]);
+
+// ================= Developer: customise without touching data =================
+case 'ui_save':
+    require_staff('dev');
+    if ($method !== 'POST') fail('POST only', 405);
+    $views = ['dashboard', 'pos', 'tableorders', 'floor', 'kitchen', 'bills', 'menu', 'stock', 'customers', 'qr', 'reports', 'import', 'setup', 'subscription'];
+    $roles = array_keys(PB_ROLES);
+    $nav = [];
+    foreach ((array)($b['nav'] ?? []) as $k => $v) {
+        if (!in_array($k, $views, true) || !is_array($v)) continue;
+        $nav[$k] = ['label' => mb_substr(trim((string)($v['label'] ?? '')), 0, 30), 'hidden' => !empty($v['hidden']), 'order' => (int)($v['order'] ?? 0),
+                    'roles_hidden' => array_values(array_intersect((array)($v['roles_hidden'] ?? []), $roles))];
+    }
+    $apps = array_values(array_filter(array_map('strval', (array)($b['apps'] ?? [])), fn($k) => in_array($k, $views, true) || $k === 'pending' || preg_match('/^link:\d+$/', $k)));
+    $links = [];
+    foreach (array_slice((array)($b['links'] ?? []), 0, 12) as $l) {
+        $url = trim((string)($l['url'] ?? '')); $label = mb_substr(trim((string)($l['label'] ?? '')), 0, 30);
+        if ($label !== '' && preg_match('#^https?://#i', $url)) $links[] = ['label' => $label, 'url' => mb_substr($url, 0, 300)];
+    }
+    $f = []; foreach (PB_FEATURES as $k => $d) $f[$k] = array_key_exists($k, (array)($b['features'] ?? [])) ? (bool)$b['features'][$k] : $d;
+    $pm = array_values(array_unique(array_filter(array_map(fn($m) => mb_substr(trim((string)$m), 0, 20), (array)($b['pay_methods'] ?? [])))));
+    if (!$pm) fail('Keep at least one payment method.');
+    save_settings(['ui' => ['nav' => $nav ?: (object)[], 'apps' => $apps, 'links' => $links, 'features' => $f, 'pay_methods' => $pm,
+                            'dev_contact' => preg_replace('/[^\d+]/', '', (string)($b['dev_contact'] ?? ''))]]);
+    out(['ok' => true]);
+
+case 'dev_passcode':
+    require_staff('dev');
+    $pc = (string)($b['passcode'] ?? '');
+    if (strlen($pc) < 6) fail('The passcode needs at least 6 characters.');
+    save_settings(['dev_pass' => password_hash($pc, PASSWORD_DEFAULT)]);
+    out(['ok' => true]);
+
+case 'backup':   // full copy of the café's data as one file (staff passwords left out)
+    require_staff('dev');
+    $data = ['pixberry_backup' => PB_VERSION, 'made_at' => date('c'), 'site' => site_host()];
+    foreach (['pb_settings', 'pb_tables', 'pb_items', 'pb_orders', 'pb_qr_orders', 'pb_customers', 'pb_cubes'] as $t) $data[$t] = q("SELECT * FROM $t")->fetchAll();
+    $data['pb_staff'] = q('SELECT id, username, name, role, active, created_at FROM pb_staff')->fetchAll();
+    foreach ($data['pb_settings'] as &$r) if (in_array($r['k'], ['dev_pass', 'hub_key'], true)) $r['v'] = '""'; unset($r);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Content-Disposition: attachment; filename="pixberry-backup-' . date('Y-m-d') . '.json"');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE); exit;
+
+// ================= Import from other software (Petpooja, RenovaERP, Excel …) =================
+case 'import_rows':   // rows already mapped to our columns in the browser; existing data is never deleted
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $type = (string)($b['type'] ?? ''); $rows = array_slice((array)($b['rows'] ?? []), 0, 1000);
+    $num = fn($v) => (float)str_replace([',', '₹', 'Rs.', 'Rs', 'INR', ' '], '', (string)$v);
+    $added = 0; $updated = 0; $skipped = 0;
+    if ($type === 'menu') {
+        foreach ($rows as $r) {
+            $name = mb_substr(trim((string)($r['name'] ?? '')), 0, 80); $price = $num($r['price'] ?? '');
+            if ($name === '' || $price < 0 || $price > 1000000 || trim((string)($r['price'] ?? '')) === '') { $skipped++; continue; }
+            $cat = mb_substr(trim((string)($r['cat'] ?? '')), 0, 40) ?: 'Menu';
+            $d = strtolower(trim((string)($r['diet'] ?? '')));
+            $diet = str_contains($d, 'egg') ? 'egg' : (preg_match('/non|chicken|mutton|fish|meat|prawn|nv/', $d) ? 'nonveg' : 'veg');
+            $desc = mb_substr(trim((string)($r['desc'] ?? '')), 0, 200);
+            $ex = q('SELECT id FROM pb_items WHERE name = ? AND cat = ?', [$name, $cat])->fetch();
+            if ($ex) { q('UPDATE pb_items SET price = ?, diet = ?, descr = IF(? = \'\', descr, ?) WHERE id = ?', [round($price, 2), $diet, $desc, $desc, $ex['id']]); $updated++; }
+            else { q('INSERT INTO pb_items (name, price, cat, diet, descr) VALUES (?,?,?,?,?)', [$name, round($price, 2), $cat, $diet, $desc]); $added++; }
+        }
+    } elseif ($type === 'customers') {
+        foreach ($rows as $r) {
+            $ph = clean_phone((string)($r['phone'] ?? '')); if ($ph === '') { $skipped++; continue; }
+            $exists = (bool)q('SELECT 1 FROM pb_customers WHERE phone = ?', [$ph])->fetchColumn();
+            // importing twice never doubles numbers: keep the larger of what we have and what came in
+            q('INSERT INTO pb_customers (phone, name, visits, spent, points, notes) VALUES (?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE name = IF(name = \'\', VALUES(name), name), visits = GREATEST(visits, VALUES(visits)), spent = GREATEST(spent, VALUES(spent)),
+               points = GREATEST(points, VALUES(points)), notes = IF(notes = \'\', VALUES(notes), notes)',
+              [$ph, mb_substr(trim((string)($r['name'] ?? '')), 0, 80), max(0, (int)$num($r['visits'] ?? 0)), max(0, round($num($r['spent'] ?? 0), 2)),
+               max(0, (int)$num($r['points'] ?? 0)), mb_substr(trim((string)($r['notes'] ?? '')), 0, 200)]);
+            $exists ? $updated++ : $added++;
+        }
+    } else fail('Choose what to import.');
+    out(['added' => $added, 'updated' => $updated, 'skipped' => $skipped]);
 
 default:
     fail('Unknown action', 404);

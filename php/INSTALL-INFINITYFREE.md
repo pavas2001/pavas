@@ -8,6 +8,19 @@
 4. If `install.php` came back with the zip, delete it again.
 5. **Setup → Billing & payments:** add your **UPI ID**, address, phone and GSTIN so they print on bills.
 
+### New in 2.7
+- **Table orders:** guest QR orders no longer go straight to the kitchen. They wait in **Table orders** (with a chime) until a waiter presses **Confirm**. Then they become a KOT and join that table's bill.
+- **Second guest at a table:** each order round is its own kitchen ticket. A second guest's order no longer makes the first one look cancelled, and each guest sees only their own order.
+- **Takeaway QR = pay online first:** the guest pays by UPI and types the UPI transaction ID; there's no cash on delivery. Staff check the payment arrived before confirming. Table QR pages no longer show a payment button.
+- **Waiter role:** takes orders, confirms QR orders, sees tables and the kitchen. Can't take payments, give discounts or see bills.
+- **Needs cleaning:** after a table pays it shows 🧹 until a waiter marks it clean.
+- **Home screen:** app-style buttons, tables available / occupied / to clean, QR orders waiting, and top 5 products. Phones get a bottom tab bar.
+- **Pending bills:** open bills from any day (Home → Pending bills).
+- **Import data:** bring menus and customers from Petpooja, RenovaERP or any Excel/CSV file. Nothing is deleted.
+- **Developer login:** for the software provider. The **Customize** screen can rename, hide, reorder or role-hide screens, choose the home buttons, add link buttons, switch features on and off, set payment methods and download a full backup. Admins can't see or change developer logins.
+- **New table QR codes** need the developer passcode. Staff can request it on WhatsApp from the same screen.
+- **After updating:** add a developer login once in **Setup → Staff logins** (role *Developer*). Only the first one can be made by an admin. Then sign in as the developer, open **Customize**, and set the passcode and your WhatsApp number.
+
 ### New in 2.6: table cubes + hub
 - **Table cubes + hub (ESP32 call buttons):** guests press a cube on the table to call a waiter, or hold it for the bill. Cubes talk by radio to one **hub**, and only the hub uses Wi-Fi. The **Tables** screen chimes and shows 🔔 / 🧾; tap the table to answer. Set them up in **QR codes → Table cubes**. The full guide is in `devices/README.md`.
   The hub needs a **paid host**: InfinityFree blocks devices that aren't web browsers.

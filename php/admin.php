@@ -29,6 +29,7 @@
     </div></header>
     <div id="licBanner"></div>
     <main id="view"></main>
+    <nav class="tabbar" id="tabbar" aria-label="Main screens"></nav>
   </div>
 </div>
 <div id="toasts" aria-live="polite"></div>

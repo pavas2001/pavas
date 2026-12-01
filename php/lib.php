@@ -17,8 +17,12 @@ const PB_DEFAULTS = [
     'gst' => 5, 'gst_mode' => 'exclusive', 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0,
+    'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
-const PB_VERSION = '2.6';  // shown in the back office sidebar
+/** Feature switches the developer can turn on/off (Customize screen). */
+const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
+const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
+const PB_VERSION = '2.7';  // shown in the back office sidebar
 const PB_TRIAL_DAYS = 14;   // days a new install runs before it needs a licence key
 const PB_GRACE_DAYS = 7;    // days after expiry before the app locks
 
@@ -40,7 +44,7 @@ function schema(): array {
            pass_hash VARCHAR(255) NOT NULL, role VARCHAR(20) NOT NULL DEFAULT 'cashier', active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_tables (id INT AUTO_INCREMENT PRIMARY KEY, label VARCHAR(40) NOT NULL, token VARCHAR(40) NOT NULL UNIQUE, kind VARCHAR(10) NOT NULL DEFAULT 'table',
            active TINYINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0,
-           device_key VARCHAR(40) NULL UNIQUE, device_seen INT NULL, call_at INT NULL, bill_at INT NULL, ack_at INT NULL, ping_at INT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+           device_key VARCHAR(40) NULL UNIQUE, device_seen INT NULL, call_at INT NULL, bill_at INT NULL, ack_at INT NULL, ping_at INT NULL, dirty_at INT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_items (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, descr VARCHAR(200) NOT NULL DEFAULT '', price DECIMAL(10,2) NOT NULL,
            cat VARCHAR(40) NOT NULL DEFAULT 'Menu', diet VARCHAR(10) NOT NULL DEFAULT 'veg', sold_out TINYINT NOT NULL DEFAULT 0, photo VARCHAR(120) NOT NULL DEFAULT '', sort INT NOT NULL DEFAULT 0,
            stock INT NULL, low_stock INT NOT NULL DEFAULT 5) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
@@ -48,7 +52,7 @@ function schema(): array {
            table_label VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'dine_in', customer VARCHAR(80) NOT NULL DEFAULT '', items TEXT NOT NULL, note VARCHAR(200) NOT NULL DEFAULT '',
            status VARCHAR(12) NOT NULL DEFAULT 'new', paid TINYINT NOT NULL DEFAULT 0, method VARCHAR(12) NOT NULL DEFAULT '', sub DECIMAL(10,2) NOT NULL, tax DECIMAL(10,2) NOT NULL, total DECIMAL(10,2) NOT NULL,
            bill_requested TINYINT NOT NULL DEFAULT 0, waiter_called TINYINT NOT NULL DEFAULT 0, distance_m INT NULL, source VARCHAR(10) NOT NULL DEFAULT 'qr',
-           phone VARCHAR(20) NOT NULL DEFAULT '', discount DECIMAL(10,2) NOT NULL DEFAULT 0, payments TEXT NULL, kot INT NOT NULL DEFAULT 1, staff_id INT NULL,
+           phone VARCHAR(20) NOT NULL DEFAULT '', discount DECIMAL(10,2) NOT NULL DEFAULT 0, payments TEXT NULL, kot INT NOT NULL DEFAULT 1, staff_id INT NULL, kots TEXT NULL,
            created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, paid_at DATETIME NULL, INDEX (day), INDEX (status, paid)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_attempts (id INT AUTO_INCREMENT PRIMARY KEY, k VARCHAR(120) NOT NULL, at INT NOT NULL, INDEX (k, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_customers (phone VARCHAR(20) PRIMARY KEY, name VARCHAR(80) NOT NULL DEFAULT '', visits INT NOT NULL DEFAULT 0, spent DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -56,19 +60,25 @@ function schema(): array {
         // table cubes: each cube talks by radio to the café's hub; the hub talks to this website
         "CREATE TABLE IF NOT EXISTS pb_cubes (mac CHAR(12) PRIMARY KEY, table_id INT NULL, seen INT NOT NULL DEFAULT 0, batt INT NULL,
            pressed_at INT NULL, ping_at INT NULL, created_at INT NOT NULL DEFAULT 0, INDEX (table_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // guest QR orders wait here until a waiter confirms them; only then do they reach the kitchen and the bill
+        "CREATE TABLE IF NOT EXISTS pb_qr_orders (id INT AUTO_INCREMENT PRIMARY KEY, okey VARCHAR(40) NOT NULL UNIQUE, client_ref VARCHAR(64) NULL UNIQUE,
+           table_label VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'dine_in', customer VARCHAR(80) NOT NULL DEFAULT '', phone VARCHAR(20) NOT NULL DEFAULT '',
+           items TEXT NOT NULL, note VARCHAR(200) NOT NULL DEFAULT '', total DECIMAL(10,2) NOT NULL DEFAULT 0, utr VARCHAR(40) NULL UNIQUE, distance_m INT NULL,
+           status VARCHAR(10) NOT NULL DEFAULT 'pending', reason VARCHAR(120) NOT NULL DEFAULT '', order_id INT NULL, kot INT NULL, decided_by INT NULL,
+           created_at DATETIME NOT NULL, decided_at DATETIME NULL, INDEX (status), INDEX (table_label)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
 }
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 5) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 6) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5'],
-            'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL'],
-            'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL']];
+            'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL'],
+            'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL']];
     foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
-    save_settings(['schema_v' => 5]);
+    save_settings(['schema_v' => 6]);
 }
 
 // ---------- settings ----------
@@ -111,7 +121,14 @@ function staff(): ?array {
     $u = q('SELECT id, username, name, role, active FROM pb_staff WHERE id = ?', [$_SESSION['uid']])->fetch();
     return $u && $u['active'] ? $u : null;
 }
-const PB_ROLES = ['admin' => ['kitchen', 'counter', 'menu', 'tables', 'sales', 'setup'], 'cashier' => ['kitchen', 'counter', 'sales'], 'kitchen' => ['kitchen']];
+// areas: waiter = take orders, confirm QR orders, tables · counter = payments, bills, customers · dev = developer customisation
+const PB_ROLES = [
+    'developer' => ['kitchen', 'waiter', 'counter', 'menu', 'tables', 'sales', 'setup', 'dev'],
+    'admin'     => ['kitchen', 'waiter', 'counter', 'menu', 'tables', 'sales', 'setup'],
+    'cashier'   => ['kitchen', 'waiter', 'counter', 'sales'],
+    'waiter'    => ['waiter', 'kitchen'],
+    'kitchen'   => ['kitchen'],
+];
 function require_staff(string $area): array {
     $u = staff();
     if (!$u) fail('Please sign in.', 401);
@@ -187,7 +204,7 @@ function clean_phone(string $p): string { $d = preg_replace('/\D/', '', $p); ret
 /** Update the customer's visits, spend and loyalty points when a bill is paid. */
 function credit_customer(string $phone, string $name, float $total): void {
     if ($phone === '') return;
-    $pts = (int)floor($total / 100) * (int)settings()['loyalty_per_100'];
+    $pts = feature('loyalty') ? (int)floor($total / 100) * (int)settings()['loyalty_per_100'] : 0;
     q('INSERT INTO pb_customers (phone, name, visits, spent, points, last_visit) VALUES (?, ?, 1, ?, ?, ?)
        ON DUPLICATE KEY UPDATE name = IF(VALUES(name) = \'\', name, VALUES(name)), visits = visits + 1, spent = spent + VALUES(spent), points = points + VALUES(points), last_visit = VALUES(last_visit)',
       [$phone, mb_substr($name, 0, 80), round($total, 2), $pts, now()]);
@@ -200,8 +217,40 @@ function public_order(array $o): array {
 function staff_order(array $o): array {
     return public_order($o) + ['id' => (int)$o['id'], 'method' => $o['method'], 'waiter_called' => (bool)$o['waiter_called'], 'distance_m' => $o['distance_m'] === null ? null : (int)$o['distance_m'],
             'source' => $o['source'], 'customer' => $o['customer'], 'phone' => $o['phone'] ?? '', 'kot' => (int)($o['kot'] ?? 1),
-            'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z'];
+            'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
+            'kots' => (object)kot_map($o)];
 }
+
+// ---------- kitchen tickets (KOT) ----------
+// Every round of items on a bill is its own kitchen ticket with its own status, so a second order at a table
+// never changes (or seems to cancel) the first one. Stored as {"1": {"s": "served", "t": 1700000000}, ...}.
+const PB_KOT_RANK = ['new' => 0, 'preparing' => 1, 'ready' => 2, 'served' => 3];
+function kot_map(array $o): array {
+    $saved = $o['kots'] ? (json_decode($o['kots'], true) ?: []) : [];
+    $t = strtotime(($o['created_at'] ?? 'now') . ' UTC');
+    $map = []; $last = (int)($o['kot'] ?? 1);
+    $legacy = in_array($o['status'], ['new', 'preparing', 'ready', 'served'], true) ? $o['status'] : 'served';
+    foreach (json_decode($o['items'], true) ?: [] as $l) {
+        $k = (string)($l['kot'] ?? 1);
+        // bills from before per-ticket status: the order's status belonged to its latest ticket
+        if (!isset($map[$k])) $map[$k] = $saved[$k] ?? ['s' => (int)$k >= $last ? $legacy : 'served', 't' => $t];
+    }
+    ksort($map, SORT_NUMERIC);
+    return $map;
+}
+/** Order status = the least-advanced of its tickets (served only when every ticket is served). */
+function kot_status(array $map): string {
+    $min = 3; foreach ($map as $k) $min = min($min, PB_KOT_RANK[$k['s']] ?? 3);
+    return array_search($min, PB_KOT_RANK, true);
+}
+function save_kots(int $id, array $map): void {
+    q('UPDATE pb_orders SET kots = ?, status = IF(status = \'cancelled\', status, ?), updated_at = ? WHERE id = ?', [json_encode($map), kot_status($map), now(), $id]);
+}
+
+// ---------- developer customisation ----------
+function ui(): array { $u = settings()['ui']; return is_array($u) ? $u : []; }
+function feature(string $k): bool { $f = ui()['features'] ?? []; return array_key_exists($k, $f) ? (bool)$f[$k] : (PB_FEATURES[$k] ?? true); }
+function pay_methods(): array { $m = ui()['pay_methods'] ?? null; return is_array($m) && $m ? array_values($m) : PB_PAY_METHODS; }
 
 // ---------- subscription licence ----------
 // A licence key is "PBX1.<payload>.<signature>": the payload (café, website, plan, expiry) is signed with the

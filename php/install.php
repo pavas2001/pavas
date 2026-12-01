@@ -10,11 +10,14 @@ if (!$installed && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $host = trim($_POST['db_host'] ?? ''); $name = trim($_POST['db_name'] ?? ''); $user = trim($_POST['db_user'] ?? ''); $pass = (string)($_POST['db_pass'] ?? '');
     $cafe = trim($_POST['cafe'] ?? ''); $admin = trim($_POST['admin_user'] ?? ''); $apass = (string)($_POST['admin_pass'] ?? '');
     $tables = max(1, min(60, (int)($_POST['tables'] ?? 8)));
+    $dev = trim($_POST['dev_user'] ?? ''); $dpass = (string)($_POST['dev_pass'] ?? '');
     try {
         if ($host === '' || $name === '' || $user === '') throw new RuntimeException('Fill in all the database details.');
         if ($cafe === '') throw new RuntimeException('Enter your café name.');
         if (!preg_match('/^[A-Za-z0-9_.-]{3,40}$/', $admin)) throw new RuntimeException('Admin username: 3–40 letters, numbers, dots, dashes or underscores.');
         if (strlen($apass) < 8) throw new RuntimeException('Admin password must be at least 8 characters.');
+        if ($dev !== '' && (!preg_match('/^[A-Za-z0-9_.-]{3,40}$/', $dev) || strlen($dpass) < 8 || strcasecmp($dev, $admin) === 0))
+            throw new RuntimeException('Developer login: a different username (3–40 letters/numbers) and a password of 8+ characters, or leave both empty.');
         $pdo = new PDO("mysql:host=$host;dbname=$name;charset=utf8mb4", $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         foreach (schema() as $sql) $pdo->exec($sql);
         $cfg = "<?php\n// Written by install.php. Keep this file private.\n"
@@ -27,6 +30,8 @@ if (!$installed && $_SERVER['REQUEST_METHOD'] === 'POST') {
         require __DIR__ . '/config.php';
         q('INSERT INTO pb_staff (username, name, pass_hash, role) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE pass_hash = VALUES(pass_hash), role = \'admin\', active = 1',
           [$admin, 'Owner', password_hash($apass, PASSWORD_DEFAULT), 'admin']);
+        if ($dev !== '') q('INSERT INTO pb_staff (username, name, pass_hash, role) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE pass_hash = VALUES(pass_hash), role = \'developer\', active = 1',
+            [$dev, 'Developer', password_hash($dpass, PASSWORD_DEFAULT), 'developer']);
         save_settings(['cafe_name' => $cafe]);
         if ((int)q('SELECT COUNT(*) FROM pb_tables')->fetchColumn() === 0) {
             for ($i = 1; $i <= $tables; $i++) q('INSERT INTO pb_tables (label, token, sort) VALUES (?, ?, ?)', ["T$i", token(), $i]);
@@ -63,6 +68,9 @@ if (!$installed && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <label>Number of tables<input name="tables" type="number" min="1" max="60" value="<?= $v('tables', '8') ?>"></label>
     <label>Admin username<input name="admin_user" required value="<?= $v('admin_user', 'admin') ?>" autocomplete="username"></label>
     <label>Admin password (8+ characters)<input name="admin_pass" type="password" required minlength="8" autocomplete="new-password"></label>
+    <hr><p class="hint" style="margin:0">Optional, for the software provider: a <b>developer</b> login can customise screens and buttons and sets the passcode needed for new QR codes. The café's admin can't see or change it.</p>
+    <label>Developer username<input name="dev_user" value="<?= $v('dev_user') ?>" autocomplete="off"></label>
+    <label>Developer password (8+ characters)<input name="dev_pass" type="password" minlength="8" autocomplete="new-password"></label>
     <button class="btn primary">Install</button>
   </form>
 <?php endif; ?>

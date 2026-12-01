@@ -86,3 +86,5 @@ button, input, textarea, select { font: inherit; color: inherit; }
 #toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 60; display: grid; gap: 8px; width: min(420px, calc(100vw - 32px)); }
 .toast { background: #f6f3fc; color: #2b1f47; padding: 10px 14px; border-radius: 10px; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
 .toast.bad { background: var(--bad); color: #2b1f47; }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.pay-step { display: grid; gap: 8px; text-align: left; }
