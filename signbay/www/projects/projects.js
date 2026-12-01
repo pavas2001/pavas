@@ -23,5 +23,13 @@ window.SIGNBAY_PROJECTS = [
     "icon": "🔠",
     "file": "letter-calculator.html",
     "status": "ready"
+  },
+  {
+    "id": "cdr-viewer",
+    "name": "CDR Viewer",
+    "description": "Open CorelDRAW (.cdr) files: see the pages, version and fonts, and add the drawing to a quotation as a mockup.",
+    "icon": "🎨",
+    "file": "cdr-viewer.html",
+    "status": "ready"
   }
 ];
