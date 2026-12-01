@@ -21,6 +21,7 @@ const PERMISSIONS = {
   'customers.manage': 'Customers, loyalty & coupons',
   'staff.manage': 'Staff, roles & shifts',
   'reports.view': 'Reports & dashboard',
+  'design.files': 'Design files: view & convert CorelDRAW (.cdr) files',
   'settings.manage': 'Business settings & backups',
   'audit.view': 'Audit log',
 };

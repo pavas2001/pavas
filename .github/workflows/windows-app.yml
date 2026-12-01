@@ -44,7 +44,7 @@ jobs:
         run: |
           $payload = "windows\payload\app"
           New-Item -ItemType Directory -Force -Path $payload | Out-Null
-          Copy-Item server, public, scripts, node_modules, package.json -Destination $payload -Recurse
+          Copy-Item server, public, scripts, cdr-studio, node_modules, package.json -Destination $payload -Recurse
 
       - name: Download the Node.js runtime that ships inside the installer
         shell: pwsh

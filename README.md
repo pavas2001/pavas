@@ -25,7 +25,25 @@ On the first start, the server creates the user **`admin`** and prints its passw
 
 Get the QR codes from **Tables & floor › Tables & QR codes**. "Print all QR codes" gives you a printable sheet.
 
-> **Also in this repository:** [CDR Studio](cdr-studio/README.md), a stand-alone tool to view and convert CorelDRAW `.cdr` files (to SVG, PDF, PNG, JPG, EPS and more). It is separate from Pixberry ERP and has no dependencies on it.
+## Design files: open and convert CorelDRAW files
+
+**Manage › Design files (CorelDRAW)** opens a viewer for `.cdr` files, such as signs, menus and stickers from your designer. You don't need CorelDRAW.
+
+- View every page, zoom in, and see which CorelDRAW version saved the file and which fonts it uses.
+- Download as PDF, SVG, PNG, JPG, EPS, EMF and more. PNG and JPG can be any size.
+- Also opens phone-system call logs saved as `.cdr` (Asterisk and similar) and exports them to Excel or CSV.
+
+Who can use it: admins and managers by default. Give other roles the **Design files** permission in **Settings › Roles & permissions**. Each person sees only the files they opened. Files stay on the server only while they're open (at most 6 hours) and are not backed up.
+
+Drawing needs **LibreOffice** on the computer or server running Pixberry:
+
+| Where Pixberry runs | What to do |
+| --- | --- |
+| Docker / Railway | Nothing: the image includes it. Build with `--build-arg WITH_LIBREOFFICE=0` to leave it out and keep the image smaller. |
+| Windows (installer) | Install LibreOffice from <https://www.libreoffice.org/download/>, then restart the Pixberry service. |
+| Mac / Linux | Install LibreOffice (`sudo apt install libreoffice-draw` on Debian/Ubuntu). |
+
+Without LibreOffice the page still shows each file's details and the small preview images saved inside it, but can't draw or convert the full drawing. The viewer also runs on its own; see [cdr-studio/README.md](cdr-studio/README.md).
 
 ## QR ordering is limited to a radius around the café
 

@@ -13,6 +13,7 @@
     <label class="btn primary" for="file-input">Open files…</label>
     <input id="file-input" type="file" multiple accept=".cdr,.cdt,.cmx,.ccx,.csv,.txt,application/octet-stream" hidden>
     <span id="engine" class="pill" title="Rendering engine">Checking…</span>
+    <a id="back-link" class="btn" hidden></a>
   </header>
 
   <div class="layout">
@@ -55,7 +56,7 @@
           </div>
           <h1>Open a CorelDRAW file</h1>
           <p>Drag .cdr files here, or <label for="file-input" class="link">choose files</label>.</p>
-          <p class="muted small">View every page, zoom in, check fonts and versions, and convert to SVG, PDF, PNG, JPG, EPS, EMF and more.<br>Files never leave this computer.</p>
+          <p class="muted small">View every page, zoom in, check fonts and versions, and convert to SVG, PDF, PNG, JPG, EPS, EMF and more.<br><span id="privacy-note">Files never leave this computer.</span></p>
         </div>
         <div id="canvas" class="canvas"></div>
         <div id="spinner" class="spinner" hidden><div></div><span id="spinner-text">Rendering…</span></div>
@@ -120,6 +121,7 @@
   </div>
 
   <div id="drop-overlay" class="drop-overlay" hidden><div>Drop to open</div></div>
+  <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

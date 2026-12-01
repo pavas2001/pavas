@@ -5,12 +5,20 @@ ENV NODE_ENV=production \
     PIXBERRY_DB=/data/pixberry.db \
     PIXBERRY_BACKUP_DIR=/data/backups \
     TRUST_PROXY=1
+# LibreOffice draws CorelDRAW files for Design files (CDR Studio). It adds a few hundred MB to the image;
+# build with --build-arg WITH_LIBREOFFICE=0 to leave it out (Design files then shows previews only).
+ARG WITH_LIBREOFFICE=1
+RUN if [ "$WITH_LIBREOFFICE" = "1" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends libreoffice-draw fonts-liberation2 fonts-dejavu-core \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server ./server
 COPY public ./public
 COPY scripts ./scripts
+COPY cdr-studio ./cdr-studio
 RUN mkdir -p /data && chown -R node:node /data
 VOLUME /data
 EXPOSE 3000

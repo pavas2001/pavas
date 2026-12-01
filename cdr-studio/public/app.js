@@ -1,5 +1,8 @@
 'use strict';
 (() => {
+  // Where the API lives and how to sign in. config.js sets this: the stand-alone app uses /api;
+  // inside Pixberry ERP it is /api/cdr with the Pixberry staff sign-in.
+  const CFG = { api: '/api', tokenKey: null, signInUrl: null, backUrl: null, backLabel: null, ...(window.CDR_STUDIO_CONFIG || {}) };
   const $ = (id) => document.getElementById(id);
   const el = {
     fileInput: $('file-input'), engine: $('engine'), list: $('file-list'), filesEmpty: $('files-empty'),
@@ -38,14 +41,44 @@
   const activeFile = () => state.files.find((f) => f.key === state.active) || null;
   const baseName = (name) => name.replace(/\.[^.]+$/, '') || 'drawing';
 
-  async function api(path, opts) {
-    const res = await fetch(path, opts);
+  function authToken() {
+    if (!CFG.tokenKey) return null;
+    try { return JSON.parse(localStorage.getItem(CFG.tokenKey)); } catch { return null; }
+  }
+
+  async function api(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    const token = authToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(CFG.api + path, { ...opts, headers });
+    if (res.status === 401 && CFG.signInUrl) {
+      needSignIn();
+      throw new Error('Please sign in first.');
+    }
     if (!res.ok) {
       let msg = `${res.status} ${res.statusText}`;
       try { msg = (await res.json()).error || msg; } catch { /* not JSON */ }
       throw new Error(msg);
     }
     return res;
+  }
+
+  function needSignIn() {
+    showWelcome();
+    el.welcome.querySelector('h1').textContent = 'Please sign in first';
+    el.welcome.querySelector('p').innerHTML = `<a class="link" href="${esc(CFG.signInUrl)}">Sign in</a>, then open this page again.`;
+    el.engine.textContent = 'Signed out';
+    el.engine.className = 'pill bad';
+  }
+
+  /** Images need the sign-in header too, so load them as blobs. Cached per file. */
+  async function previewUrl(f, index) {
+    f.previewUrls = f.previewUrls || {};
+    if (!f.previewUrls[index]) {
+      f.previewUrls[index] = api(`/files/${f.id}/preview/${index}`).then(async (r) => URL.createObjectURL(await r.blob()));
+      f.previewUrls[index].catch(() => delete f.previewUrls[index]);
+    }
+    return f.previewUrls[index];
   }
 
   function download(blob, name) {
@@ -71,7 +104,7 @@
   // ---------- engine status ----------
   async function loadStatus() {
     try {
-      state.status = await (await api('/api/status')).json();
+      state.status = await (await api('/status')).json();
     } catch (err) {
       el.engine.textContent = 'Server not reachable';
       el.engine.className = 'pill bad';
@@ -105,7 +138,7 @@
       renderList();
       if (!state.active || state.files.length === 1) select(entry.key);
       try {
-        const res = await api(`/api/files?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
+        const res = await api(`/files?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
         const info = await res.json();
         Object.assign(entry, { id: info.id, info, loading: false });
       } catch (err) {
@@ -132,7 +165,8 @@
     const f = state.files.find((x) => x.key === key);
     if (!f) return;
     state.files = state.files.filter((x) => x !== f);
-    if (f.id) fetch(`/api/files/${f.id}`, { method: 'DELETE' }).catch(() => {});
+    if (f.id) api(`/files/${f.id}`, { method: 'DELETE' }).catch(() => {});
+    Object.values(f.previewUrls || {}).forEach((p) => p.then((u) => URL.revokeObjectURL(u)).catch(() => {}));
     if (state.active === key) {
       state.active = null;
       const next = state.files[state.files.length - 1];
@@ -208,7 +242,7 @@
     if (canRender) {
       spinner(true, 'Rendering drawing…');
       try {
-        if (!f.svgText) f.svgText = await (await api(`/api/files/${f.id}/view.svg`)).text();
+        if (!f.svgText) f.svgText = await (await api(`/files/${f.id}/view.svg`)).text();
         if (token !== renderToken) return;
         showSvg(f.svgText);
         spinner(false);
@@ -241,7 +275,7 @@
     const previews = f.info.previews || [];
     if (!previews.length) return false;
     const best = [...previews].sort((a, b) => (b.width || 0) * (b.height || 0) - (a.width || 0) * (a.height || 0))[0];
-    showImage(`/api/files/${f.id}/preview/${best.index}`);
+    showImage(previewUrl(f, best.index));
     return true;
   }
 
@@ -294,7 +328,15 @@
     updateFormatUi();
   }
 
-  function showImage(src) {
+  async function showImage(srcOrPromise) {
+    const token = renderToken;
+    let src;
+    try {
+      src = await srcOrPromise;
+    } catch (err) {
+      return banner(`The preview could not be loaded: ${err.message}`);
+    }
+    if (token !== renderToken) return;
     const img = new Image();
     img.alt = 'Embedded preview';
     img.onload = () => {
@@ -461,18 +503,32 @@
     el.previewsSection.hidden = !previews.length;
     el.previews.innerHTML = previews.map((p) => `
       <figure>
-        <button class="thumb" data-preview="${p.index}" title="Show this preview"><img src="/api/files/${f.id}/preview/${p.index}" alt="${esc(p.name)}"></button>
-        <figcaption><span>${esc(p.name)}${p.width ? ` · ${p.width}×${p.height}` : ''}</span><a href="/api/files/${f.id}/preview/${p.index}?download" download>Save</a></figcaption>
+        <button class="thumb" data-preview="${p.index}" title="Show this preview"><img data-index="${p.index}" alt="${esc(p.name)}"></button>
+        <figcaption><span>${esc(p.name)}${p.width ? ` · ${p.width}×${p.height}` : ''}</span><button class="linkbtn" data-save="${p.index}">Save</button></figcaption>
       </figure>`).join('');
+    for (const img of el.previews.querySelectorAll('img[data-index]')) {
+      previewUrl(f, Number(img.dataset.index)).then((u) => { img.src = u; }).catch(() => {});
+    }
   }
 
-  el.previews.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-preview]');
+  el.previews.addEventListener('click', async (e) => {
     const f = activeFile();
+    const save = e.target.closest('[data-save]');
+    if (save && f) {
+      const p = f.info.previews[Number(save.dataset.save)];
+      try {
+        const blob = await (await api(`/files/${f.id}/preview/${p.index}`)).blob();
+        download(blob, `${baseName(f.name)}-${p.name.replace(/[^\w-]+/g, '-').toLowerCase()}.${p.ext}`);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+      return;
+    }
+    const b = e.target.closest('[data-preview]');
     if (!b || !f) return;
     el.banner.textContent = 'Showing an embedded preview image. Click the file in the list to return to the drawing.';
     el.banner.hidden = false;
-    showImage(`/api/files/${f.id}/preview/${b.dataset.preview}`);
+    showImage(previewUrl(f, Number(b.dataset.preview)));
   });
 
   // ---------- export ----------
@@ -489,7 +545,7 @@
     el.exportBtn.disabled = true;
     setStatus(`Converting to ${fmt.toUpperCase()}…`);
     try {
-      const res = await api(`/api/files/${f.id}/export/${fmt}?${params}`);
+      const res = await api(`/files/${f.id}/export/${fmt}?${params}`);
       download(await res.blob(), `${baseName(f.name)}.${fmt}`);
       setStatus(`Saved ${baseName(f.name)}.${fmt}`);
     } catch (err) {
@@ -559,7 +615,7 @@
     if (!b || !f) return;
     try {
       setStatus('Preparing…');
-      const res = await api(`/api/files/${f.id}/export/${b.dataset.format}`);
+      const res = await api(`/files/${f.id}/export/${b.dataset.format}`);
       download(await res.blob(), `${baseName(f.name)}.${b.dataset.format}`);
       setStatus(`Saved ${baseName(f.name)}.${b.dataset.format}`);
     } catch (err) {
@@ -576,7 +632,7 @@
       let columns = [];
       let total = Infinity;
       while (all.length < total) {
-        const data = await (await api(`/api/files/${f.id}/records?offset=${all.length}&limit=5000`)).json();
+        const data = await (await api(`/files/${f.id}/records?offset=${all.length}&limit=5000`)).json();
         columns = data.columns;
         total = data.total;
         all.push(...data.rows);
@@ -646,6 +702,16 @@
     if (e.dataTransfer?.files?.length) openFiles([...e.dataTransfer.files]);
   });
 
+  if (CFG.backUrl) {
+    const back = document.getElementById('back-link');
+    back.href = CFG.backUrl;
+    back.textContent = CFG.backLabel || 'Back';
+    back.hidden = false;
+  }
+  if (CFG.title) document.title = CFG.title;
+  if (CFG.privacyNote) document.getElementById('privacy-note').textContent = CFG.privacyNote;
+
   showWelcome();
-  loadStatus();
+  if (CFG.tokenKey && !authToken()) needSignIn();
+  else loadStatus();
 })();

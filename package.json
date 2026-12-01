@@ -16,7 +16,7 @@
     "cube": "node scripts/cube-sim.js",
     "start:windows": "node --disable-warning=ExperimentalWarning scripts/run-with-config.js",
     "closing-watch": "node --disable-warning=ExperimentalWarning scripts/closing-watch.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js cdr-studio/test/*.test.js"
   },
   "dependencies": {
     "express": "^5.3.0",

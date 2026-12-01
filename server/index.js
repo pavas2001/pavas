@@ -5,6 +5,7 @@ const { all, get, run } = require('./db');
 const U = require('./util');
 const A = require('./auth');
 const O = require('./orders');
+const { createCdrApi, PUBLIC_DIR: CDR_PUBLIC } = require('../cdr-studio/src/server');
 
 function createApp() {
   const app = express();
@@ -59,6 +60,14 @@ function createApp() {
     const ping = setInterval(() => res.write(`: ping\n\n`), 25000);
     req.on('close', () => { clearInterval(ping); U.bus.off('event', onEvent); });
   });
+  // ---------- Design files: CorelDRAW viewer & converter (CDR Studio) ----------
+  // Its own upload/convert API, behind the staff sign-in. Each person only sees the files they opened.
+  let cdrApi = null;
+  app.use('/api/cdr', A.authenticate, A.requirePerm('design.files'), (req, res) => {
+    cdrApi = cdrApi || createCdrApi({ ownerOf: r => r.user.id, workDir: process.env.PIXBERRY_CDR_DIR || undefined });
+    cdrApi(req, res);
+  });
+
   app.use('/api', api);
   app.use('/api', (_req, _res, next) => next(U.httpError(404, 'Not found')));
 
@@ -72,6 +81,15 @@ function createApp() {
   // ---------- Frontends ----------
   const pub = path.join(__dirname, '..', 'public');
   app.use(express.static(pub, { index: false, maxAge: '1h' }));
+  // Design files page (CDR Studio's viewer), using the Pixberry staff sign-in
+  app.get('/cdr/config.js', (_req, res) => {
+    res.type('js').set('cache-control', 'no-cache').send(`window.CDR_STUDIO_CONFIG = ${JSON.stringify({
+      api: '/api/cdr', tokenKey: 'pb.token', signInUrl: '/admin', backUrl: '/admin', backLabel: '← Back office', title: 'Design files · Pixberry',
+      privacyNote: 'Files stay on the Pixberry server only while they are open, and only you can see them.',
+    })};`);
+  });
+  app.get('/cdr', (req, res, next) => (req.path === '/cdr' && !req.originalUrl.startsWith('/cdr/') ? res.redirect(301, '/cdr/') : next()));
+  app.use('/cdr', express.static(CDR_PUBLIC, { maxAge: '1h' }));
   app.get('/order/:token', (_req, res) => res.sendFile(path.join(pub, 'order', 'index.html')));
   app.get(['/admin', '/admin/'], (_req, res) => res.sendFile(path.join(pub, 'admin', 'index.html')));
   app.get(['/kds', '/kds/'], (_req, res) => res.sendFile(path.join(pub, 'kds', 'index.html')));

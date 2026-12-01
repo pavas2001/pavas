@@ -19,6 +19,7 @@ const NAV = [
   ['purchasing', '🚚', 'Suppliers & purchasing', ['purchasing.manage']],
   ['customers', '💜', 'Customers & loyalty', ['customers.manage']],
   ['staff', '👥', 'Staff & attendance', ['staff.manage']],
+  ['cdr', '🎨', 'Design files (CorelDRAW)', ['design.files'], '/cdr/'],
   ['Insights'],
   ['reports', '📈', 'Reports', ['reports.view']],
   ['messages', '✉️', 'Notifications & messages', null],
