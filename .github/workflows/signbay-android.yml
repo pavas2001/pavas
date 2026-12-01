@@ -1,0 +1,63 @@
+# Builds the SIGNBAY Android app (.apk to install directly, and .aab for Google Play).
+# Runs on every push that changes signbay/, or from GitHub: Actions › "SIGNBAY Android app" › Run workflow.
+#
+# Optional repository secrets (Settings › Secrets and variables › Actions) to sign a release build for Google Play:
+#   SIGNBAY_KEYSTORE_BASE64, SIGNBAY_KEYSTORE_PASSWORD, SIGNBAY_KEY_ALIAS, SIGNBAY_KEY_PASSWORD
+# Without them you get the installable debug .apk only.
+name: SIGNBAY Android app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - signbay/**
+      - .github/workflows/signbay-android.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: signbay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: signbay/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Check the project list
+        run: node scripts/check-projects.js
+      - run: npx cap sync android
+      - name: Debug build (.apk)
+        working-directory: signbay/android
+        run: ./gradlew --no-daemon assembleDebug -PversionCode=${{ github.run_number }}
+      - name: Release build (.aab for Google Play)
+        working-directory: signbay/android
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNBAY_KEYSTORE_BASE64 }}
+          ORG_GRADLE_PROJECT_signingStorePassword: ${{ secrets.SIGNBAY_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingKeyAlias: ${{ secrets.SIGNBAY_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_signingKeyPassword: ${{ secrets.SIGNBAY_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "No signing key set: skipping the release build."; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ./gradlew --no-daemon bundleRelease -PversionCode=${{ github.run_number }} -PsigningStoreFile="$RUNNER_TEMP/release.jks"
+      - name: Name the files
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/SIGNBAY.apk
+          if ls android/app/build/outputs/bundle/release/*.aab >/dev/null 2>&1; then cp android/app/build/outputs/bundle/release/*.aab out/SIGNBAY.aab; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signbay-android
+          path: signbay/out/*
+          if-no-files-found: error
