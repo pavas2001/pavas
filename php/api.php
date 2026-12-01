@@ -425,9 +425,10 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
         $pays = array_values(array_filter($pays, fn($p) => $p['amount'] > 0));
     }
     $methodLabel = count(array_unique(array_column($pays, 'method'))) > 1 ? 'Split' : ($pays[0]['method'] ?? '');
-    $map = kot_map($o); foreach ($map as &$v) $v['s'] = 'served'; unset($v);
-    q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, paid_at = ?, status = 'served', kots = ?, bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
-      [$methodLabel, json_encode($pays), $disc, $tax, $total, now(), json_encode($map), now(), $o['id']]);
+    // dine-in guests have eaten when they pay; takeaway / delivery paid up front still has to be cooked
+    $map = kot_map($o); if ($o['kind'] === 'dine_in') { foreach ($map as &$v) $v['s'] = 'served'; unset($v); }
+    q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, paid_at = ?, status = ?, kots = ?, bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
+      [$methodLabel, json_encode($pays), $disc, $tax, $total, now(), kot_status($map), json_encode($map), now(), $o['id']]);
     credit_customer($o['phone'] ?? '', $o['customer'] ?? '', $total);
     // the guests have left: the table shows "needs cleaning" until a waiter marks it clean
     if ($o['kind'] === 'dine_in') q('UPDATE pb_tables SET call_at = NULL, bill_at = NULL, ack_at = NULL, dirty_at = ? WHERE label = ?', [feature('cleaning') ? time() : null, $o['table_label']]);
