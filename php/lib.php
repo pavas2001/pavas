@@ -22,7 +22,7 @@ const PB_DEFAULTS = [
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '3.3.1';  // shown in the back office sidebar
+const PB_VERSION = '3.4';  // shown in the back office sidebar
 // every file Pixberry needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -66,7 +66,7 @@ function schema(): array {
            table_label VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'dine_in', customer VARCHAR(80) NOT NULL DEFAULT '', items TEXT NOT NULL, note VARCHAR(200) NOT NULL DEFAULT '',
            status VARCHAR(12) NOT NULL DEFAULT 'new', paid TINYINT NOT NULL DEFAULT 0, method VARCHAR(12) NOT NULL DEFAULT '', sub DECIMAL(10,2) NOT NULL, tax DECIMAL(10,2) NOT NULL, total DECIMAL(10,2) NOT NULL,
            bill_requested TINYINT NOT NULL DEFAULT 0, waiter_called TINYINT NOT NULL DEFAULT 0, distance_m INT NULL, source VARCHAR(10) NOT NULL DEFAULT 'qr',
-           phone VARCHAR(20) NOT NULL DEFAULT '', discount DECIMAL(10,2) NOT NULL DEFAULT 0, payments TEXT NULL, kot INT NOT NULL DEFAULT 1, staff_id INT NULL, kots TEXT NULL,
+           phone VARCHAR(20) NOT NULL DEFAULT '', discount DECIMAL(10,2) NOT NULL DEFAULT 0, payments TEXT NULL, kot INT NOT NULL DEFAULT 1, staff_id INT NULL, kots TEXT NULL, party INT NOT NULL DEFAULT 1,
            created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, paid_at DATETIME NULL, INDEX (day), INDEX (status, paid)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_attempts (id INT AUTO_INCREMENT PRIMARY KEY, k VARCHAR(120) NOT NULL, at INT NOT NULL, INDEX (k, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_customers (phone VARCHAR(20) PRIMARY KEY, name VARCHAR(80) NOT NULL DEFAULT '', visits INT NOT NULL DEFAULT 0, spent DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -83,7 +83,7 @@ function schema(): array {
         // guest QR orders wait here until a waiter confirms them; only then do they reach the kitchen and the bill
         "CREATE TABLE IF NOT EXISTS pb_qr_orders (id INT AUTO_INCREMENT PRIMARY KEY, okey VARCHAR(40) NOT NULL UNIQUE, client_ref VARCHAR(64) NULL UNIQUE,
            table_label VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'dine_in', customer VARCHAR(80) NOT NULL DEFAULT '', phone VARCHAR(20) NOT NULL DEFAULT '',
-           items TEXT NOT NULL, note VARCHAR(200) NOT NULL DEFAULT '', total DECIMAL(10,2) NOT NULL DEFAULT 0, utr VARCHAR(40) NULL UNIQUE, distance_m INT NULL,
+           items TEXT NOT NULL, note VARCHAR(200) NOT NULL DEFAULT '', total DECIMAL(10,2) NOT NULL DEFAULT 0, utr VARCHAR(40) NULL UNIQUE, distance_m INT NULL, device VARCHAR(40) NULL,
            status VARCHAR(10) NOT NULL DEFAULT 'pending', reason VARCHAR(120) NOT NULL DEFAULT '', order_id INT NULL, kot INT NULL, decided_by INT NULL,
            created_at DATETIME NOT NULL, decided_at DATETIME NULL, INDEX (status), INDEX (table_label)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
@@ -91,18 +91,19 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 8) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 9) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5'],
             'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL', 'floor_id' => 'INT NULL'],
-            'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL']];
+            'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1'],
+            'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL']];
     foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
     // existing tables move onto a first floor, keeping their names (T1, T2 …)
     if (!q('SELECT COUNT(*) FROM pb_floors WHERE active = 1')->fetchColumn()) q("INSERT INTO pb_floors (name, prefix, sort) VALUES ('Ground floor', 'T', 1)");
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
-    save_settings(['schema_v' => 8]);
+    save_settings(['schema_v' => 9]);
 }
 
 // ---------- settings ----------
@@ -241,7 +242,7 @@ function public_order(array $o): array {
 function staff_order(array $o): array {
     return public_order($o) + ['id' => (int)$o['id'], 'method' => $o['method'], 'waiter_called' => (bool)$o['waiter_called'], 'distance_m' => $o['distance_m'] === null ? null : (int)$o['distance_m'],
             'source' => $o['source'], 'customer' => $o['customer'], 'phone' => $o['phone'] ?? '', 'kot' => (int)($o['kot'] ?? 1),
-            'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
+            'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'party' => (int)($o['party'] ?? 1), 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
             'kots' => (object)kot_map($o)];
 }
 

@@ -158,7 +158,49 @@
 
   // ---------- live order watch: badges + chime ----------
   let seenNew = null, audio = null, liveOrders = [], lastCalls = null, lastQr = null;
-  function chime() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); const t = audio.currentTime; [880, 1320].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(.0001, t + i * .18); g.gain.exponentialRampToValueAtTime(.25, t + i * .18 + .02); g.gain.exponentialRampToValueAtTime(.0001, t + i * .18 + .3); o.start(t + i * .18); o.stop(t + i * .18 + .32); }); } catch { /* no audio */ } }
+  // ---------- alert sounds (made in the browser: no sound files to upload) ----------
+  // waiter devices: loud "ring-ring" for QR orders waiting · kitchen screens: "ding-dong" bell for new KOTs · tables calling: soft chime
+  const snd = () => ({ on: true, repeat: true, vol: 0.9, ...store.get('pb.sound', {}) });
+  const ctx = () => { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume().catch(() => {}); return audio; };
+  function tone(at, freq, len, type, vol) { const a = ctx(), o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = freq; o.connect(g); g.connect(a.destination);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, at + len); o.start(at); o.stop(at + len + 0.02); }
+  const SOUNDS = {
+    waiter: v => { const t = ctx().currentTime; for (let r = 0; r < 2; r++) for (let k = 0; k < 4; k++) tone(t + r * 0.75 + k * 0.11, k % 2 ? 1760 : 1320, 0.09, 'square', v * 0.35); },   // phone-like ring, twice
+    kitchen: v => { const t = ctx().currentTime; [[988, 0], [784, 0.42], [988, 0.84], [784, 1.26]].forEach(([f, d]) => { tone(t + d, f, 0.7, 'sine', v); tone(t + d, f * 2, 0.4, 'sine', v * 0.25); }); },   // ding-dong bell, twice
+    call: v => { const t = ctx().currentTime; [880, 1320].forEach((f, i) => tone(t + i * 0.18, f, 0.3, 'sine', v * 0.5)); },
+  };
+  function play(kind) {
+    const c = snd(); if (!c.on) return;
+    try { SOUNDS[kind](Number(c.vol) || 0.9); } catch { /* no audio */ }
+    if (navigator.vibrate && kind !== 'call') try { navigator.vibrate(kind === 'waiter' ? [250, 120, 250, 120, 250] : [500, 200, 500]); } catch { /* ignore */ }
+    soundHint();
+  }
+  const chime = () => play('call');
+  // browsers keep sound off until the page is tapped once: say so, and switch it on with that tap
+  function soundHint() {
+    const need = snd().on && (!audio || audio.state !== 'running');
+    let b = $('#sndHint');
+    if (!need) { if (b) b.remove(); return; }
+    if (b || !$('#licBanner')) return;
+    b = document.createElement('button'); b.id = 'sndHint'; b.className = 'banner warn snd-hint'; b.type = 'button';
+    b.innerHTML = '🔔 <b>Tap here to turn on order sounds</b> on this device';
+    b.onclick = () => { ctx(); play('call'); setTimeout(soundHint, 300); };
+    $('#licBanner').after(b);
+  }
+  document.addEventListener('pointerdown', () => { if (audio && audio.state === 'suspended') audio.resume().then(soundHint).catch(() => {}); else if (!audio && snd().on) { try { ctx(); setTimeout(soundHint, 200); } catch { /* ignore */ } } }, { capture: true });
+  // small sound switch shown on Table orders and Kitchen
+  const soundBar = kind => { const c = snd(); return `<div class="row snd-bar"><span class="hint">Sound on this device:</span>
+      <button class="btn sm ${c.on ? 'violet' : ''}" data-snd="on">${c.on ? '🔔 On' : '🔕 Off'}</button>
+      <label class="check" style="font-size:13px"><input type="checkbox" data-snd="repeat" ${c.repeat ? 'checked' : ''}> Repeat until handled</label>
+      <input type="range" min="0.2" max="1" step="0.1" value="${c.vol}" data-snd="vol" aria-label="Volume" style="width:110px;min-height:0">
+      <button class="btn sm" data-snd="test" data-k="${kind}">Test</button></div>`; };
+  document.addEventListener('click', e => { const b = e.target.closest('[data-snd]'); if (!b || b.type === 'checkbox' || b.type === 'range') return; const c = snd();
+    if (b.dataset.snd === 'on') { c.on = !c.on; store.set('pb.sound', c); const bar = b.closest('.snd-bar'); bar.outerHTML = soundBar(bar.querySelector('[data-k]')?.dataset.k || 'waiter'); if (c.on) play('call'); soundHint(); }
+    if (b.dataset.snd === 'test') play(b.dataset.k); });
+  document.addEventListener('change', e => { const b = e.target.closest('[data-snd]'); if (!b) return; const c = snd(); if (b.dataset.snd === 'repeat') c.repeat = b.checked; if (b.dataset.snd === 'vol') { c.vol = Number(b.value); play('call'); } store.set('pb.sound', c); });
+  let lastWaiterRing = 0, lastKitchenRing = 0;
+  const isKitchenScreen = () => view === 'kitchen' || ME.user.role === 'kitchen';
+  const isWaiterDevice = () => ME.areas.includes('waiter') && !isKitchenScreen();
   // one kitchen ticket per KOT: a second round at a table never touches the first one
   const tickets = orders => orders.filter(o => o.status !== 'cancelled').flatMap(o => Object.entries(o.kots || {}).map(([k, v]) => ({ o, kot: Number(k), st: v.s, t: v.t, lines: o.items.filter(l => (l.kot || 1) === Number(k)) })))
     .filter(x => x.lines.length && ['new', 'preparing', 'ready'].includes(x.st));
@@ -180,14 +222,23 @@
     try { orders = await api('orders'); } catch (e) { offlineBanner(true); throw e; }
     offlineBanner(false); liveOrders = orders; saveDay(orders);
     const fresh = new Set(tickets(orders).filter(x => x.st === 'new').map(x => x.o.id + ':' + x.kot));
-    if (seenNew && [...fresh].some(k => !seenNew.has(k))) { chime(); if (view !== 'kitchen' && ME.user.role === 'kitchen') toast('New order for the kitchen'); }
+    // kitchen screen: bell for each new KOT; repeats while a ticket is still waiting to be started
+    const newKot = seenNew && [...fresh].some(k => !seenNew.has(k));
+    if (isKitchenScreen()) {
+      if (newKot) { play('kitchen'); lastKitchenRing = Date.now(); if (view !== 'kitchen') toast('New order for the kitchen'); }
+      else if (fresh.size && snd().repeat && Date.now() - lastKitchenRing > 20000) { play('kitchen'); lastKitchenRing = Date.now(); }
+    }
     seenNew = fresh;
     setB('kitchen', fresh.size);
     printIncoming(orders);
     try {
       const { calls, qr } = await api('calls');
       if (lastCalls !== null && calls > lastCalls) { chime(); if (view !== 'floor') toast('A table is calling: see Tables'); }
-      if (ME.areas.includes('waiter') && lastQr !== null && qr > lastQr) { chime(); if (view !== 'tableorders') toast(`New QR order waiting for confirmation (${qr})`); }
+      // waiter devices: ring for a new QR order; ring again every 15 s while orders wait for a waiter
+      if (isWaiterDevice()) {
+        if (lastQr !== null && qr > lastQr) { play('waiter'); lastWaiterRing = Date.now(); if (view !== 'tableorders') toast(`New QR order waiting for confirmation (${qr})`); }
+        else if (qr && snd().repeat && Date.now() - lastWaiterRing > 15000) { play('waiter'); lastWaiterRing = Date.now(); }
+      }
       lastCalls = calls; lastQr = qr; setB('floor', calls); setB('tableorders', qr);
     } catch { /* ignore */ }
     return orders;
@@ -200,7 +251,7 @@
     b.innerHTML = `<span><b>Can't reach the server.</b> Today's orders saved on this device are still available.</span><a class="btn sm" href="offline.html">Open today's backup</a>`;
     $('#licBanner').after(b);
   }
-  function watchOrders() { refreshOrders().catch(() => {}); setInterval(() => { if (!document.hidden) refreshOrders().catch(() => {}); }, 8000); }
+  function watchOrders() { refreshOrders().catch(() => {}); setTimeout(soundHint, 1500); setInterval(() => { refreshOrders().catch(() => {}); }, 5000); }
 
   // ---------- money rules (mirror of the server) ----------
   function calc(sub, discount = 0) {
@@ -264,12 +315,12 @@
       header: `<h1>${esc(ME.cafe)}</h1>`,
       address: b.address || b.phone || b.gstin ? `<div class="c">${esc(b.address || '')}${b.phone ? '<br>Ph: ' + esc(b.phone) : ''}${b.gstin ? '<br>GSTIN: ' + esc(b.gstin) : ''}</div>` : '',
       title: c.title ? `<div class="ttl">${esc(c.title)}</div>` : '',
-      info: `<table><tr><td>Bill #${o.number}</td><td class="r">${fmtDate(o.created_at)}</td></tr><tr><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr></table>`,
+      info: `<table><tr><td>Bill #${o.number}</td><td class="r">${fmtDate(o.created_at)}</td></tr><tr><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr>${o.part ? `<tr><td colspan="2"><b>Split bill: ${esc(o.part)}</b></td></tr>` : ''}</table>`,
       customer: o.customer || o.phone ? `<div>${esc(o.customer || '')} ${esc(o.phone || '')}</div>` : '',
       items,
       totals: `<table><tr><td>Subtotal</td><td class="r">${money2(o.sub)}</td></tr>${o.discount ? `<tr><td>Discount</td><td class="r">−${money2(o.discount)}</td></tr>` : ''}${tax}
         <tr class="big"><td>TOTAL</td><td class="r">${money2(o.total)}</td></tr>${gst.mode === 'inclusive' ? '<tr><td colspan="2">(prices include GST)</td></tr>' : ''}</table>`,
-      payments: (o.payments || []).length ? `<table>${o.payments.map(p => `<tr><td>Paid · ${esc(p.method)}</td><td class="r">${money2(p.amount)}</td></tr>`).join('')}</table>` : '',
+      payments: (o.payments || []).length ? `<table>${o.payments.map(p => `<tr><td>Paid · ${esc(p.method)}${p.person ? ' · ' + esc(p.person) : ''}</td><td class="r">${money2(p.amount)}</td></tr>`).join('')}</table>` : '',
       upi: !o.paid && ME.upi_id ? `<div class="c">Scan to pay by UPI<div class="qr">${qrSvg(upiUri(o))}</div>${esc(ME.upi_id)}</div>` : '',
       footer: `<div class="c">${esc(b.footer || 'Thank you!')}</div>`,
     };
@@ -279,7 +330,7 @@
     const c = printCfg('kot', over), lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo);
     const parts = {
       title: `<h1>${esc(c.title || 'KOT')} ${kotNo || ''}</h1>`,
-      where: `<div class="where">${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</div>`,
+      where: `<div class="where">${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : ''}</div>`,
       info: `<div class="c">Order #${o.number} · ${fmtTime(new Date().toISOString())}</div>`,
       items: `<ul class="kot">${lines.map(l => `<li>${l.qty} × ${esc(l.name)}${c.prices ? ` <span style="font-weight:400">${money2(l.qty * l.price)}</span>` : ''}${l.note ? `<br><small>— ${esc(l.note)}</small>` : ''}</li>`).join('')}</ul>`,
       note: o.note ? `<b>Note:</b> ${esc(o.note)}` : '',
@@ -322,7 +373,7 @@
       header: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln(ME.cafe).raw(ESC.size(0)).raw(ESC.bold(false)),
       address: () => { if (!(b.address || b.phone || b.gstin)) return false; T.raw(ESC.center); if (b.address) T.wrap(b.address).forEach(l => T.ln(l)); if (b.phone) T.ln('Ph: ' + b.phone); if (b.gstin) T.ln('GSTIN: ' + b.gstin); },
       title: () => { if (!pc.title) return false; T.raw(ESC.center).raw(ESC.bold(true)).ln(pc.title).raw(ESC.bold(false)); },
-      info: () => { T.raw(ESC.left).pair('Bill #' + o.number, fmtDate(o.created_at)).pair(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table : ''), o.paid ? 'PAID' : 'UNPAID'); },
+      info: () => { T.raw(ESC.left).pair('Bill #' + o.number, fmtDate(o.created_at)).pair(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table + (o.party > 1 ? ' G' + o.party : '') : ''), o.paid ? 'PAID' : 'UNPAID'); if (o.part) T.raw(ESC.bold(true)).ln('Split bill: ' + o.part).raw(ESC.bold(false)); },
       customer: () => { if (!(o.customer || o.phone)) return false; T.raw(ESC.left).ln([o.customer, o.phone].filter(Boolean).join(' ')); },
       items: () => { T.raw(ESC.left);
         if (pc.item_style === 'one_line') { T.pair('Item', 'Qty      Amt'); o.items.forEach(l => T.pair(l.name, String(l.qty).padStart(3) + ' ' + m2(l.qty * l.price).padStart(Math.max(8, T.cols > 40 ? 10 : 8)))); }
@@ -330,7 +381,7 @@
       totals: () => { T.raw(ESC.left).pair('Subtotal', m2(o.sub)); if (o.discount) T.pair('Discount', '-' + m2(o.discount));
         if (o.tax) { if (pc.gst_split) { T.pair(`CGST ${gst.rate / 2}%`, m2(halves(o.tax)[0])).pair(`SGST ${gst.rate / 2}%`, m2(halves(o.tax)[1])); } else T.pair(`GST ${gst.rate}%`, m2(o.tax)); }
         T.raw(ESC.bold(true)).raw(ESC.size(0x01)).pair('TOTAL', m2(o.total)).raw(ESC.size(0)).raw(ESC.bold(false)); if (gst.mode === 'inclusive') T.ln('(prices include GST)'); },
-      payments: () => { if (!(o.payments || []).length) return false; T.raw(ESC.left); o.payments.forEach(p => T.pair('Paid - ' + p.method, m2(p.amount))); },
+      payments: () => { if (!(o.payments || []).length) return false; T.raw(ESC.left); o.payments.forEach(p => T.pair('Paid - ' + p.method + (p.person ? ' - ' + p.person : ''), m2(p.amount))); },
       upi: () => { if (o.paid || !ME.upi_id || !c.qr) return false; T.raw(ESC.center).ln('Scan to pay by UPI').raw(ESC.qr(upiUri(o))).ln().ln(ME.upi_id); },
       footer: () => { T.raw(ESC.center).wrap(b.footer || 'Thank you!').forEach(l => T.ln(l)); },
       logo: () => false,
@@ -345,7 +396,7 @@
     const pc = printCfg('kot'), T = new Ticket(c), lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo), big = c.big;
     const parts = {
       title: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln(`${pc.title || 'KOT'} ${kotNo || ''}`.trim()).raw(ESC.size(0)).raw(ESC.bold(false)),
-      where: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x01)).ln(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table : '')).raw(ESC.size(0)).raw(ESC.bold(false)),
+      where: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x01)).ln(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : '')).raw(ESC.size(0)).raw(ESC.bold(false)),
       info: () => T.raw(ESC.center).ln(`Order #${o.number} - ${fmtTime(new Date().toISOString())}`),
       items: () => { T.raw(ESC.left); lines.forEach(l => { const w = big ? Math.floor(T.cols / 2) : T.cols; T.raw(ESC.bold(true)).raw(ESC.size(big ? 0x11 : 0));
           T.wrap(`${l.qty} x ${l.name}`, w).forEach(x => T.ln(x)); T.raw(ESC.size(0)).raw(ESC.bold(false));
@@ -536,7 +587,7 @@
   // =========================================================== POS
   const posState = { kind: 'dine_in', table: '', order: null, cart: new Map(), cat: '', q: '', phone: '', customer: '', note: '', discType: 'pct', discVal: 0 };
   function openPos(opts = {}) {
-    Object.assign(posState, { kind: 'dine_in', table: '', order: null, cart: new Map(), phone: '', customer: '', note: '', discVal: 0 }, opts);
+    Object.assign(posState, { kind: 'dine_in', table: '', order: null, newGroup: false, cart: new Map(), phone: '', customer: '', note: '', discVal: 0 }, opts);
     if (location.hash === '#pos') pos(); else location.hash = 'pos';
   }
   let ITEMS = [];
@@ -574,6 +625,8 @@
       $('#ticket').innerHTML = `
         <div class="seg" role="group" aria-label="Order type">${['dine_in', 'takeaway', 'delivery'].map(k => `<button data-kind="${k}" class="${S.kind === k ? 'on' : ''}" ${o ? 'disabled' : ''}>${kindLabel(k)}</button>`).join('')}</div>
         ${S.kind === 'dine_in' ? `<label>Table<select id="ptable" ${o && o.source === 'pos' && !tables.length ? 'disabled' : ''}>${tableOpts()}</select></label>` : ''}
+        ${(() => { const ords = S.kind === 'dine_in' ? (tables.find(t => t.label === S.table)?.orders || []) : []; if (!ords.length) return '';
+          return `<label>Bill on this table<select id="pbill">${ords.map(x => `<option value="${x.id}" ${!S.newGroup && o?.id === x.id ? 'selected' : ''}>Bill #${x.number}${x.party > 1 || ords.length > 1 ? ' · Group ' + x.party : ''} · ${money(x.total)}</option>`).join('')}<option value="new" ${S.newGroup ? 'selected' : ''}>+ New guests (separate bill)</option></select></label>`; })()}
         <div class="g2"><label>Customer phone<input id="pphone" inputmode="tel" maxlength="14" value="${esc(o ? o.phone : S.phone)}" placeholder="For WhatsApp bill & points"></label><label>Name<input id="pname" maxlength="80" value="${esc(o ? o.customer : S.customer)}"></label></div>
         <div id="custHint" class="hint"></div>
         ${!o ? `<label>${S.kind === 'delivery' ? 'Delivery address' : 'Note for the kitchen'}<input id="pnote" maxlength="200" value="${esc(S.note)}" placeholder="${S.kind === 'delivery' ? 'House, street, landmark' : 'e.g. birthday, serve together'}"></label>` : o.note ? `<div class="banner info">📝 ${esc(o.note)}</div>` : ''}
@@ -595,10 +648,10 @@
     };
     const sendKot = async ({ silent } = {}) => {
       if (!S.cart.size) return S.order;
-      const body = { kind: S.kind, table: S.table, items: [...S.cart].map(([id, v]) => ({ id, qty: v.qty, note: v.note || '' })), phone: $('#pphone').value, customer: $('#pname').value, note: S.note, order_id: S.order?.id || null };
+      const body = { kind: S.kind, table: S.table, items: [...S.cart].map(([id, v]) => ({ id, qty: v.qty, note: v.note || '' })), phone: $('#pphone').value, customer: $('#pname').value, note: S.note, new_group: !!S.newGroup && !S.order, order_id: S.order?.id || null };
       const o = await api('pos_order', body);
       if ((body.phone || body.customer) && (o.phone !== body.phone.replace(/\D/g, '').slice(-10) || o.customer !== body.customer)) await api('order_customer', { id: o.id, phone: body.phone, customer: body.customer }).catch(() => {});
-      S.order = o; S.cart.clear();
+      S.order = o; S.newGroup = false; S.cart.clear();
       if (!silent) { toast(`KOT ${o.kot} sent to the kitchen · Bill #${o.number}`, 'ok'); if (prn().auto.kot) printKot(o, o.kot, { auto: true }); }
       ITEMS = await api('items').catch(() => ITEMS); refreshOrders().catch(() => {});
       return o;
@@ -623,7 +676,8 @@
       if (t.closest('#pClear')) { openPos({ kind: S.kind }); return; }
     }));
     v.addEventListener('change', e => {
-      if (e.target.id === 'ptable') { S.table = e.target.value; S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); }
+      if (e.target.id === 'ptable') { S.table = e.target.value; S.newGroup = false; S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); }
+      if (e.target.id === 'pbill') { const ords = tables.find(x => x.label === S.table)?.orders || []; S.newGroup = e.target.value === 'new'; S.order = S.newGroup ? null : ords.find(x => x.id === Number(e.target.value)) || null; drawTicket(); }
       if (e.target.id === 'pphone') { S.phone = e.target.value; lookup(); }
       if (e.target.id === 'pname') S.customer = e.target.value;
       if (e.target.id === 'pnote') S.note = e.target.value;
@@ -639,46 +693,94 @@
   }
 
   // ---------- settle (payment) ----------
+  // Settle: one payment, split between payment methods, or split per person (equally or by what each ate)
   function settle(o, discount, done) {
     const PM = UI().pay_methods || ['Cash', 'UPI', 'Card'];
-    let disc = discount ?? o.discount ?? 0, mode = PM.includes('UPI') ? 'UPI' : PM[0], split = false;
-    const m = modal(`<div class="card-h"><h2>Settle bill #${o.number}</h2><button class="btn sm ghost" data-close>Close</button></div><div id="payBody"></div>`, { wide: true });
+    const defM = PM.includes('UPI') ? 'UPI' : PM[0];
+    let disc = discount ?? o.discount ?? 0, mode = defM, how = 'one';
+    // split per person
+    let people = 2, by = 'equal', names = [], pm = [], assign = {};
+    const units = o.items.flatMap((l, li) => Array.from({ length: l.qty }, (_, k) => ({ key: li + ':' + k, li, name: l.name, price: l.price, n: k + 1, of: l.qty })));
+    const m = modal(`<div class="card-h"><h2>Settle bill #${o.number}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</h2><button class="btn sm ghost" data-close>Close</button></div><div id="payBody"></div>`, { wide: true });
+    const label = i => (names[i] || '').trim() || `Person ${i + 1}`;
+    // each person's share of the bill (discount and GST shared in proportion)
+    const shares = () => {
+      const c = calc(o.sub, disc), cents = Math.round(c.total * 100);
+      let base;
+      if (by === 'equal') base = Array.from({ length: people }, () => 1);
+      else { base = Array(people).fill(0); units.forEach(u => { const a = assign[u.key]; if (a != null && a < people) base[a] += u.price; }); }
+      const sum = base.reduce((a, x) => a + x, 0) || 1;
+      const out = base.map(x => Math.floor(cents * x / sum) / 100);
+      const last = base.reduce((li, x, i) => x > 0 ? i : li, people - 1);
+      out[last] = Math.round((c.total - out.reduce((a, x, i) => i === last ? a : a + x, 0)) * 100) / 100;
+      return { c, out, base, sum };
+    };
+    const unassigned = () => by === 'items' ? units.filter(u => assign[u.key] == null || assign[u.key] >= people).length : 0;
+    // a bill slip for one person: their items (or an equal share) with their part of the totals
+    const slip = (i, paid) => { const { c, out, base, sum } = shares(), r = c.total ? out[i] / c.total : 0;
+      const items = by === 'items' ? Object.values(units.filter(u => assign[u.key] === i).reduce((acc, u) => { (acc[u.li] = acc[u.li] || { ...o.items[u.li], qty: 0 }).qty++; return acc; }, {}))
+        : [{ name: `Equal share of bill #${o.number} (${people} people)`, qty: 1, price: Math.round(c.sub / people * 100) / 100 }];
+      return { ...o, items, sub: Math.round(c.sub * r * 100) / 100, discount: Math.round(c.discount * r * 100) / 100, tax: Math.round(c.tax * r * 100) / 100, total: out[i], paid,
+        part: `${label(i)} · ${i + 1} of ${people}`, payments: paid ? [{ method: pm[i] || defM, amount: out[i] }] : [] }; };
     const draw = () => {
       const c = calc(o.sub, disc);
-      $('#payBody', m.el).innerHTML = `
-        <div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}<div class="muted"><span>GST</span><span class="num">${money2(c.tax)}</span></div><div class="grand"><span>To collect</span><span class="num">${money2(c.total)}</span></div></div>
-        <div class="row"><label class="check"><input type="checkbox" id="splitChk" ${split ? 'checked' : ''}> Split between payment methods</label></div>
-        ${split ? `<div class="g3">${PM.map(k => `<label>${k}<input type="number" min="0" step="any" data-split="${k}" placeholder="0"></label>`).join('')}</div><p class="hint" id="splitHint"></p>`
-          : `<div class="pay-methods">${PM.map(k => `<button data-m="${k}" class="${mode === k ? 'on' : ''}">${k}</button>`).join('')}</div>
+      const head = `<div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}<div class="muted"><span>GST</span><span class="num">${money2(c.tax)}</span></div><div class="grand"><span>To collect</span><span class="num">${money2(c.total)}</span></div></div>
+        <div class="seg pay-how" role="tablist">${[['one', 'One payment'], ['methods', 'Split by method'], ['people', 'Split per person']].map(([k, l]) => `<button data-how="${k}" class="${how === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      let body = '';
+      if (how === 'one') body = `<div class="pay-methods">${PM.map(k => `<button data-m="${k}" class="${mode === k ? 'on' : ''}">${k}</button>`).join('')}</div>
              ${mode === 'Cash' ? `<div class="g2"><label>Cash received<input id="tendered" type="number" min="0" step="any" placeholder="${c.total}"></label><div><div class="hint">Change to return</div><div id="change" style="font-size:24px;font-weight:800">${money2(0)}</div></div></div>` : ''}
-             ${mode === 'UPI' ? (ME.upi_id ? `<div class="upi-box"><div class="code">${qrSvg(upiUri({ ...o, total: c.total }))}</div><div><b>Ask the customer to scan with any UPI app</b><div class="hint">Amount ${money2(c.total)} is filled in. Pays to ${esc(ME.upi_id)}. Check the payment arrived, then confirm.</div></div></div>` : '<p class="banner warn">Add your UPI ID in Setup to show a payment QR here.</p>') : ''}`}
-        <div class="row" style="justify-content:flex-end"><button class="btn lg" data-close>Cancel</button><button class="btn primary lg" id="confirmPay">Confirm payment · ${money2(c.total)}</button></div>`;
+             ${mode === 'UPI' ? (ME.upi_id ? `<div class="upi-box"><div class="code">${qrSvg(upiUri({ ...o, total: c.total }))}</div><div><b>Ask the customer to scan with any UPI app</b><div class="hint">Amount ${money2(c.total)} is filled in. Pays to ${esc(ME.upi_id)}. Check the payment arrived, then confirm.</div></div></div>` : '<p class="banner warn">Add your UPI ID in Setup to show a payment QR here.</p>') : ''}`;
+      if (how === 'methods') body = `<div class="g3">${PM.map(k => `<label>${k}<input type="number" min="0" step="any" data-split="${k}" placeholder="0"></label>`).join('')}</div><p class="hint" id="splitHint"></p>`;
+      if (how === 'people') {
+        const { out } = shares(), left = unassigned();
+        body = `<div class="row between"><div class="row"><span class="hint">People</span><span class="step"><button data-pp="-1" aria-label="Fewer people">−</button><span>${people}</span><button data-pp="1" aria-label="More people">+</button></span></div>
+            <div class="seg">${[['equal', 'Split equally'], ['items', 'By what each ate']].map(([k, l]) => `<button data-by="${k}" class="${by === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+          ${by === 'items' ? `<div class="assign"><div class="hint">Tap the person who had each item${left ? ` · <b style="color:var(--bad)">${left} item${left > 1 ? 's' : ''} not given to anyone</b>` : ' · all items given ✓'}</div>
+            ${units.map(u => `<div class="arow"><span>${esc(u.name)}${u.of > 1 ? ` <span class="faint">(${u.n} of ${u.of})</span>` : ''} <span class="faint num">${money2(u.price)}</span></span><span class="who">${Array.from({ length: people }, (_, i) => `<button data-as="${u.key}" data-i="${i}" class="${assign[u.key] === i ? 'on' : ''}" title="${esc(label(i))}">${i + 1}</button>`).join('')}</span></div>`).join('')}</div>` : ''}
+          <div class="people">${Array.from({ length: people }, (_, i) => `<div class="pcard">
+            <div class="row between"><input data-name="${i}" value="${esc(names[i] || '')}" placeholder="Person ${i + 1}" maxlength="24" aria-label="Name of person ${i + 1}"><b class="num" style="font-size:20px">${money2(out[i])}</b></div>
+            <div class="row">${PM.map(k => `<button class="btn sm ${(pm[i] || defM) === k ? 'violet' : ''}" data-pm="${i}" data-k="${k}">${k}</button>`).join('')}<button class="btn sm ghost" data-slip="${i}" title="Print this person's bill">${icon('print')}</button></div>
+            ${(pm[i] || defM) === 'UPI' && ME.upi_id && out[i] > 0 ? `<details><summary class="hint" style="cursor:pointer">Show UPI QR for ${money2(out[i])}</summary><div class="upi-box" style="grid-template-columns:120px 1fr"><div class="code">${qrSvg(upiUri({ ...o, total: out[i] }))}</div><div class="hint">${esc(label(i))} scans to pay ${money2(out[i])}.</div></div></details>` : ''}</div>`).join('')}</div>`;
+      }
+      const blocked = how === 'people' && unassigned();
+      $('#payBody', m.el).innerHTML = head + body + `<div class="row" style="justify-content:flex-end"><button class="btn lg" data-close>Cancel</button><button class="btn primary lg" id="confirmPay" ${blocked ? 'disabled' : ''}>${how === 'people' ? `Confirm ${people} payments · ` : 'Confirm payment · '}${money2(c.total)}</button></div>`;
     };
     draw();
     m.el.addEventListener('click', guard(async e => {
-      const b = e.target.closest('[data-m]'); if (b) { mode = b.dataset.m; draw(); return; }
-      if (e.target.id === 'confirmPay') {
+      const t = e.target;
+      const hw = t.closest('[data-how]'); if (hw) { how = hw.dataset.how; draw(); return; }
+      const b = t.closest('[data-m]'); if (b) { mode = b.dataset.m; draw(); return; }
+      const pp = t.closest('[data-pp]'); if (pp) { people = Math.max(2, Math.min(20, people + Number(pp.dataset.pp))); draw(); return; }
+      const bb = t.closest('[data-by]'); if (bb) { by = bb.dataset.by; draw(); return; }
+      const as = t.closest('[data-as]'); if (as) { assign[as.dataset.as] = Number(as.dataset.i); draw(); return; }
+      const pmb = t.closest('[data-pm]'); if (pmb) { pm[Number(pmb.dataset.pm)] = pmb.dataset.k; draw(); return; }
+      const sl = t.closest('[data-slip]'); if (sl) { printBill(slip(Number(sl.dataset.slip), false)); return; }
+      if (t.id === 'confirmPay') {
         const c = calc(o.sub, disc);
         let payments;
-        if (split) { payments = $$('[data-split]', m.el).map(i => ({ method: i.dataset.split, amount: Number(i.value) || 0 })).filter(p => p.amount > 0); }
+        if (how === 'methods') payments = $$('[data-split]', m.el).map(i => ({ method: i.dataset.split, amount: Number(i.value) || 0 })).filter(p => p.amount > 0);
+        else if (how === 'people') { const { out } = shares(); payments = out.map((a, i) => ({ method: pm[i] || defM, amount: a, person: label(i) })).filter(p => p.amount > 0); }
         else payments = [{ method: mode, amount: mode === 'Cash' && Number($('#tendered', m.el)?.value) > c.total ? Number($('#tendered', m.el).value) : c.total }];
-        e.target.disabled = true;
+        t.disabled = true;
         try {
           const r = await api('pay', { id: o.id, discount: disc, payments });
           m.close(); refreshOrders().catch(() => {});
+          const per = how === 'people';
           const done2 = modal(`<h2>Paid ✓</h2><p class="banner ok">Bill #${o.number} settled · ${money2(r.order.total)}${r.change ? ` · give back <b>${money2(r.change)}</b> change` : ''}</p>
-            <div class="row"><button class="btn violet" id="dPrint">${icon('print')} Print bill</button>${r.order.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Send on WhatsApp</a>` : `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Share on WhatsApp</a>`}<button class="btn primary" data-close>Done</button></div>`);
+            ${per ? `<div class="tbl"><table><tbody>${payments.map(p => `<tr><td>${esc(p.person)}</td><td>${esc(p.method)}</td><td class="r num"><b>${money2(p.amount)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
+            <div class="row">${per ? `<button class="btn violet" id="dSlips">${icon('print')} Print each person's bill</button>` : ''}<button class="btn ${per ? '' : 'violet'}" id="dPrint">${icon('print')} Print ${per ? 'full ' : ''}bill</button>${r.order.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Send on WhatsApp</a>` : `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Share on WhatsApp</a>`}<button class="btn primary" data-close>Done</button></div>`);
           $('#dPrint', done2.el).onclick = () => printBill(r.order);
+          if (per) $('#dSlips', done2.el).onclick = async () => { for (let i = 0; i < people; i++) { if (shares().out[i] > 0) { await printBill(slip(i, true)); await new Promise(res => setTimeout(res, 1200)); } } };
           if (prn().auto.bill) printBill(r.order, { auto: true });
           done && done();
-        } finally { e.target.disabled = false; }
+        } finally { t.disabled = false; }
       }
     }));
-    m.el.addEventListener('change', e => { if (e.target.id === 'splitChk') { split = e.target.checked; draw(); } });
     m.el.addEventListener('input', e => {
       const c = calc(o.sub, disc);
       if (e.target.id === 'tendered') $('#change', m.el).textContent = money2(Math.max(0, (Number(e.target.value) || 0) - c.total));
-      if (e.target.dataset.split) { const s = $$('[data-split]', m.el).reduce((a, i) => a + (Number(i.value) || 0), 0); $('#splitHint', m.el).textContent = s >= c.total - 0.009 ? `Covered ✓ ${s > c.total ? '· change ' + money2(s - c.total) : ''}` : `Remaining: ${money2(c.total - s)}`; }
+      if (e.target.dataset.split) { const s2 = $$('[data-split]', m.el).reduce((a, i) => a + (Number(i.value) || 0), 0); $('#splitHint', m.el).textContent = s2 >= c.total - 0.009 ? `Covered ✓ ${s2 > c.total ? '· change ' + money2(s2 - c.total) : ''}` : `Remaining: ${money2(c.total - s2)}`; }
+      if (e.target.dataset.name != null) names[Number(e.target.dataset.name)] = e.target.value;
     });
   }
 
@@ -694,7 +796,7 @@
         <div class="row"><button class="btn" data-new="takeaway">${icon('plus')} Takeaway</button><button class="btn" data-new="delivery">${icon('plus')} Delivery</button></div></div>
         ${f.floors.length > 1 ? `<div class="seg ftabs" role="tablist">${[{ id: 0, name: 'All floors' }, ...f.floors].map(fl => { const ts = f.tables.filter(t => !fl.id || t.floor === fl.id), busy = ts.filter(t => t.order).length;
           return `<button role="tab" data-ftab="${fl.id}" class="${curFloor === fl.id ? 'on' : ''}">${esc(fl.name)} <span class="faint">${busy}/${ts.length}</span></button>`; }).join('')}</div>` : ''}
-        ${(() => { const card = t => { const [cls, label] = st(t.order, t); return `<button class="tcard ${cls}" data-t="${esc(t.label)}"><div class="row between"><span class="lb">${esc(t.label)}</span><span class="faint num">${t.cube ? `<span title="Table cube ${t.cube}" style="color:${t.cube === 'online' ? 'var(--ok)' : 'var(--faint)'}">◆</span> ` : ''}${t.order ? `${ago(t.order.created_at)}m` : ''}</span></div><div class="st">${label}</div>${t.order ? `<div class="amt">${money(t.order.total)} · #${t.order.number}</div>` : t.dirty ? '<div class="faint">Tap when cleaned</div>' : '<div class="faint">Tap to start a bill</div>'}</button>`; };
+        ${(() => { const card = t => { const [cls, label] = st(t.order, t); return `<button class="tcard ${cls}" data-t="${esc(t.label)}"><div class="row between"><span class="lb">${esc(t.label)}</span><span class="faint num">${t.cube ? `<span title="Table cube ${t.cube}" style="color:${t.cube === 'online' ? 'var(--ok)' : 'var(--faint)'}">◆</span> ` : ''}${t.order ? `${ago(t.order.created_at)}m` : ''}</span></div><div class="st">${label}</div>${(t.orders || []).length > 1 ? `<div class="amt">${t.orders.length} bills · ${money(t.orders.reduce((a, x) => a + x.total, 0))}</div>` : t.order ? `<div class="amt">${money(t.order.total)} · #${t.order.number}</div>` : t.dirty ? '<div class="faint">Tap when cleaned</div>' : '<div class="faint">Tap to start a bill</div>'}</button>`; };
           const groups = f.floors.length > 1 && !curFloor ? f.floors.map(fl => [fl.name, f.tables.filter(t => t.floor === fl.id)]) : [[null, f.tables.filter(t => !curFloor || t.floor === curFloor)]];
           return groups.map(([name, ts]) => `${name ? `<h3 class="fhead">${esc(name)}</h3>` : ''}<div class="floor">${ts.map(card).join('') || '<div class="empty">No tables on this floor. Add them in QR codes.</div>'}</div>`).join(''); })()}
         <div class="card"><h2>Takeaway & delivery in progress</h2>${f.others.length ? `<div class="tbl"><table><tbody>${f.others.map(o => `<tr class="click" data-o="${o.id}"><td><b>#${o.number}</b> ${esc(kindLabel(o.kind))}</td><td>${esc(o.customer || o.phone || '')}</td><td><span class="chip ${o.status}">${o.status}</span></td><td class="r num"><b>${money(o.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="faint">None right now.</p>'}</div></div>`;
@@ -718,7 +820,7 @@
 
   // =========================================================== KITCHEN
   function kitchen() {
-    $('#view').innerHTML = `<div class="row between" style="margin-bottom:12px"><p class="hint" style="margin:0">Each round of items is its own ticket (KOT). Tickets older than ${ME.late_min} min turn red. New tickets chime (tap the page once to allow sound).</p><label class="check"><input type="checkbox" id="autoKot" ${prn().auto.kot_incoming ? 'checked' : ''}> Print new KOTs on this device</label></div><div class="board" id="kb"></div>`;
+    $('#view').innerHTML = `<div class="row between" style="margin-bottom:12px"><p class="hint" style="margin:0">Each round of items is its own ticket (KOT). Tickets older than ${ME.late_min} min turn red. New tickets chime (tap the page once to allow sound).</p><label class="check"><input type="checkbox" id="autoKot" ${prn().auto.kot_incoming ? 'checked' : ''}> Print new KOTs on this device</label></div>${soundBar('kitchen')}<div class="board" id="kb"></div>`;
     $('#autoKot').onchange = e => { const v = prn(); v.auto.kot_incoming = e.target.checked; prnSave(v); if (e.target.checked) kotMark(tickets(liveOrders).map(x => x.o.id + ':' + x.kot)); toast(e.target.checked ? 'New KOTs will print on this device (set the printer in Printer setup)' : 'Automatic KOT printing off', 'ok'); };
     const draw = guard(async () => {
       const ts = tickets(await refreshOrders());
@@ -740,7 +842,7 @@
 
   // =========================================================== TABLE ORDERS (guest QR orders waiting for a waiter)
   function tableorders() {
-    $('#view').innerHTML = `<div class="grid"><p class="banner info">Guest QR orders wait here. Check them, then press <b>Confirm</b>: the order goes to the kitchen as a KOT and is added to that table's bill.</p>
+    $('#view').innerHTML = `<div class="grid"><p class="banner info">Guest QR orders wait here. Check them, then press <b>Confirm</b>: the order goes to the kitchen as a KOT and is added to that table's bill.</p>${soundBar('waiter')}
       <div class="qo-list" id="tqp"></div><div class="card"><h2>Handled today</h2><div class="tbl" id="tqd"></div></div></div>`;
     let rows = [];
     const card = q => `<div class="card qo"><div class="card-h"><div><span class="where">${q.kind === 'takeaway' ? 'Takeaway' : 'Table ' + esc(q.table)}</span> <span class="faint">QR order #${q.number} · ${ago(q.created_at)} min ago</span></div>${q.kind === 'takeaway' ? '<span class="chip ok">Paid online</span>' : ''}</div>
@@ -748,7 +850,22 @@
       ${q.note ? `<div class="note">“${esc(q.note)}”</div>` : ''}
       <div class="row between"><span class="muted">${esc([q.customer, q.phone, q.distance_m != null ? q.distance_m + ' m from café' : ''].filter(Boolean).join(' · '))}</span><b class="num" style="font-size:18px">${money2(q.total)}</b></div>
       ${q.kind === 'takeaway' ? `<p class="banner warn" style="margin:0">Before confirming, check that <b>${money2(q.total)}</b> arrived in your UPI / bank app with transaction ID <b>${esc(q.utr)}</b>.</p>` : ''}
-      <div class="row"><button class="btn primary lg grow" data-acc="${q.id}">✓ Confirm &amp; send to kitchen</button><button class="btn danger lg" data-rej="${q.id}">Reject</button></div></div>`;
+      ${tableCtx(q)}
+      ${(q.bills || []).length ? `<div class="row qo-acts">${q.bills.map(b => `<button class="btn lg grow ${q.suggest === b.id ? 'primary' : 'violet-o'}" data-acc="${q.id}" data-target="${b.id}">✓ Same guests: add to Bill #${b.number}${q.bills.length > 1 ? ' (Group ' + b.party + ')' : ''}</button>`).join('')}
+          <button class="btn lg grow ${q.suggest === 'new' ? 'primary' : 'violet-o'}" data-acc="${q.id}" data-target="new">+ New guests: separate bill</button><button class="btn danger lg" data-rej="${q.id}">Reject</button></div>`
+        : `<div class="row"><button class="btn primary lg grow" data-acc="${q.id}">✓ Confirm &amp; send to kitchen</button><button class="btn danger lg" data-rej="${q.id}">Reject</button></div>`}</div>`;
+    const last4 = ph => ph ? '…' + String(ph).slice(-4) : '';
+    // the waiter checks: is this order from the guests already at the table, or from new guests in the free seats?
+    function tableCtx(q) {
+      if (q.kind !== 'dine_in' || !(q.bills || []).length) return q.other_pending ? `<p class="banner warn" style="margin:0">Another phone also ordered for Table ${esc(q.table)} just now. Check whether it's the same group.</p>` : '';
+      const same = q.bills.find(b => b.same_device || b.same_phone);
+      return `<div class="qctx ${same ? 'same' : 'diff'}">
+        <b>${same ? `✓ Same ${same.same_device ? 'phone' : 'phone number'} as the earlier order on Bill #${same.number}` : `⚠ Table ${esc(q.table)} already has a bill, and this order is from a different phone`}</b>
+        <span>${same ? 'Most likely the same guests ordering more. Add it to their bill.' : 'Please check at the table: are these the guests already sitting there, or new guests in the free seats?'}</span>
+        ${q.bills.map(b => `<div class="row between qb"><span>Bill #${b.number}${q.bills.length > 1 ? ' · Group ' + b.party : ''} · ${b.rounds} round${b.rounds > 1 ? 's' : ''} · started ${ago(b.created_at)} min ago${b.phones.length ? ' · 📱 ' + b.phones.map(last4).join(', ') : ''}${b.devices ? ` · ordered from ${b.devices} phone${b.devices > 1 ? 's' : ''}` : ''}</span><b class="num">${money(b.total)}</b></div>`).join('')}
+        ${q.phone ? `<span class="hint">This order's phone number: ${last4(q.phone)}</span>` : ''}
+        ${q.other_pending ? `<span class="hint">Another phone also ordered for this table just now.</span>` : ''}</div>`;
+    }
     const draw = guard(async () => {
       const d = await api('qr_orders'); rows = d.pending;
       $('#tqp').innerHTML = d.pending.length ? d.pending.map(card).join('') : '<div class="card empty">No QR orders waiting. New ones appear here with a chime.</div>';
@@ -758,7 +875,7 @@
     });
     $('#tqp').onclick = guard(async e => {
       const a = e.target.closest('[data-acc]'), r = e.target.closest('[data-rej]');
-      if (a) { a.disabled = true; try { const res = await api('qr_decide', { id: Number(a.dataset.acc), accept: true }); toast(`Sent to the kitchen · KOT ${res.kot} · Bill #${res.order.number}`, 'ok'); if (prn().auto.kot_confirm) printKot(res.order, res.kot, { auto: true }); refreshOrders().catch(() => {}); } finally { draw(); } }
+      if (a) { a.disabled = true; try { const res = await api('qr_decide', { id: Number(a.dataset.acc), accept: true, target: a.dataset.target || null }); toast(`Sent to the kitchen · KOT ${res.kot} · Bill #${res.order.number}`, 'ok'); if (prn().auto.kot_confirm) printKot(res.order, res.kot, { auto: true }); refreshOrders().catch(() => {}); } finally { draw(); } }
       if (r) {
         const q = rows.find(x => x.id === Number(r.dataset.rej));
         const reasons = ['Item not available', 'Guest changed their mind', 'Duplicate order', 'Wrong table'].concat(q?.kind === 'takeaway' ? ['Payment not received'] : []);

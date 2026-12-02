@@ -158,7 +158,9 @@
           if (!(await checkLocation())) { toast(S.loc.res?.reason || 'We could not confirm you are at the café.', true); return; }
           const ref = ls.get('pbg.pending.' + T, null) || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
           ls.set('pbg.pending.' + T, ref);
-          const r = await api('order', { items: [...S.cart].map(([id, qty]) => ({ id, qty })), note: bg.querySelector('#note').value, customer: name, phone, utr, location: S.coords, client_ref: ref });
+          // a random id kept on this phone, so the waiter can see whether a later order comes from the same phone
+          let dev = ls.get('pbg.dev', null); if (!dev) { dev = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9-]/g, '').slice(0, 36); ls.set('pbg.dev', dev); }
+          const r = await api('order', { items: [...S.cart].map(([id, qty]) => ({ id, qty })), note: bg.querySelector('#note').value, customer: name, phone, utr, device: dev, location: S.coords, client_ref: ref });
           ls.set('pbg.pending.' + T, null);
           S.cart.clear(); saveCart(); S.mine = [r.order.key, ...S.mine.filter(k => k !== r.order.key)].slice(0, 10); ls.set('pbg.mine.' + T, S.mine);
           bg.remove(); drawMenu(); await loadMine(); toast(r.order.state === 'pending' ? `Order #${r.order.number} sent! A waiter will confirm it shortly.` : `Order #${r.order.number} sent to the kitchen!`); $('#mine').scrollIntoView({ behavior: 'smooth' });

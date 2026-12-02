@@ -99,6 +99,21 @@ const PB_TZ = 'Asia/Kolkata';
 File Manager → public_html → **Upload** the new zip → **Extract** → overwrite when asked → delete the zip and `install.php`.
 Your `config.php`, `license_key.php`, database, photos and settings are kept. The database upgrades itself when you next open Pixberry.
 
+### New in 3.4
+- **Split per person:** in **Settle → Split per person**, choose how many people.
+  - **Split equally**, or **By what each ate**: tap 1, 2, 3 … next to each item.
+  - Each person gets their share, which can include part of the discount and GST, and pays by their own method (Cash, UPI with their own QR, or Card). You can type each person's name.
+  - Print each person's bill. The full bill shows who paid what.
+- **Same guests or new guests?** When a table already has a bill and another QR order arrives, Table orders shows whether it came from the **same phone**, so it's likely the same guests, or a **different phone**, so the waiter should check at the table.
+  - The waiter picks **Add to Bill #…** or **New guests: separate bill**. A table can now hold several bills (Group 1, Group 2…).
+  - In POS, choose the bill for the table or start a separate one.
+  - The table shows "needs cleaning" only after every group has paid.
+- **Loud alert sounds:**
+  - **Waiter devices** ring like a phone (with vibration) for every new QR order, repeating every 15 seconds until it's confirmed.
+  - **Kitchen screens** play a ding-dong bell for every new KOT, repeating every 20 seconds until someone presses Start.
+  - On/off, repeat and volume can be set on each device, with a **Test** button.
+  - Tap the screen once after opening Pixberry; browsers only allow sound after a tap.
+
 ### New in 3.3
 - **One folder, no sub-folders:** every Pixberry file now sits next to `admin.php`. Before, if the `assets` folder didn't upload, the screen stayed blank.
 - **Missing-file check:** if a file is missing, the back office, guest menu and installer show a page listing exactly which one.
