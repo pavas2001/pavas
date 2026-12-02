@@ -289,7 +289,8 @@ case 'print_done':   // agent: report a job printed / failed
     q("UPDATE pb_print_jobs SET status = 'expired' WHERE status = 'pending' AND created_at < ?", [$now - 600]);     // never print a 10-minute-old bill by surprise
     q("UPDATE pb_print_jobs SET status = 'pending' WHERE status = 'sending' AND picked_at < ?", [$now - 60]);       // agent died mid-job: try again
     q('DELETE FROM pb_print_jobs WHERE created_at < ?', [$now - 86400]);
-    $jobs = q("SELECT id, printer, label, data FROM pb_print_jobs WHERE status = 'pending' ORDER BY id LIMIT 5")->fetchAll();
+    $max = max(1, min(5, (int)($_GET['max'] ?? 5)));   // small agents (ESP8266 hub) take one ticket at a time
+    $jobs = q("SELECT id, printer, label, data FROM pb_print_jobs WHERE status = 'pending' ORDER BY id LIMIT $max")->fetchAll();
     foreach ($jobs as $j) q("UPDATE pb_print_jobs SET status = 'sending', picked_at = ? WHERE id = ?", [$now, $j['id']]);
     out(['jobs' => array_map(fn($j) => ['id' => (int)$j['id'], 'printer' => $j['printer'], 'label' => $j['label'], 'data' => $j['data']], $jobs), 'poll' => 2]);
 
