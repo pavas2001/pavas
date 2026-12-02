@@ -93,6 +93,26 @@ Set `PIXBERRY_URL` if the server isn't on `http://localhost:3000`.
 
 **Firmware:** the prototype cube firmware (ESP32-C3, accelerometer, LED ring) is in [`firmware/signal-cube`](firmware/signal-cube/README.md), with parts, wiring, flashing and setup steps.
 
+## UPI pay display
+
+A small screen at the counter (an ESP32 with a 2.8-inch screen built on, roughly ₹1,000–2,000) that shows a UPI QR code:
+
+1. With no bill, it shows the café's **plain UPI QR**, like a printed "scan to pay" stand.
+2. When the cashier **bills an order**, it switches straight away to a QR with the **exact amount and bill number** filled in. The guest scans with any UPI app and just approves; nobody has to read out or type the amount. After a part payment it shows what's still due.
+3. When the payment is recorded in Pixberry, it shows a big green **PAID** tick, then goes back to the plain QR.
+
+**Setting it up:** in **Settings › Tax, charges & payments › UPI payment display**, turn it on and enter the café's UPI ID. Pair the screen in the staff app under **Cubes › Pair a new device › Pay display (UPI QR)** and enter the key into the screen over USB. Parts, flashing and setup are in [`firmware/pay-display`](firmware/pay-display/README.md).
+
+**In the POS**, an order's payment box has **📱 Show here** (the same QR on the POS screen, for when there's no display or the guest is at the till) and **🖥 Send to pay display** (to put a bill back on the display, or choose between several). Billing an order sends it to the display by itself; turn that off in Settings if you'd rather send it by hand.
+
+The money goes straight from the guest's bank to the café's; Pixberry doesn't process it. So the cashier still confirms the payment arrived and records it under **Take payment › UPI**, which is what changes the display to "PAID".
+
+| Call (with `X-Device-Key`) | When |
+| --- | --- |
+| `GET /api/device/pay?v=<version>&wait=25` | The display asks what to show. The server answers as soon as it changes, or after `wait` seconds. Returns `{ screen: "idle" \| "bill" \| "paid" \| "setup", title, subtitle, amount_text, uri, qr: { size, bits }, v, poll_s }`; `qr` is the QR already worked out, as rows of bits in hex. |
+
+**No hardware yet?** `npm run seed` prints a demo display key. Set a UPI ID in Settings, then `npm run paydisplay -- <key>` shows the display in your terminal, QR included, and follows your bills live.
+
 ## What's included
 
 | Area | Features |
@@ -110,7 +130,7 @@ Set `PIXBERRY_URL` if the server isn't on `http://localhost:3000`.
 | **Customers & loyalty** | Contact details saved only with consent; order history and favourites; preferences; points earned per ₹100 and redeemed on the bill; coupons (percent or flat, minimum order, cap, uses, expiry); feedback and ratings; repeat and regular tags. |
 | **Reports** | Today dashboard; sales by day, week or month; best and slow sellers; categories; order type and source (QR or POS); busy hours; average order; payment methods; discounts, refunds and cancellations; sales by staff; CSV exports (invoices, items, payments, daily tax summary). |
 | **Notifications & messages** | In-app alerts for new orders, ready orders, delayed orders, low stock, refunds, waiter calls and bill requests. Outgoing WhatsApp, SMS and email go through a message queue to your provider's webhook (see below). |
-| **Settings** | Café profile, logo, GSTIN; public URL; timezone; currency; opening hours and holidays (optionally blocking QR orders when closed); tax and service charge; payment types; bill design; status names; kitchen delay threshold; loyalty; messaging; multiple branches. |
+| **Settings** | Café profile, logo, GSTIN; public URL; timezone; currency; opening hours and holidays (optionally blocking QR orders when closed); tax and service charge; payment types; UPI ID and pay display; bill design; status names; kitchen delay threshold; loyalty; messaging; multiple branches. |
 | **Security & reliability** | scrypt password hashing; expiring sessions; sign-in throttling; role-based access on every API route; audit log of important changes; prices always recalculated on the server; idempotent order submits; automatic daily backup (`VACUUM INTO`) with retention; manual backup, download and full JSON export; offline queue for POS orders; service worker caching the app shell. |
 
 ## Connecting WhatsApp, SMS or email
@@ -170,20 +190,22 @@ server/
   orders.js       order engine: pricing, tax/service/discounts, stock deduction, payments, loyalty
   crud.js         generic CRUD routes with field whitelists
   signal.js       Signal requests: cubes, claiming, escalation, floor/health/stats
+  paydisplay.js   UPI pay display: UPI links, QR grid for the device, what each display shows
   push.js         lock-screen alerts (Web Push + Firebase)
-  routes/         public (QR), system, menu, pos, floor, inventory, people, reports, signal (+ device API)
+  routes/         public (QR), system, menu, pos, floor, inventory, people, reports, signal (+ device API), pay
 public/
   order/          customer ordering page (mobile)
   admin/          back office (views/*.js, one per section)
   kds/            kitchen display
   signal/         Signal counter display (index.html) and staff phone app (app.html)
-scripts/          seed, backup, restore, cube-sim (Signal Cube simulator)
+scripts/          seed, backup, restore, cube-sim (Signal Cube simulator), paydisplay-sim (pay display simulator)
 firmware/
   signal-cube/    ESP32-C3 firmware for the Signal Cube (PlatformIO)
+  pay-display/    ESP32 + TFT firmware for the UPI pay display (PlatformIO)
 mobile/           Android/iPhone store app (Capacitor)
 windows/          Windows installer: runs Pixberry as a service on the café's own PC
 Dockerfile, railway.json   cloud hosting
-test/             API + geofence tests (npm test)
+test/             API, geofence, Signal and pay display tests (npm test)
 ```
 
 Requires Node.js 22.13 or newer (it uses the built-in `node:sqlite` module).

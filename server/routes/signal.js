@@ -6,6 +6,7 @@ const { get, run, insert, update } = require('../db');
 const U = require('../util');
 const A = require('../auth');
 const S = require('../signal');
+const P = require('../paydisplay');
 
 const r = express.Router();
 const RESPOND = A.requirePerm('signal.respond', 'orders.create', 'tables.manage');
@@ -91,7 +92,7 @@ r.put('/signal/settings', MANAGE, (req, res) => {
 // Pair a cube (or hub). The key is returned once; the device sends it in X-Device-Key.
 r.post('/signal/devices', MANAGE, (req, res) => {
   const b = req.body || {};
-  const kind = b.kind === 'hub' ? 'hub' : 'cube';
+  const kind = ['hub', 'pay'].includes(b.kind) ? b.kind : 'cube';
   const tableId = b.table_id ? Number(b.table_id) : null;
   if (tableId && !get(`SELECT id FROM tables WHERE id = ? AND branch_id = ? AND active = 1`, tableId, req.branchId)) throw U.httpError(400, 'Unknown table');
   const key = `pbd_${U.token(24)}`;
@@ -180,6 +181,17 @@ device.post('/cancel', (req, res) => {
   run(`UPDATE signal_devices SET face = 'rest' WHERE id = ?`, req.device.id);
   if (n) changed(req.device.branch_id);
   res.json({ cancelled: n, ...S.cubeState(req.device) });
+});
+
+// Pay Display: long-poll for what to show. ?v=<last version>&wait=<s> returns as soon as it changes.
+device.get('/pay', async (req, res) => {
+  if (req.device.kind !== 'pay') throw U.httpError(400, 'Only payment displays use this');
+  seen(req.device, { rssi: req.query.rssi, firmware: req.query.fw });
+  const wait = Math.max(0, Math.min(30, Number(req.query.wait) || 0));
+  let closed = () => {};
+  res.on('close', () => closed()); // the device hung up (res 'close', not req: req closes once the body is read)
+  const st = await P.waitForChange(() => get('SELECT * FROM signal_devices WHERE id = ?', req.device.id), String(req.query.v || ''), wait, fn => { closed = fn; });
+  if (!res.writableEnded && !res.destroyed) res.json(st);
 });
 
 module.exports = { router: r, device };

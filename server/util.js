@@ -35,6 +35,8 @@ const DEFAULT_SETTINGS = {
   backup: { enabled: true, keep_days: 14 },
   // Pixberry Signal: table cubes, counter display and staff app
   signal: { escalate_after_s: 120, manager_after_s: 240, evening_mode: false, chime: true, language: 'en' },
+  // UPI payment display (ESP32 screen at the counter): static QR when idle, the bill's amount when billed
+  upi: { enabled: false, vpa: '', payee_name: '', merchant_code: '', show_static_when_idle: true, auto_show_on_bill: true, paid_screen_s: 8 },
 };
 
 function getSetting(key) {

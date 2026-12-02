@@ -82,9 +82,23 @@ r.put('/settings/:key', A.requirePerm('settings.manage'), (req, res) => {
     value = clean;
   }
   if (key === 'tax' && value) { value.rate = Number(value.rate) || 0; if (!['inclusive', 'exclusive'].includes(value.mode)) value.mode = 'exclusive'; }
+  if (key === 'upi') {
+    const cur = U.getSetting('upi'), v = value || {};
+    value = {
+      enabled: !!v.enabled, vpa: String(v.vpa ?? cur.vpa).trim(), payee_name: String(v.payee_name ?? cur.payee_name).trim().slice(0, 50),
+      merchant_code: String(v.merchant_code ?? cur.merchant_code).trim(),
+      show_static_when_idle: v.show_static_when_idle !== undefined ? !!v.show_static_when_idle : cur.show_static_when_idle,
+      auto_show_on_bill: v.auto_show_on_bill !== undefined ? !!v.auto_show_on_bill : cur.auto_show_on_bill,
+      paid_screen_s: Math.max(2, Math.min(60, parseInt(v.paid_screen_s ?? cur.paid_screen_s, 10) || 8)),
+    };
+    if (value.vpa && !require('../paydisplay').VPA_RE.test(value.vpa)) throw U.httpError(400, 'That UPI ID doesn\'t look right. It should look like mycafe@okaxis');
+    if (value.enabled && !value.vpa) throw U.httpError(400, 'Enter the café\'s UPI ID to turn the payment display on');
+    if (value.merchant_code && !/^\d{4}$/.test(value.merchant_code)) throw U.httpError(400, 'Merchant category code is 4 digits (leave it blank for a personal UPI ID)');
+  }
   if (key === 'timezone') { try { new Intl.DateTimeFormat('en', { timeZone: value }); } catch { throw U.httpError(400, 'Unknown timezone'); } }
   U.setSetting(key, value);
   U.audit(req.user, 'settings.update', 'settings', null, { key });
+  if (key === 'upi' || key === 'cafe' || key === 'currency') U.emit('paydisplay.updated', {});
   res.json({ ok: true, value: U.getSetting(key) });
 });
 

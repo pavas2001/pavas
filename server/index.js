@@ -45,6 +45,7 @@ function createApp() {
   api.use(require('./routes/people').router);
   api.use(require('./routes/reports').router);
   api.use(require('./routes/signal').router);
+  api.use(require('./routes/pay').router);
 
   // Live updates for staff screens (POS, tables, KDS, notifications) via Server-Sent Events
   api.get('/events', A.requireUser, (req, res) => {

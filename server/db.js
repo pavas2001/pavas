@@ -208,7 +208,7 @@ db.exec(SCHEMA);
 db.exec(`
 CREATE TABLE IF NOT EXISTS signal_devices (
   id INTEGER PRIMARY KEY, branch_id INTEGER NOT NULL REFERENCES branches(id),
-  kind TEXT NOT NULL DEFAULT 'cube',        -- cube | hub
+  kind TEXT NOT NULL DEFAULT 'cube',        -- cube | hub | pay (UPI payment display)
   name TEXT DEFAULT '', table_id INTEGER REFERENCES tables(id) ON DELETE SET NULL,
   key_hash TEXT NOT NULL UNIQUE,             -- sha256 of the device key; the key itself is shown once at pairing
   face TEXT NOT NULL DEFAULT 'rest',         -- face currently on top
@@ -239,6 +239,9 @@ addColumn('service_requests', 'claimed_by', 'INTEGER');
 addColumn('service_requests', 'claimed_at', 'TEXT');
 addColumn('service_requests', 'resolved_by', 'INTEGER');
 addColumn('service_requests', 'escalation', 'INTEGER NOT NULL DEFAULT 0'); // 0 none, 1 whole floor, 2 manager
+// Pay Display (kind = 'pay'): the bill whose UPI QR it is showing
+addColumn('signal_devices', 'pay_order_id', 'INTEGER');
+addColumn('signal_devices', 'pay_shown_at', 'TEXT');
 
 function all(sql, ...p) { return db.prepare(sql).all(...p).map(plain); }
 function get(sql, ...p) { const r = db.prepare(sql).get(...p); return r ? plain(r) : null; }

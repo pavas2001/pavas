@@ -15,6 +15,7 @@ const demoPw = process.env.DEMO_PASSWORD || 'pixberry123';
 
 let adminPw = null;
 const cubeKeys = [];
+let payKey = null;
 const { hashKey } = require('../server/signal');
 tx(() => {
   adminPw = bootstrap();
@@ -38,6 +39,9 @@ tx(() => {
     insert('signal_devices', { branch_id: B, kind: 'cube', table_id: tid, key_hash: hashKey(key), battery: [82, 74, 91, 18, 66, 88, 79, 57][i - 1], on_coaster: 1, rssi: -55 - i, firmware: '1.0.0', last_seen: now });
     cubeKeys.push([`T${i}`, key]);
   }
+  // A UPI pay display at the counter (UPI itself stays off until you enter the café's real UPI ID in Settings)
+  payKey = `pbd_${token(24)}`;
+  insert('signal_devices', { branch_id: B, kind: 'pay', name: 'Counter pay display', key_hash: hashKey(payKey), firmware: '1.0.0' });
 
   const cat = {};
   [['Breakfast', 'Served 7–11:30', '07:00', '11:30'], ['Coffee', 'Single-origin espresso & brews'], ['Cold drinks'], ['Sandwiches & bowls'], ['Desserts']]
@@ -98,4 +102,5 @@ console.log(`  Café location set to ${lat}, ${lng} with a 150 m ordering radius
 console.log(`  Demo staff logins (password "${demoPw}"): manager, cashier, waiter, kitchen`);
 console.log('  Demo Signal Cube keys (try: npm run cube -- <key> water):');
 for (const [t, k] of cubeKeys) console.log(`    ${t}  ${k}`);
+if (payKey) console.log(`  Demo pay display key (try: npm run paydisplay -- ${payKey}); set your UPI ID in Settings › Tax, charges & payments first`);
 console.log(adminPw ? `  Admin login: "admin" / "${adminPw}" — change it after signing in.` : '  Admin login: "admin" — password from first start (or ADMIN_PASSWORD).');

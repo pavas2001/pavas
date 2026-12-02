@@ -203,15 +203,15 @@ function cubesTab() {
   const m = me();
   const tables = S.board.tables;
   const opts = sel => `<option value="">No table</option>${tables.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}`;
-  const pair = m.can_manage ? `<div class="card"><div class="item" style="display:grid;gap:10px"><span><b>Pair a new cube</b><small>Choose its table. You'll get a key to enter into the cube.</small></span>
-      <div class="row2"><select class="sel" id="pairTable">${opts(null)}</select><button class="act" data-a="pair">Pair cube</button></div></div></div>` : '';
-  if (!S.devices.length) return `${pair}<div class="empty">No cubes paired yet.</div>`;
+  const pair = m.can_manage ? `<div class="card"><div class="item" style="display:grid;gap:10px"><span><b>Pair a new device</b><small>A cube goes on a table. A pay display (UPI QR screen) usually goes on the counter: leave it on "No table". You'll get a key to enter into the device.</small></span>
+      <div class="row2"><select class="sel" id="pairKind" aria-label="Device"><option value="cube">Signal Cube</option><option value="pay">Pay display (UPI QR)</option></select><select class="sel" id="pairTable" aria-label="Table">${opts(null)}</select><button class="act" data-a="pair">Pair</button></div></div></div>` : '';
+  if (!S.devices.length) return `${pair}<div class="empty">No devices paired yet.</div>`;
   return pair + S.devices.map(d => {
     const warn = d.problems.map(p => ({ offline: 'Offline', off_coaster: 'Off coaster', low_battery: 'Low battery' }[p])).join(' · ');
     const batt = d.battery ?? 0;
-    return `<div class="cube ${d.problems.length ? 'bad' : ''}"><div class="h"><b>${d.kind === 'hub' ? 'Signal Hub' : esc(d.table_label || 'No table')}</b><span style="font-variant-numeric:tabular-nums">${d.battery != null ? `${batt}%` : '—'}</span></div>
+    return `<div class="cube ${d.problems.length ? 'bad' : ''}"><div class="h"><b>${d.kind === 'hub' ? 'Signal Hub' : d.kind === 'pay' ? `Pay display · ${esc(d.table_label || 'counter')}` : esc(d.table_label || 'No table')}</b><span style="font-variant-numeric:tabular-nums">${d.battery != null ? `${batt}%` : '—'}</span></div>
       <div class="batt"><i class="${batt < 25 ? 'low' : ''}" style="width:${batt}%"></i></div>
-      <small class="${warn ? 'warn' : ''}">${warn || `On coaster${d.rssi != null ? ` · signal ${d.rssi} dBm` : ''}`}${d.last_seen ? ` · seen ${mmss(ageS(d.last_seen))} ago` : ''}</small>
+      <small class="${warn ? 'warn' : ''}">${warn || `${d.kind === 'pay' ? 'Online' : 'On coaster'}${d.rssi != null ? ` · signal ${d.rssi} dBm` : ''}`}${d.last_seen ? ` · seen ${mmss(ageS(d.last_seen))} ago` : ''}</small>
       ${m.can_manage ? `<div class="row2"><select class="sel" data-a="move" data-id="${d.id}" aria-label="Table">${opts(d.table_id)}</select><button class="btn2 danger" style="padding:8px 12px" data-a="remove" data-id="${d.id}">Remove</button></div>` : ''}</div>`;
   }).join('');
 }
@@ -270,7 +270,7 @@ document.addEventListener('click', async e => {
   else if (a === 'close') { S.sheet = null; drawSheet(); }
   else if (a === 'pair') {
     const tid = $('#pairTable').value;
-    try { const r = await api('POST', '/signal/devices', { kind: 'cube', table_id: tid ? Number(tid) : null }); S.newKey = r.key; S.devices = await api('GET', '/signal/devices'); render(); }
+    try { const r = await api('POST', '/signal/devices', { kind: $('#pairKind').value, table_id: tid ? Number(tid) : null }); S.newKey = r.key; S.devices = await api('GET', '/signal/devices'); render(); }
     catch (err) { toast(err.message, 'bad'); }
   }
   else if (a === 'copykey') { try { await navigator.clipboard.writeText(S.newKey); toast('Key copied', 'ok'); } catch { const r = document.createRange(); r.selectNodeContents($('#keytxt')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Key selected. Copy it from the menu.'); } }

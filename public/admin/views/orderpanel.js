@@ -62,7 +62,8 @@ export async function openOrder(id, { onChange } = {}) {
     return `<div style="margin-top:12px"><label>Take payment</label>
       <div class="row"><input id="payAmt" type="number" step="0.01" min="0" value="${rupees(o.balance)}" style="width:120px"><input id="payRef" placeholder="Ref / UPI txn (optional)" class="grow" style="width:auto"></div>
       <div class="row" style="margin-top:8px">${methods.map(mt => `<button class="btn ${mt === 'cash' ? 'primary' : ''}" data-pay="${esc(mt)}">${esc(mt.toUpperCase())}</button>`).join('')}</div>
-      <div class="row" style="margin-top:8px"><span class="faint">Split equally:</span>${[2, 3, 4].map(n => `<button class="btn sm ghost" data-ways="${n}">÷${n}</button>`).join('')}</div></div>`;
+      <div class="row" style="margin-top:8px"><span class="faint">Split equally:</span>${[2, 3, 4].map(n => `<button class="btn sm ghost" data-ways="${n}">÷${n}</button>`).join('')}</div>
+      ${settings.upi?.enabled && o.balance > 0 ? `<div class="row" style="margin-top:8px"><span class="faint">UPI QR for ${money(o.balance)}:</span><button class="btn sm" data-act="upi-screen">📱 Show here</button><button class="btn sm" data-act="upi-display">🖥 Send to pay display</button></div>` : ''}</div>`;
   }
 
   m.body.addEventListener('click', async e => {
@@ -90,7 +91,25 @@ export async function openOrder(id, { onChange } = {}) {
       if (cn) { const reason = await confirmBox('Cancel item', 'This removes the item from the bill and tells the kitchen.', { input: 'Reason', label: 'Cancel item' }); if (reason) changed(await api('POST', `/orders/${o.id}/items/${cn.dataset.cancel}/cancel`, { reason })); return; }
       const act = t.closest('[data-act]')?.dataset.act;
       if (!act) return;
-      if (act === 'bill') changed(await api('POST', `/orders/${o.id}/bill`));
+      if (act === 'bill') { const r = await api('POST', `/orders/${o.id}/bill`); if (r.pay_display?.length) toast('UPI QR is on the pay display', 'ok'); changed(r); }
+      if (act === 'upi-display') {
+        const { displays } = await api('GET', '/pay/displays');
+        if (!displays.length) return toast('No pay display paired yet. Pair one in the staff app under Cubes › Pair a new device.', 'bad');
+        const send = async device_id => { await api('POST', `/orders/${o.id}/pay-display`, device_id ? { device_id } : {}); toast(`QR for ${money(o.balance)} sent to the pay display`, 'ok'); };
+        if (displays.length === 1) return send(displays[0].id);
+        modal({ title: 'Send to which display?', body: `<div class="field"><label>Display</label><select id="pdSel">${displays.map(d => `<option value="${d.id}">${esc(d.name || 'Pay display')} · ${esc(d.table_label ? `table ${d.table_label}` : 'counter')}${d.offline ? ' (offline)' : ''}${d.pay_order_number ? ` · showing #${d.pay_order_number}` : ''}</option>`).join('')}</select></div>`,
+          actions: [{ label: 'Cancel' }, { label: 'Send', kind: 'primary', onClick: async ({ el }) => send(Number(el.querySelector('#pdSel').value)) }] });
+      }
+      if (act === 'upi-screen') {
+        const q = await api('GET', `/orders/${o.id}/upi-qr`);
+        modal({ title: `Scan to pay ${money(q.amount)}`, body: `<div style="max-width:320px;margin:0 auto;background:#fff;border-radius:12px;padding:8px">${q.svg}</div>
+          <p class="muted" style="text-align:center;margin-top:8px">Any UPI app · ${esc(settings.upi.vpa)}</p>
+          <div class="field"><label>UPI reference / UTR (optional)</label><input id="upiRef" placeholder="From the guest's payment screen"></div>`,
+          actions: [{ label: 'Close' }, { label: `Paid ${money(q.amount)} by UPI`, kind: 'primary', onClick: async ({ el }) => {
+            const r = await api('POST', `/orders/${o.id}/payments`, { method: 'upi', amount: q.amount, reference: el.querySelector('#upiRef').value });
+            toast(r.order.status === 'paid' ? `Paid in full · ${r.order.invoice_no}` : `Balance ${money(r.order.balance)}`, 'ok'); changed(r.order);
+          } }] });
+      }
       if (act === 'cancel') { const reason = await confirmBox(`Cancel order #${o.number}`, 'The whole order will be cancelled and stock returned.', { input: 'Reason', label: 'Cancel order' }); if (reason) changed(await api('POST', `/orders/${o.id}/cancel`, { reason })); }
       if (act === 'refund') {
         modal({ title: 'Refund', body: `<div class="grid g2"><div class="field"><label>Amount</label><input id="ra" type="number" step="0.01" value="${rupees(o.paid - o.refunded)}"></div><div class="field"><label>Method</label><select id="rm">${(settings.payment_methods || []).map(x => `<option>${esc(x)}</option>`).join('')}</select></div><div class="field" style="grid-column:1/-1"><label>Reason *</label><input id="rr"></div></div>`,

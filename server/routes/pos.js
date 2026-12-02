@@ -5,6 +5,7 @@ const { all, get, run, insert, update, tx } = require('../db');
 const U = require('../util');
 const A = require('../auth');
 const O = require('../orders');
+const P = require('../paydisplay');
 
 const r = express.Router();
 
@@ -111,7 +112,11 @@ r.post('/orders/:id/bill', A.requirePerm('orders.create', 'payments.take'), (req
   run(`UPDATE orders SET status = 'billed' WHERE id = ?`, o.id);
   if (o.table_id) run(`UPDATE tables SET status = 'bill_requested' WHERE id = ?`, o.table_id);
   U.emit('order.updated', { order_id: o.id, branch_id: o.branch_id });
-  res.json(O.getOrder(o.id));
+  const after = O.getOrder(o.id);
+  // Put the bill's UPI QR on the payment display straight away, if there is one
+  const upi = U.getSetting('upi');
+  if (upi.auto_show_on_bill && P.isReady(upi) && after.balance > 0) { try { after.pay_display = P.show(after); } catch { /* no display paired */ } }
+  res.json(after);
 });
 
 // Payments (partial payments supported; order closes automatically when fully paid)

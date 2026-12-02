@@ -31,7 +31,9 @@ export async function render(el, [initialTab]) {
     } else if (tab === 'tax') {
       c.innerHTML = section('Tax', fieldsHtml(taxDefs, S.tax), 'tax', 'Inclusive: menu prices already include tax. Exclusive: tax is added on the bill. “Split” shows CGST + SGST halves.') +
         section('Service charge', fieldsHtml(scDefs, S.service_charge), 'service_charge') +
-        section('Rounding & payment types', fieldsHtml([{ name: 'rounding', label: 'Round bills to the nearest whole rupee', type: 'checkbox', span: 1 }, { name: 'payment_methods', label: 'Payment types (comma separated)', span: 1, hint: 'e.g. cash, upi, card, wallet, zomato' }], { rounding: S.rounding, payment_methods: S.payment_methods.join(', ') }), 'payments');
+        section('Rounding & payment types', fieldsHtml([{ name: 'rounding', label: 'Round bills to the nearest whole rupee', type: 'checkbox', span: 1 }, { name: 'payment_methods', label: 'Payment types (comma separated)', span: 1, hint: 'e.g. cash, upi, card, wallet, zomato' }], { rounding: S.rounding, payment_methods: S.payment_methods.join(', ') }), 'payments') +
+        section('UPI payment display', fieldsHtml(upiDefs, S.upi), 'upi',
+          'A small screen at the counter (ESP32 + display) shows your UPI QR. When you bill an order, it switches to a QR with the exact amount and bill number filled in; when the payment is recorded it shows a tick. Pair the screen in the staff app under <b>Cubes › Pair a new device › Pay display</b>. Without a screen, use <b>📱 Show here</b> on any order to show the same QR on this screen.');
     } else if (tab === 'receipt') {
       c.innerHTML = section('Bill & receipt', fieldsHtml(receiptDefs, S.receipt), 'receipt', 'Open any paid order and use “Print bill” to preview.');
     } else if (tab === 'kitchen') {
@@ -120,6 +122,9 @@ export async function render(el, [initialTab]) {
   const regionDefs = [{ name: 'public_url', label: 'Public URL for QR codes', span: 1, placeholder: 'https://order.mycafe.in' }, { name: 'timezone', label: 'Time zone', placeholder: 'Asia/Kolkata' }, { name: 'currency_symbol', label: 'Currency symbol' }, { name: 'currency_code', label: 'Currency code' }];
   const taxDefs = [{ name: 'enabled', label: 'Charge tax', type: 'checkbox' }, { name: 'label', label: 'Tax name', placeholder: 'GST' }, { name: 'rate', label: 'Rate (%)', type: 'number', step: '0.01' }, { name: 'mode', label: 'Prices are', type: 'select', options: [['exclusive', 'Exclusive of tax (add on bill)'], ['inclusive', 'Inclusive of tax']] }, { name: 'split', label: 'Show as CGST + SGST', type: 'checkbox' }];
   const scDefs = [{ name: 'enabled', label: 'Add a service charge', type: 'checkbox' }, { name: 'percent', label: 'Percent', type: 'number', step: '0.1' }, { name: 'dine_in_only', label: 'Dine-in orders only', type: 'checkbox' }];
+  const upiDefs = [{ name: 'enabled', label: 'Turn on UPI QR payments', type: 'checkbox', span: 1 }, { name: 'vpa', label: 'Café UPI ID', placeholder: 'mycafe@okaxis' }, { name: 'payee_name', label: 'Name shown in the UPI app', placeholder: 'Pixberry Café' },
+    { name: 'merchant_code', label: 'Merchant category code (merchant UPI IDs only)', placeholder: 'e.g. 5814; leave blank for a personal UPI ID' }, { name: 'paid_screen_s', label: 'Show “Paid” for (seconds)', type: 'number' },
+    { name: 'auto_show_on_bill', label: 'Show the bill on the display as soon as it is billed', type: 'checkbox', span: 1 }, { name: 'show_static_when_idle', label: 'Show the plain UPI QR (no amount) when there is no bill', type: 'checkbox', span: 1 }];
   const receiptDefs = [{ name: 'header', label: 'Header text', span: 1 }, { name: 'footer', label: 'Footer text', span: 1 }, { name: 'show_logo', label: 'Show logo', type: 'checkbox' }, { name: 'show_gstin', label: 'Show GSTIN', type: 'checkbox' }, { name: 'paper', label: 'Paper', type: 'select', options: [['80mm', '80 mm thermal'], ['58mm', '58 mm thermal'], ['a4', 'A4 / letter']] }];
   const branchDefs = [
     { name: 'name', label: 'Branch name', required: true }, { name: 'phone', label: 'Phone' }, { name: 'address', label: 'Address', span: 1 },
@@ -142,6 +147,7 @@ export async function render(el, [initialTab]) {
         if (key === 'tax') await save('tax', readFields(form, taxDefs));
         if (key === 'service_charge') await save('service_charge', readFields(form, scDefs));
         if (key === 'payments') { const d = readFields(form, [{ name: 'rounding', type: 'checkbox' }, { name: 'payment_methods' }]); await save('rounding', d.rounding); await save('payment_methods', d.payment_methods.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)); }
+        if (key === 'upi') await save('upi', readFields(form, upiDefs));
         if (key === 'receipt') await save('receipt', readFields(form, receiptDefs));
         if (key === 'order_status_labels') await save(key, readFields(form, ['new', 'preparing', 'ready', 'served'].map(k => ({ name: k }))));
         if (key === 'kds') await save('kds', readFields(form, [{ name: 'delay_minutes', type: 'number' }, { name: 'sound', type: 'checkbox' }]));
