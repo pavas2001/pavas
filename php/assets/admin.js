@@ -42,6 +42,7 @@
     setup: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15.6H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     subscription: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/><path d="m15 14 1.5 1.5L19 13"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    printers: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/><path d="M18 12h.01"/>',
     print: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
     wa: '<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.5-1.5-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2z"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -63,7 +64,7 @@
   const VIEWS = [
     ['dashboard', 'Home', 'sales', 'Run'], ['tableorders', 'Table orders', 'waiter', 'Run'], ['pos', 'Take order / POS', 'waiter', 'Run'], ['floor', 'Tables', 'waiter', 'Run'],
     ['kitchen', 'Kitchen', 'kitchen', 'Run'], ['bills', 'Bills & history', 'counter', 'Run'],
-    ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'],
+    ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'], ['printers', 'Printer setup', 'kitchen', 'Manage'],
     ['reports', 'Reports', 'sales', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
     ['customize', 'Customize', 'dev', 'Developer'],
   ];
@@ -100,7 +101,7 @@
     $('#side').classList.remove('open');
     cleanup.forEach(f => f()); cleanup = [];
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
-    ({ dashboard, tableorders, pos, floor, kitchen, bills, menu, stock, customers, reports, qr, imports, setup, subscription, customize })[view === 'import' ? 'imports' : view]();
+    ({ dashboard, tableorders, pos, floor, kitchen, bills, menu, stock, customers, reports, qr, printers, imports, setup, subscription, customize })[view === 'import' ? 'imports' : view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
@@ -170,6 +171,7 @@
     if (seenNew && [...fresh].some(k => !seenNew.has(k))) { chime(); if (view !== 'kitchen' && ME.user.role === 'kitchen') toast('New order for the kitchen'); }
     seenNew = fresh;
     setB('kitchen', fresh.size);
+    printIncoming(orders);
     try {
       const { calls, qr } = await api('calls');
       if (lastCalls !== null && calls > lastCalls) { chime(); if (view !== 'floor') toast('A table is calling: see Tables'); }
@@ -264,6 +266,130 @@
     };
     return arrange('kot', c, parts, { title: 'h', where: 'h', info: 'h', items: 'it', note: 'n' });
   }
+  // ---------- printers on THIS device: browser dialog, direct USB (WebUSB) or USB-serial (Web Serial), ESC/POS ----------
+  const PRN_DEFAULT = {
+    bill: { mode: 'browser', dev: null, baud: 9600, cols: 48, cut: true, drawer: false, qr: true, copies: 1, rupee: 'Rs.' },
+    kot: { mode: 'browser', dev: null, baud: 9600, cols: 48, cut: true, big: true, copies: 1, rupee: 'Rs.' },
+    auto: { kot: store.get('pb.autoKot', false), kot_confirm: store.get('pb.autoKot', false), kot_incoming: false, bill: false },
+  };
+  const prn = () => { const v = store.get('pb.printers', {}); return { bill: { ...PRN_DEFAULT.bill, ...(v.bill || {}) }, kot: { ...PRN_DEFAULT.kot, ...(v.kot || {}) }, auto: { ...PRN_DEFAULT.auto, ...(v.auto || {}) } }; };
+  const prnSave = v => store.set('pb.printers', v);
+  const ESC = {
+    init: [0x1b, 0x40], left: [0x1b, 0x61, 0], center: [0x1b, 0x61, 1], right: [0x1b, 0x61, 2], bold: on => [0x1b, 0x45, on ? 1 : 0],
+    size: n => [0x1d, 0x21, n],   // 0 normal, 0x01 tall, 0x10 wide, 0x11 both
+    feed: n => [0x1b, 0x64, n], cut: [0x1d, 0x56, 0x42, 0x00], drawer: [0x1b, 0x70, 0x00, 0x19, 0xfa],
+    qr: text => { const d = [...new TextEncoder().encode(text)], n = d.length + 3;
+      return [0x1d, 0x28, 0x6b, 4, 0, 0x31, 0x41, 0x32, 0, 0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x43, 6, 0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x45, 0x30,
+        0x1d, 0x28, 0x6b, n & 0xff, n >> 8, 0x31, 0x50, 0x30, ...d, 0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30]; },
+  };
+  // printers know plain letters only: ₹ → "Rs.", accents dropped, fancy dashes → "-"
+  const plain = (t, c) => String(t ?? '').replace(/₹/g, c.rupee || '').replace(/[×✕]/g, 'x').replace(/[·•]/g, '-').replace(/[—–−]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e\n]/g, '');
+  class Ticket {
+    constructor(c) { this.c = c; this.b = [...ESC.init]; this.cols = Number(c.cols) || 48; }
+    raw(a) { this.b.push(...a); return this; }
+    text(t) { this.b.push(...new TextEncoder().encode(plain(t, this.c))); return this; }
+    ln(t = '') { return this.text(t + '\n'); }
+    wrap(t, w = this.cols) { const out = []; let line = ''; for (const word of plain(t, this.c).split(/\s+/)) { if (!word) continue; if ((line + ' ' + word).trim().length > w) { if (line) out.push(line); line = word.length > w ? word.slice(0, w) : word; } else line = (line + ' ' + word).trim(); } if (line) out.push(line); return out.length ? out : ['']; }
+    pair(l, r, w = this.cols) { l = plain(l, this.c); r = plain(r, this.c); const room = w - r.length - 1; const ls = this.wrap(l, Math.max(4, room)); ls.forEach((x, i) => this.ln(i === ls.length - 1 ? x + ' '.repeat(Math.max(1, w - x.length - r.length)) + r : x)); return this; }
+    rule() { return this.ln('-'.repeat(this.cols)); }
+    bytes() { return new Uint8Array(this.b); }
+  }
+  const m2 = n => money2(n);
+  function escBill(o, c) {
+    const pc = printCfg('bill'), b = ME.bill || {}, gst = ME.gst || {}, T = new Ticket(c);
+    const parts = {
+      header: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln(ME.cafe).raw(ESC.size(0)).raw(ESC.bold(false)),
+      address: () => { if (!(b.address || b.phone || b.gstin)) return false; T.raw(ESC.center); if (b.address) T.wrap(b.address).forEach(l => T.ln(l)); if (b.phone) T.ln('Ph: ' + b.phone); if (b.gstin) T.ln('GSTIN: ' + b.gstin); },
+      title: () => { if (!pc.title) return false; T.raw(ESC.center).raw(ESC.bold(true)).ln(pc.title).raw(ESC.bold(false)); },
+      info: () => { T.raw(ESC.left).pair('Bill #' + o.number, fmtDate(o.created_at)).pair(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table : ''), o.paid ? 'PAID' : 'UNPAID'); },
+      customer: () => { if (!(o.customer || o.phone)) return false; T.raw(ESC.left).ln([o.customer, o.phone].filter(Boolean).join(' ')); },
+      items: () => { T.raw(ESC.left);
+        if (pc.item_style === 'one_line') { T.pair('Item', 'Qty      Amt'); o.items.forEach(l => T.pair(l.name, String(l.qty).padStart(3) + ' ' + m2(l.qty * l.price).padStart(Math.max(8, T.cols > 40 ? 10 : 8)))); }
+        else o.items.forEach(l => { T.wrap(l.name).forEach(x => T.ln(x)); T.pair('  ' + l.qty + ' x ' + m2(l.price), m2(l.qty * l.price)); }); },
+      totals: () => { T.raw(ESC.left).pair('Subtotal', m2(o.sub)); if (o.discount) T.pair('Discount', '-' + m2(o.discount));
+        if (o.tax) { if (pc.gst_split) { T.pair(`CGST ${gst.rate / 2}%`, m2(halves(o.tax)[0])).pair(`SGST ${gst.rate / 2}%`, m2(halves(o.tax)[1])); } else T.pair(`GST ${gst.rate}%`, m2(o.tax)); }
+        T.raw(ESC.bold(true)).raw(ESC.size(0x01)).pair('TOTAL', m2(o.total)).raw(ESC.size(0)).raw(ESC.bold(false)); if (gst.mode === 'inclusive') T.ln('(prices include GST)'); },
+      payments: () => { if (!(o.payments || []).length) return false; T.raw(ESC.left); o.payments.forEach(p => T.pair('Paid - ' + p.method, m2(p.amount))); },
+      upi: () => { if (o.paid || !ME.upi_id || !c.qr) return false; T.raw(ESC.center).ln('Scan to pay by UPI').raw(ESC.qr(upiUri(o))).ln().ln(ME.upi_id); },
+      footer: () => { T.raw(ESC.center).wrap(b.footer || 'Thank you!').forEach(l => T.ln(l)); },
+      logo: () => false,
+    };
+    const groups = { header: 'h', address: 'h', title: 'h', info: 'i', customer: 'i', items: 'it', totals: 't', payments: 't', upi: 'u', footer: 'f' };
+    let last = null;
+    for (const k of pc.sections) { if ((pc.hidden || []).includes(k) || !parts[k]) continue; const mark = T.b.length; if (last && groups[k] !== last) T.raw(ESC.left).rule();
+      if (parts[k]() === false) { T.b.length = mark; continue; } last = groups[k]; }
+    return T;
+  }
+  function escKot(o, kotNo, c) {
+    const pc = printCfg('kot'), T = new Ticket(c), lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo), big = c.big;
+    const parts = {
+      title: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln(`${pc.title || 'KOT'} ${kotNo || ''}`.trim()).raw(ESC.size(0)).raw(ESC.bold(false)),
+      where: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x01)).ln(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table : '')).raw(ESC.size(0)).raw(ESC.bold(false)),
+      info: () => T.raw(ESC.center).ln(`Order #${o.number} - ${fmtTime(new Date().toISOString())}`),
+      items: () => { T.raw(ESC.left); lines.forEach(l => { const w = big ? Math.floor(T.cols / 2) : T.cols; T.raw(ESC.bold(true)).raw(ESC.size(big ? 0x11 : 0));
+          T.wrap(`${l.qty} x ${l.name}`, w).forEach(x => T.ln(x)); T.raw(ESC.size(0)).raw(ESC.bold(false));
+          if (pc.prices) T.ln('    ' + m2(l.qty * l.price)); if (l.note) T.ln('  - ' + l.note); }); },
+      note: () => { if (!o.note) return false; T.raw(ESC.left).raw(ESC.bold(true)).text('Note: ').raw(ESC.bold(false)).wrap(o.note).forEach(x => T.ln(x)); },
+    };
+    const groups = { title: 'h', where: 'h', info: 'h', items: 'it', note: 'n' };
+    let last = null;
+    for (const k of pc.sections) { if ((pc.hidden || []).includes(k) || !parts[k]) continue; const mark = T.b.length; if (last && groups[k] !== last) T.raw(ESC.left).rule();
+      if (parts[k]() === false) { T.b.length = mark; continue; } last = groups[k]; }
+    return T;
+  }
+  const finish = (T, c, drawer) => { T.raw(ESC.feed(4)); if (c.cut) T.raw(ESC.cut); if (drawer) T.raw(ESC.drawer); const one = T.bytes(), n = Math.max(1, Math.min(3, Number(c.copies) || 1)), all = new Uint8Array(one.length * n); for (let i = 0; i < n; i++) all.set(one, i * one.length); return all; };
+  const ports = {};
+  const devKey = d => d ? `${d.vendorId}:${d.productId}:${d.serialNumber || ''}` : '';
+  async function usbFind(sel) { if (!navigator.usb) throw new Error('Direct USB printing needs Chrome or Edge (on Windows, Mac, ChromeOS or Android).'); const ds = await navigator.usb.getDevices();
+    return ds.find(d => d.vendorId === sel.vendorId && d.productId === sel.productId && (!sel.serialNumber || d.serialNumber === sel.serialNumber)); }
+  async function sendUsb(sel, bytes) {
+    const d = sel && await usbFind(sel); if (!d) throw new Error('The USB printer is not connected. Plug it in, then open Printer setup and press Connect.');
+    try {
+      if (!d.opened) await d.open();
+      if (d.configuration === null) await d.selectConfiguration(1);
+      let ep = null, iface = null;
+      for (const i of d.configuration.interfaces) for (const alt of i.alternates) { const e = alt.endpoints.find(x => x.direction === 'out' && x.type === 'bulk'); if (e && !ep) { ep = e; iface = i; } }
+      if (!ep) throw new Error('This USB device has no printer connection. Choose the right device in Printer setup.');
+      if (!iface.claimed) await d.claimInterface(iface.interfaceNumber);
+      for (let i = 0; i < bytes.length; i += 4096) await d.transferOut(ep.endpointNumber, bytes.slice(i, i + 4096));
+    } catch (e) {
+      if (/claim|access|security|denied/i.test(e.message || e.name)) throw new Error("This computer's printer driver is holding the printer, so the browser can't use it directly. Use Browser print, or see the Windows tip in Printer setup.");
+      throw e;
+    }
+  }
+  async function sendSerial(sel, baud, bytes) {
+    if (!navigator.serial) throw new Error('USB-serial printing needs Chrome or Edge on a computer.');
+    const ps = await navigator.serial.getPorts(); const port = ps.find(p => { const i = p.getInfo(); return i.usbVendorId === sel?.vendorId && i.usbProductId === sel?.productId; }) || (ps.length === 1 ? ps[0] : null);
+    if (!port) throw new Error('The printer port is not connected. Open Printer setup and choose the COM port again.');
+    if (!port.readable && !port.writable) await port.open({ baudRate: Number(baud) || 9600 });
+    const w = port.writable.getWriter(); try { await w.write(bytes); } finally { w.releaseLock(); }
+  }
+  const cdev = c => c.dev && c.dev.via === c.mode ? c.dev : null;
+  async function sendTo(c, bytes) { if (c.mode === 'usb') return sendUsb(cdev(c), bytes); if (c.mode === 'serial') return sendSerial(cdev(c), c.baud, bytes); }
+  async function printBill(o, { auto } = {}) {
+    const c = prn().bill;
+    if (c.mode === 'browser') return printHtml(billHtml(o));
+    try { await sendTo(c, finish(escBill(o, c), c, c.drawer && o.paid)); if (!auto) toast('Bill sent to the printer', 'ok'); }
+    catch (e) { toast(e.message, 'bad'); if (!auto) printHtml(billHtml(o)); }
+  }
+  async function printKot(o, kotNo, { auto } = {}) {
+    const c = prn().kot;
+    if (c.mode === 'browser') return printHtml(kotHtml(o, kotNo));
+    try { await sendTo(c, finish(escKot(o, kotNo, c), c, false)); if (!auto) toast('KOT sent to the printer', 'ok'); }
+    catch (e) { toast('KOT printer: ' + e.message, 'bad'); if (!auto) printHtml(kotHtml(o, kotNo)); }
+  }
+  // kitchen computer: print each new KOT that arrives on its screen once (remembered across reloads)
+  const kotDone = () => new Set(store.get('pb.kotPrinted', []));
+  const kotMark = keys => { const s = [...kotDone(), ...keys]; store.set('pb.kotPrinted', s.slice(-400)); };
+  function printIncoming(orders) {
+    if (!prn().auto.kot_incoming) return;
+    const done = kotDone(), todo = tickets(orders).filter(x => x.st === 'new' && !done.has(x.o.id + ':' + x.kot));
+    if (!todo.length) return;
+    kotMark(todo.map(x => x.o.id + ':' + x.kot));
+    todo.forEach(x => printKot(x.o, x.kot, { auto: true }));
+  }
+
   function waLink(o) {
     const text = `${ME.cafe}\nBill #${o.number} · ${fmtDate(o.created_at)}\n` + o.items.map(l => `${l.qty} × ${l.name} — ${money2(l.qty * l.price)}`).join('\n') +
       `\n${o.discount ? `Discount: −${money2(o.discount)}\n` : ''}GST: ${money2(o.tax)}\nTotal: ${money2(o.total)}${o.paid ? ' (paid)' : ''}` +
@@ -439,7 +565,7 @@
       const o = await api('pos_order', body);
       if ((body.phone || body.customer) && (o.phone !== body.phone.replace(/\D/g, '').slice(-10) || o.customer !== body.customer)) await api('order_customer', { id: o.id, phone: body.phone, customer: body.customer }).catch(() => {});
       S.order = o; S.cart.clear();
-      if (!silent) { toast(`KOT ${o.kot} sent to the kitchen · Bill #${o.number}`, 'ok'); if (store.get('pb.autoKot', false)) printHtml(kotHtml(o, o.kot)); }
+      if (!silent) { toast(`KOT ${o.kot} sent to the kitchen · Bill #${o.number}`, 'ok'); if (prn().auto.kot) printKot(o, o.kot, { auto: true }); }
       ITEMS = await api('items').catch(() => ITEMS); refreshOrders().catch(() => {});
       return o;
     };
@@ -458,8 +584,8 @@
       const dt = t.closest('[data-dt]'); if (dt) { S.discType = dt.dataset.dt; drawTicket(); return; }
       if (t.closest('#kotBtn')) { await sendKot(); drawTiles(); drawTicket(); return; }
       if (t.closest('#payBtn')) { const o = await sendKot({ silent: S.cart.size === 0 }); if (o) settle(o, S._disc, () => { openPos({ kind: S.kind }); }); return; }
-      if (t.closest('#pPrint')) { printHtml(billHtml(S.order)); return; }
-      if (t.closest('#pKot')) { printHtml(kotHtml(S.order, S.order.kot)); return; }
+      if (t.closest('#pPrint')) { printBill(S.order); return; }
+      if (t.closest('#pKot')) { printKot(S.order, S.order.kot); return; }
       if (t.closest('#pClear')) { openPos({ kind: S.kind }); return; }
     }));
     v.addEventListener('change', e => {
@@ -508,7 +634,8 @@
           m.close(); refreshOrders().catch(() => {});
           const done2 = modal(`<h2>Paid ✓</h2><p class="banner ok">Bill #${o.number} settled · ${money2(r.order.total)}${r.change ? ` · give back <b>${money2(r.change)}</b> change` : ''}</p>
             <div class="row"><button class="btn violet" id="dPrint">${icon('print')} Print bill</button>${r.order.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Send on WhatsApp</a>` : `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Share on WhatsApp</a>`}<button class="btn primary" data-close>Done</button></div>`);
-          $('#dPrint', done2.el).onclick = () => printHtml(billHtml(r.order));
+          $('#dPrint', done2.el).onclick = () => printBill(r.order);
+          if (prn().auto.bill) printBill(r.order, { auto: true });
           done && done();
         } finally { e.target.disabled = false; }
       }
@@ -557,8 +684,8 @@
 
   // =========================================================== KITCHEN
   function kitchen() {
-    $('#view').innerHTML = `<div class="row between" style="margin-bottom:12px"><p class="hint" style="margin:0">Each round of items is its own ticket (KOT). Tickets older than ${ME.late_min} min turn red. New tickets chime (tap the page once to allow sound).</p><label class="check"><input type="checkbox" id="autoKot" ${store.get('pb.autoKot', false) ? 'checked' : ''}> Print KOT automatically</label></div><div class="board" id="kb"></div>`;
-    $('#autoKot').onchange = e => store.set('pb.autoKot', e.target.checked);
+    $('#view').innerHTML = `<div class="row between" style="margin-bottom:12px"><p class="hint" style="margin:0">Each round of items is its own ticket (KOT). Tickets older than ${ME.late_min} min turn red. New tickets chime (tap the page once to allow sound).</p><label class="check"><input type="checkbox" id="autoKot" ${prn().auto.kot_incoming ? 'checked' : ''}> Print new KOTs on this device</label></div><div class="board" id="kb"></div>`;
+    $('#autoKot').onchange = e => { const v = prn(); v.auto.kot_incoming = e.target.checked; prnSave(v); if (e.target.checked) kotMark(tickets(liveOrders).map(x => x.o.id + ':' + x.kot)); toast(e.target.checked ? 'New KOTs will print on this device (set the printer in Printer setup)' : 'Automatic KOT printing off', 'ok'); };
     const draw = guard(async () => {
       const ts = tickets(await refreshOrders());
       const mins = x => Math.max(0, Math.floor((Date.now() / 1000 - x.t) / 60));
@@ -571,7 +698,7 @@
       $('#kb').innerHTML = col('new', 'New', 'preparing', 'Start') + col('preparing', 'Preparing', 'ready', 'Ready') + col('ready', 'Ready to serve', 'served', 'Served');
     });
     $('#kb').onclick = guard(async e => {
-      const p = e.target.closest('[data-print]'); if (p) { const o = liveOrders.find(x => x.id === Number(p.dataset.print)); printHtml(kotHtml(o, Number(p.dataset.k))); return; }
+      const p = e.target.closest('[data-print]'); if (p) { const o = liveOrders.find(x => x.id === Number(p.dataset.print)); printKot(o, Number(p.dataset.k)); return; }
       const b = e.target.closest('[data-st]'); if (!b) return; b.disabled = true; await api('order_status', { id: Number(b.dataset.id), kot: Number(b.dataset.k), status: b.dataset.st }); draw();
     });
     draw(); every(draw, 6000);
@@ -597,7 +724,7 @@
     });
     $('#tqp').onclick = guard(async e => {
       const a = e.target.closest('[data-acc]'), r = e.target.closest('[data-rej]');
-      if (a) { a.disabled = true; try { const res = await api('qr_decide', { id: Number(a.dataset.acc), accept: true }); toast(`Sent to the kitchen · KOT ${res.kot} · Bill #${res.order.number}`, 'ok'); if (store.get('pb.autoKot', false)) printHtml(kotHtml(res.order, res.kot)); refreshOrders().catch(() => {}); } finally { draw(); } }
+      if (a) { a.disabled = true; try { const res = await api('qr_decide', { id: Number(a.dataset.acc), accept: true }); toast(`Sent to the kitchen · KOT ${res.kot} · Bill #${res.order.number}`, 'ok'); if (prn().auto.kot_confirm) printKot(res.order, res.kot, { auto: true }); refreshOrders().catch(() => {}); } finally { draw(); } }
       if (r) {
         const q = rows.find(x => x.id === Number(r.dataset.rej));
         const reasons = ['Item not available', 'Guest changed their mind', 'Duplicate order', 'Wrong table'].concat(q?.kind === 'takeaway' ? ['Payment not received'] : []);
@@ -636,8 +763,8 @@
         ${(o.payments || []).map(p => `<div class="muted"><span>Paid · ${esc(p.method)}</span><span>${money2(p.amount)}</span></div>`).join('')}</div>
       <div class="row"><button class="btn" id="mPrint">${icon('print')} Print bill</button><button class="btn" id="mKot">${icon('print')} KOT</button><a class="btn" target="_blank" rel="noopener" href="${esc(waLink(o))}">${icon('wa')} WhatsApp</a>
         ${!o.paid && o.status !== 'cancelled' ? `<button class="btn violet" id="mEdit">Open in POS</button><button class="btn primary" id="mPay">Settle</button><button class="btn danger" id="mCancel">Cancel bill</button>` : ''}</div>`, { wide: true });
-    $('#mPrint', m.el).onclick = () => printHtml(billHtml(o));
-    $('#mKot', m.el).onclick = () => printHtml(kotHtml(o, null));
+    $('#mPrint', m.el).onclick = () => printBill(o);
+    $('#mKot', m.el).onclick = () => printKot(o, null);
     if ($('#mEdit', m.el)) $('#mEdit', m.el).onclick = () => { m.close(); openPos({ order_id: o.id }); };
     if ($('#mPay', m.el)) $('#mPay', m.el).onclick = () => { m.close(); settle(o, o.discount, after); };
     let arm = false;
@@ -909,6 +1036,73 @@
       $('#ucancel').onclick = ureset;
       $('#uf').onsubmit = guard(async e => { e.preventDefault(); await api('staff_save', { id: Number($('#uid').value) || null, name: $('#uname').value, username: $('#uuser').value, role: $('#urole').value, password: $('#upass').value, active: $('#uactive').checked }); toast('Staff login saved', 'ok'); setup(); });
     }))();
+  }
+
+  // =========================================================== PRINTER SETUP (this device)
+  function printers() {
+    const v = prn(), canUsb = !!navigator.usb, canSerial = !!navigator.serial;
+    const sample = { number: 128, created_at: new Date().toISOString(), kind: 'dine_in', table: 'T4', customer: 'Test print', phone: '', paid: false, kot: 1, discount: 0, note: 'Printer test',
+      items: [{ name: 'Cappuccino', qty: 2, price: 160, kot: 1, note: 'less sugar' }, { name: 'Paneer tikka wrap', qty: 1, price: 199, kot: 1 }], payments: [] };
+    { const sub = sample.items.reduce((a, l) => a + l.qty * l.price, 0), c = calc(sub, 0); Object.assign(sample, { sub, tax: c.tax, total: c.total }); }
+    let usbList = [], serialList = [];
+    const devName = d => d ? (d.name || `USB device ${d.vendorId?.toString(16)}:${d.productId?.toString(16)}`) : '';
+    const box = kind => { const c = v[kind], title = kind === 'bill' ? 'Bill printer' : 'KOT printer (kitchen tickets)';
+      const devs = c.mode === 'usb' ? usbList : serialList;
+      return `<div class="card" data-pk="${kind}"><div class="card-h"><h2>${title}</h2><button class="btn sm" data-ptest="${kind}">${icon('print')} Print test</button></div>
+        <div class="seg" role="group" aria-label="How to print">${[['browser', 'Browser print'], ['usb', 'USB direct'], ['serial', 'USB serial (COM)']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        ${c.mode === 'browser' ? `<p class="hint" style="margin:0">Uses the computer's print dialog with the installed printer driver. The bill layout comes from Customize. Works on every browser and printer.</p>` : `
+          ${(c.mode === 'usb' ? canUsb : canSerial) ? `<div class="row"><span class="grow"><b>${cdev(c) ? esc(devName(c.dev)) : 'No printer chosen'}</b>${cdev(c) ? (devs.some(d => devKey(d) === devKey(c.dev)) ? ' <span class="chip ok">Allowed</span>' : ' <span class="chip alert">Not plugged in / not allowed</span>') : ''}</span>
+            <button class="btn sm violet" data-pconn="1">${cdev(c) ? 'Change printer' : 'Connect printer'}</button></div>` : `<p class="banner warn" style="margin:0">${c.mode === 'usb' ? 'Direct USB needs Chrome or Edge (Windows, Mac, ChromeOS or an Android tablet).' : 'USB serial needs Chrome or Edge on a computer.'}</p>`}
+          ${c.mode === 'serial' ? `<label>Speed (baud)<select data-pf="baud">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${Number(c.baud) === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>` : ''}
+          <div class="g2"><label>Paper<select data-pf="cols"><option value="32" ${Number(c.cols) === 32 ? 'selected' : ''}>58 mm (32 letters a line)</option><option value="42" ${Number(c.cols) === 42 ? 'selected' : ''}>80 mm small font (42)</option><option value="48" ${Number(c.cols) === 48 ? 'selected' : ''}>80 mm (48 letters a line)</option></select></label>
+            <label>Copies<select data-pf="copies">${[1, 2, 3].map(n => `<option ${Number(c.copies) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+            <label>Rupee sign prints as<select data-pf="rupee">${['Rs.', 'Rs', 'INR', ''].map(r => `<option value="${r}" ${c.rupee === r ? 'selected' : ''}>${r || '(nothing)'}</option>`).join('')}</select></label></div>
+          <label class="check"><input type="checkbox" data-pc2="cut" ${c.cut ? 'checked' : ''}> Cut the paper after printing</label>
+          ${kind === 'bill' ? `<label class="check"><input type="checkbox" data-pc2="drawer" ${c.drawer ? 'checked' : ''}> Open the cash drawer when a paid bill prints</label>
+            <label class="check"><input type="checkbox" data-pc2="qr" ${c.qr ? 'checked' : ''}> Print the UPI pay QR on unpaid bills</label>` : `<label class="check"><input type="checkbox" data-pc2="big" ${c.big ? 'checked' : ''}> Big item text (easy to read in the kitchen)</label>`}`}
+      </div>`; };
+    const draw = () => {
+      $('#view').innerHTML = `<div class="grid"><p class="banner info">These settings are saved on <b>this computer or tablet only</b>, so each counter and the kitchen can use its own printer.</p>
+        <div class="g2">${box('bill')}${box('kot')}</div>
+        <div class="card"><h2>Automatic printing on this device</h2>
+          <label class="check"><input type="checkbox" data-pa="kot" ${v.auto.kot ? 'checked' : ''}> Print the KOT when staff send items to the kitchen from POS here</label>
+          <label class="check"><input type="checkbox" data-pa="kot_confirm" ${v.auto.kot_confirm ? 'checked' : ''}> Print the KOT when a QR order is confirmed here</label>
+          <label class="check"><input type="checkbox" data-pa="kot_incoming" ${v.auto.kot_incoming ? 'checked' : ''}> Print every new KOT that reaches this kitchen screen (use on the kitchen computer; keep the Kitchen screen open)</label>
+          <label class="check"><input type="checkbox" data-pa="bill" ${v.auto.bill ? 'checked' : ''}> Print the bill as soon as it is paid</label>
+          <p class="hint" style="margin:0">Use only one way for KOTs, or the kitchen gets two copies.</p></div>
+        <div class="card"><h2>Help</h2><div class="hint" style="display:grid;gap:8px">
+          <div><b>Browser print:</b> install the printer's driver, and set its paper size to 58 or 80 mm in the printer settings. To skip the print dialog on Windows, open Chrome from a shortcut ending with <code>--kiosk-printing</code>.</div>
+          <div><b>USB direct (fastest, no dialog):</b> for ESC/POS thermal printers (most 58/80 mm receipt printers). Plug the printer in, press <b>Connect printer</b> and pick it. Works on Android tablets with a USB-OTG cable. Needs the site on https.</div>
+          <div><b>Windows says the printer is busy / can't be claimed?</b> Windows' own driver is holding it. Either use Browser print, or switch that printer to the WinUSB driver with the free tool Zadig (then only the browser uses it).</div>
+          <div><b>USB serial (COM):</b> for printers that appear as a COM port (CH340 / Prolific cables). Pick the port and the speed printed on the printer's self-test page (often 9600 or 115200).</div>
+          <div><b>Bluetooth or network printers:</b> use Browser print with the printer's driver.</div></div></div></div>`;
+    };
+    const refresh = async () => { try { usbList = navigator.usb ? (await navigator.usb.getDevices()).map(d => ({ vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || '', name: d.productName || '' })) : []; } catch { usbList = []; }
+      try { serialList = navigator.serial ? (await navigator.serial.getPorts()).map(p => { const i = p.getInfo(); return { vendorId: i.usbVendorId, productId: i.usbProductId, serialNumber: '', name: 'COM port' }; }) : []; } catch { serialList = []; }
+      draw(); };
+    const save = () => { prnSave(v); };
+    refresh();
+    cleanup.push(() => { $('#view').onclick = null; $('#view').onchange = null; });
+    $('#view').onchange = e => {
+      const box = e.target.closest('[data-pk]'), f = e.target;
+      if (f.dataset.pa) { v.auto[f.dataset.pa] = f.checked; if (f.dataset.pa === 'kot_incoming' && f.checked) kotMark(tickets(liveOrders).map(x => x.o.id + ':' + x.kot)); save(); toast('Saved on this device', 'ok'); return; }
+      if (!box) return; const c = v[box.dataset.pk];
+      if (f.dataset.pf) { c[f.dataset.pf] = ['cols', 'copies', 'baud'].includes(f.dataset.pf) ? Number(f.value) : f.value; save(); }
+      if (f.dataset.pc2) { c[f.dataset.pc2] = f.checked; save(); }
+    };
+    $('#view').onclick = guard(async e => {
+      const box = e.target.closest('[data-pk]'); if (!box) return; const kind = box.dataset.pk, c = v[kind];
+      const m = e.target.closest('[data-pm]'); if (m) { c.mode = m.dataset.pm; save(); draw(); return; }
+      if (e.target.closest('[data-pconn]')) {
+        try {
+          if (c.mode === 'usb') { const d = await navigator.usb.requestDevice({ filters: [] }); c.dev = { via: 'usb', vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || '', name: d.productName || '' }; }
+          else { const p2 = await navigator.serial.requestPort(); const i = p2.getInfo(); c.dev = { via: 'serial', vendorId: i.usbVendorId, productId: i.usbProductId, serialNumber: '', name: 'COM port' + (i.usbVendorId ? ` (${i.usbVendorId.toString(16)}:${i.usbProductId.toString(16)})` : '') }; }
+          save(); toast('Printer connected. Press Print test.', 'ok');
+        } catch (err) { if (!/No device selected|No port selected|cancel/i.test(err.message)) toast(err.message, 'bad'); }
+        refresh(); return;
+      }
+      if (e.target.closest('[data-ptest]')) { kind === 'bill' ? await printBill(sample) : await printKot(sample, 1); }
+    });
   }
 
   // =========================================================== IMPORT (Petpooja, RenovaERP, Excel …)

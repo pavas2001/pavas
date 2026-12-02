@@ -8,6 +8,16 @@
 4. If `install.php` came back with the zip, delete it again.
 5. **Setup → Billing & payments:** add your **UPI ID**, address, phone and GSTIN so they print on bills.
 
+### New in 3.0: Printer setup
+- **Printer setup** (left menu) is saved on each computer or tablet, so every counter and the kitchen can use its own printer.
+- **Bill printer and KOT printer** are set separately, each in one of three ways:
+  - **Browser print:** the normal print dialog; works with any printer.
+  - **USB direct:** thermal ESC/POS printers print instantly with no dialog. Needs Chrome or Edge; works on Android tablets with a USB-OTG cable.
+  - **USB serial (COM):** for printers that show up as a COM port.
+- **Printer options:** 58 or 80 mm paper, copies, paper cut, opening the cash drawer for paid bills, a UPI QR on unpaid bills, and big KOT item text.
+- **Automatic printing:** a KOT when items are sent from POS, a KOT when a QR order is confirmed, every new KOT on the kitchen computer (each printed once), and the bill after payment.
+- **Print test** button. If a USB printer is unplugged, manual prints fall back to the normal print dialog.
+
 ### New in 2.9
 - **Floors:** add floors or areas such as Ground floor, First floor or Rooftop in **QR codes → Floors & tables**. Each floor gets its own table letters (F1, F2 … or RT1, RT2 …), its own number of tables and its own QR codes, with a **Print** button per floor.
 - **Tables screen:** a tab for each floor shows how many of its tables are busy; *All floors* shows each floor under its own heading.

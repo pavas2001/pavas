@@ -844,7 +844,7 @@ case 'staff_save':
 case 'ui_save':
     require_staff('dev');
     if ($method !== 'POST') fail('POST only', 405);
-    $views = ['dashboard', 'pos', 'tableorders', 'floor', 'kitchen', 'bills', 'menu', 'stock', 'customers', 'qr', 'reports', 'import', 'setup', 'subscription'];
+    $views = ['dashboard', 'pos', 'tableorders', 'floor', 'kitchen', 'bills', 'menu', 'stock', 'customers', 'qr', 'printers', 'reports', 'import', 'setup', 'subscription'];
     $roles = array_keys(PB_ROLES);
     $nav = [];
     foreach ((array)($b['nav'] ?? []) as $k => $v) {
