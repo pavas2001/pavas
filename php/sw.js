@@ -1,7 +1,7 @@
 // Pixberry offline helper: if the server can't be reached when the back office is opened,
 // show "Today's backup" (orders saved on this device) instead of an error page.
 const CACHE = 'pb-offline-v1';
-const FILES = ['offline.html', 'assets/offline.js', 'assets/admin.css'];
+const FILES = ['offline.html', 'offline.js', 'admin.css'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

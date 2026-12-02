@@ -43,11 +43,16 @@ One database per café.
 
 ## 5. Upload Pixberry
 
-1. hPanel → Websites → Manage → **Files → File Manager**. Open **public_html** (or `public_html/budcafe` for a subdomain).
-2. Delete Hostinger's default `default.php` / `index.html` if present.
-3. **Upload** `pixberry-hostinger.zip`, right-click it → **Extract** → extract into the same folder (not into a new sub-folder). You should see `admin.php`, `api.php`, `assets/` … directly in public_html.
-4. Upload **license_key.php** into the same folder.
-5. Delete the zip.
+All Pixberry files sit together in **one folder**: there are no sub-folders to get wrong.
+
+1. hPanel → Websites → Manage → **Files → File Manager**. Open the website's folder: **public_html** for `pixberry.in`, or the subdomain's folder (for example `public_html/laberry` or `domains/pixberry.in/public_html/laberry`).
+2. Delete everything already in that folder (Hostinger's `default.php`, old files).
+3. **Upload** `pixberry-hostinger.zip` → right-click it → **Extract** → into **this same folder**. Then delete the zip.
+   *(Or unzip on your computer, select **all** the files together and upload them.)*
+4. Check the folder now holds files like `admin.php`, `admin.js`, `admin.css`, `api.php`, `install.php`, `menu.php`, `sw.js` side by side.
+5. Upload **license_key.php** into the same folder.
+
+If a file is missing, Pixberry shows a page listing exactly which one, instead of a blank screen.
 
 ## 6. Run the installer
 
@@ -94,6 +99,11 @@ const PB_TZ = 'Asia/Kolkata';
 File Manager → public_html → **Upload** the new zip → **Extract** → overwrite when asked → delete the zip and `install.php`.
 Your `config.php`, `license_key.php`, database, photos and settings are kept. The database upgrades itself when you next open Pixberry.
 
+### New in 3.3
+- **One folder, no sub-folders:** every Pixberry file now sits next to `admin.php`. Before, if the `assets` folder didn't upload, the screen stayed blank.
+- **Missing-file check:** if a file is missing, the back office, guest menu and installer show a page listing exactly which one.
+- **Updating from 3.2 or older:** extract the new zip over the old files. The old `assets` folder is no longer used, so you can delete it.
+
 ### New in 3.1
 - **Remove staff:** Setup → Staff logins has a **Remove** button. That person is signed out at once and their past bills are kept. You can't remove your own login or the last admin.
 - **Wi-Fi printers:** Printer setup → **Wi-Fi printer**; enter the printer's address, for example `192.168.1.50:9100`. Tickets are queued, and a print agent in the café sends them to the printer. The agent is either:
@@ -102,7 +112,7 @@ Your `config.php`, `license_key.php`, database, photos and settings are kept. Th
 
   Both need normal paid hosting. Tickets nobody prints within 10 minutes are dropped.
 - **Today's backup:** each device keeps a copy of today's orders: tables, customers, dishes, totals and paid / not paid. If the server or internet goes down, Pixberry opens **Today's backup** instead of an error, and you can print bills from it. The copy clears itself the next day. Your full history stays safe on the server for reports and GST.
-- New files: `offline.html`, `sw.js`, `assets/offline.js`, `assets/print-bridge/`.
+- New files: `offline.html`, `sw.js`, `offline.js`, the print bridge files.
 
 ### New in 3.0: Printer setup
 - **Printer setup** (left menu) is saved on each computer or tablet, so every counter and the kitchen can use its own printer.

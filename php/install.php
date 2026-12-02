@@ -47,7 +47,7 @@ if (!$installed && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install Pixberry Café</title>
-<link rel="stylesheet" href="assets/admin.css?v=<?= @filemtime(__DIR__ . '/assets/admin.css') ?>"></head>
+<link rel="stylesheet" href="admin.css?v=<?= @filemtime(__DIR__ . '/admin.css') ?>"></head>
 <body class="center"><main class="card narrow">
 <h1>Pixberry Café setup</h1>
 <?php if ($installed && !$done): ?>
@@ -60,6 +60,8 @@ if (!$installed && $_SERVER['REQUEST_METHOD'] === 'POST') {
   <li>For safety, delete <code>install.php</code> in File Manager.</li></ol>
 <?php else: ?>
   <p class="muted">Enter the MySQL details from your hosting panel (Hostinger: <b>hPanel → Websites → Manage → Databases → Management</b>).</p>
+  <?php $files = pb_missing_files(); if ($files): ?><p class="banner bad">Some Pixberry files didn't upload: <b><?= h(implode(', ', $files)) ?></b>. Upload the zip again and <b>Extract</b> it into this folder before installing.</p><?php endif; ?>
+  <?php if (!is_file(__DIR__ . '/.htaccess')): ?><p class="banner warn">The hidden file <b>.htaccess</b> is missing (it adds https and extra security). Extract the zip in File Manager to include it, or turn on <b>Force HTTPS</b> in hPanel → Security → SSL.</p><?php endif; ?>
   <?php if ($missing): ?><p class="banner bad">This server is missing the PHP extension(s): <b><?= h(implode(', ', $missing)) ?></b>. Hostinger: hPanel → Advanced → PHP Configuration → <b>PHP Extensions</b>, tick them and save.<?= in_array('gd', $missing, true) && count($missing) === 1 ? ' (Only dish photo resizing needs gd; you can continue without it.)' : '' ?></p><?php endif; ?>
   <?php if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off'): ?><p class="banner warn">This page is not on https yet. Turn on the free SSL first (hPanel → Security → SSL) and open <b>https://</b> your-domain/install.php, so guest location and printers work.</p><?php endif; ?>
   <?php if ($err): ?><p class="banner bad"><?= h($err) ?></p><?php endif; ?>

@@ -41,6 +41,8 @@ function save_image(array $file, int $max = 900): string {
     $info = @getimagesize($file['tmp_name']);
     if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) fail('Upload a JPG, PNG or WebP image.');
     if (!is_dir(__DIR__ . '/uploads')) @mkdir(__DIR__ . '/uploads', 0755);
+    if (!is_file(__DIR__ . '/uploads/.htaccess'))   // photos folder never runs scripts
+        @file_put_contents(__DIR__ . '/uploads/.htaccess', "<FilesMatch \"\\.(php\\d?|phtml|phar|cgi|pl|py|sh|htaccess)$\">\n  Require all denied\n</FilesMatch>\n");
     $name = bin2hex(random_bytes(10));
     if (function_exists('imagecreatefromstring')) { // re-encode: resizes and strips anything that isn't pixels
         $src = @imagecreatefromstring(file_get_contents($file['tmp_name']));

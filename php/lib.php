@@ -22,7 +22,21 @@ const PB_DEFAULTS = [
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '3.2';  // shown in the back office sidebar
+const PB_VERSION = '3.3';  // shown in the back office sidebar
+// every file Pixberry needs, all side by side in one folder (no sub-folders to forget)
+const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js'];
+function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
+/** A clear message instead of a blank page when files didn't upload. */
+function pb_files_page(array $missing): never {
+    http_response_code(500);
+    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pixberry: files missing</title>'
+       . '<body style="font-family:system-ui,sans-serif;background:#f5f2fb;color:#1f1535;padding:24px"><div style="max-width:620px;margin:auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 6px 24px #5b2d9e22">'
+       . '<h1 style="color:#5b2d9e;margin-top:0">Some Pixberry files are missing</h1><p>These files are not in this website\'s folder on the server:</p><ul>'
+       . implode('', array_map(fn($f) => '<li><b>' . htmlspecialchars($f) . '</b></li>', $missing))
+       . '</ul><p><b>Fix:</b> in your hosting File Manager, open this website\'s folder, upload <b>pixberry-hostinger.zip</b> again, right-click it and choose <b>Extract</b> into the same folder (overwrite when asked). Your settings and data are kept.</p>'
+       . '<p style="color:#5d5275">Uploading files one by one? Select <b>all</b> the files from the zip together. Every file goes directly in the website\'s folder.</p></div></body>';
+    exit;
+}
 const PB_TRIAL_DAYS = 14;   // days a new install runs before it needs a licence key
 const PB_GRACE_DAYS = 7;    // days after expiry before the app locks
 
