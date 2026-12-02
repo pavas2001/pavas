@@ -1,11 +1,22 @@
-# Pixberry Café (PHP edition)
+# Pixberry Café (PHP edition) · works on Hostinger (LiteSpeed) and other Apache-style hosts
 Options -Indexes
 DirectoryIndex index.php
-<FilesMatch "^(config\.php|lib\.php|schema\.sql|.*\.lock)$">
+
+# always use https (needed for guest location, USB/Wi-Fi printing and the offline backup)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+# private files
+<FilesMatch "^(config\.php|lib\.php|license_key\.php|schema\.sql|.*\.lock|.*\.md)$">
   Require all denied
 </FilesMatch>
+
 <IfModule mod_headers.c>
   Header set X-Content-Type-Options "nosniff"
   Header set Referrer-Policy "same-origin"
-  Header set Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+  Header set Permissions-Policy "geolocation=(self), camera=(), microphone=(), usb=(self), serial=(self)"
 </IfModule>

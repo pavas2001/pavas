@@ -1,5 +1,8 @@
 <?php
 declare(strict_types=1);
+// Friendly checks before anything else: Pixberry needs PHP 8.1+ with a few standard extensions.
+if (PHP_VERSION_ID < 80100) { http_response_code(500); exit('<h2 style="font-family:sans-serif">Pixberry needs PHP 8.1 or newer (this server has ' . PHP_VERSION . ').</h2><p style="font-family:sans-serif">Hostinger: hPanel → Websites → Manage → Advanced → <b>PHP Configuration</b> → choose PHP 8.2 or 8.3 → Update. Then reload this page.</p>'); }
+$missing = array_values(array_filter(['pdo_mysql', 'openssl', 'mbstring', 'gd'], fn($e) => !extension_loaded($e)));
 require __DIR__ . '/lib.php';
 
 $installed = is_file(__DIR__ . '/config.php');
@@ -56,13 +59,15 @@ if (!$installed && $_SERVER['REQUEST_METHOD'] === 'POST') {
   <li>In <b>Setup</b>, stand inside your café and press <b>Use my current location</b>, then add your menu.</li>
   <li>For safety, delete <code>install.php</code> in File Manager.</li></ol>
 <?php else: ?>
-  <p class="muted">Enter the MySQL details from your hosting panel (InfinityFree: <b>Control Panel → MySQL Databases</b>).</p>
+  <p class="muted">Enter the MySQL details from your hosting panel (Hostinger: <b>hPanel → Websites → Manage → Databases → Management</b>).</p>
+  <?php if ($missing): ?><p class="banner bad">This server is missing the PHP extension(s): <b><?= h(implode(', ', $missing)) ?></b>. Hostinger: hPanel → Advanced → PHP Configuration → <b>PHP Extensions</b>, tick them and save.<?= in_array('gd', $missing, true) && count($missing) === 1 ? ' (Only dish photo resizing needs gd; you can continue without it.)' : '' ?></p><?php endif; ?>
+  <?php if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off'): ?><p class="banner warn">This page is not on https yet. Turn on the free SSL first (hPanel → Security → SSL) and open <b>https://</b> your-domain/install.php, so guest location and printers work.</p><?php endif; ?>
   <?php if ($err): ?><p class="banner bad"><?= h($err) ?></p><?php endif; ?>
   <form method="post" class="grid">
-    <label>MySQL host name<input name="db_host" required placeholder="sql123.infinityfree.com" value="<?= $v('db_host') ?>"></label>
-    <label>MySQL database name<input name="db_name" required placeholder="if0_12345678_pixberry" value="<?= $v('db_name') ?>"></label>
-    <label>MySQL username<input name="db_user" required placeholder="if0_12345678" value="<?= $v('db_user') ?>"></label>
-    <label>MySQL password<input name="db_pass" type="password" placeholder="Your vPanel / hosting account password"></label>
+    <label>MySQL host name<input name="db_host" required placeholder="localhost" value="<?= $v('db_host', 'localhost') ?>"></label>
+    <label>MySQL database name<input name="db_name" required placeholder="u123456789_pixberry" value="<?= $v('db_name') ?>"></label>
+    <label>MySQL username<input name="db_user" required placeholder="u123456789_pixberry" value="<?= $v('db_user') ?>"></label>
+    <label>MySQL password<input name="db_pass" type="password" placeholder="The password you set for this database user"></label>
     <hr>
     <label>Café name<input name="cafe" required value="<?= $v('cafe') ?>"></label>
     <label>Number of tables<input name="tables" type="number" min="1" max="60" value="<?= $v('tables', '8') ?>"></label>

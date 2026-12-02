@@ -1002,7 +1002,7 @@
           <td class="num">${batt(c.batt)}</td>
           <td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-test="${c.mac}">Flash</button><button class="btn sm danger" data-forget="${c.mac}" aria-label="Forget cube">✕</button></div></td></tr>`).join('')}</tbody></table>`
           : `<p class="muted" style="margin:14px 0 0">${h.key ? 'No cubes yet. Switch on a cube near the hub and it appears here within a few seconds.' : 'Press <b>Set up hub</b> first.'}</p>`}
-        <p class="hint">To find which cube is which, press its button: it shows <b>Pressed now</b> here. Then choose its table. Hubs need a normal paid host: InfinityFree blocks devices that aren't web browsers.</p>`;
+        <p class="hint">To find which cube is which, press its button: it shows <b>Pressed now</b> here. Then choose its table. The hub needs normal hosting such as Hostinger (free hosts like InfinityFree block devices that aren't web browsers).</p>`;
     });
     let karm = null;
     $('#cubes').onchange = guard(async e => { const sel = e.target.closest('[data-tab]'); if (!sel) return; await api('cube_set', { mac: sel.dataset.tab, table_id: sel.value || null }); toast(sel.value ? 'Cube linked to ' + sel.selectedOptions[0].text : 'Cube unlinked', 'ok'); sel.blur(); drawCubes(); });

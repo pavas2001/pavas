@@ -1,12 +1,98 @@
-# Pixberry Café: PHP edition on InfinityFree
+# Pixberry Café ERP on Hostinger
 
-## Already installed? Updating to the new version
-1. File manager → **pixberryerp.rf.gd → htdocs** (your site's htdocs).
-2. **Upload → Zip & Extract** → choose the new **pixberry-infinityfree.zip** → overwrite when asked.
-   Your `config.php`, database, menu, orders and photos are **kept**.
-3. Open `https://yoursite/admin.php` and sign in. The database upgrades itself on first load.
-4. If `install.php` came back with the zip, delete it again.
-5. **Setup → Billing & payments:** add your **UPI ID**, address, phone and GSTIN so they print on bills.
+Pixberry is a normal PHP + MySQL website. On Hostinger, every café runs its own copy with its own database. Use **Premium or Business web hosting** (or higher); it includes free SSL, MySQL and PHP 8.
+
+You need:
+- **pixberry-hostinger.zip** (this package)
+- **license_key.php** from your License Manager (your own file; never shared)
+- 15 minutes
+
+---
+
+## 1. Connect your domain to Hostinger
+
+**Domain bought at GoDaddy, hosting at Hostinger:**
+1. In Hostinger **hPanel → Websites → Add website**, choose *"I already have a domain"* and enter `pixberry.in`. Hostinger shows two **nameservers** (like `ns1.dns-parking.com` and `ns2.dns-parking.com`).
+2. In **GoDaddy → My Products → Domains → pixberry.in → DNS → Nameservers → Change → "I'll use my own nameservers"**, paste both and **Save**.
+3. Wait until hPanel shows the domain as connected (usually 1–2 hours, at most 24).
+
+*(Domain bought at Hostinger: it is connected already.)*
+
+**For a café on a subdomain** (e.g. `budcafe.pixberry.in`): hPanel → Websites → Manage (pixberry.in) → **Domains → Subdomains** → create `budcafe`. It gets its own folder, `public_html/budcafe`. Do steps 2–6 for that folder.
+
+## 2. Turn on SSL (https)
+
+hPanel → Websites → Manage → **Security → SSL**. Install the free SSL for the domain (or subdomain) if it isn't already, and switch on **Force HTTPS**.
+Pixberry needs https for guest location, printers and the offline backup. Its `.htaccess` also sends every visitor to https.
+> If the site shows a security warning right after setup, the SSL is still being issued: wait 15–30 minutes.
+
+## 3. PHP version
+
+hPanel → Websites → Manage → **Advanced → PHP Configuration** → choose **PHP 8.2** (8.1–8.3 all work) → **Update**.
+Under **PHP Extensions**, make sure **pdo_mysql, openssl, mbstring, gd** are ticked (they are by default).
+
+## 4. Create the database
+
+hPanel → Websites → Manage → **Databases → Management** (MySQL Databases):
+1. **Database name:** e.g. `pixberry` → Hostinger makes it `u123456789_pixberry`.
+2. **Username:** e.g. `pixberry` → becomes `u123456789_pixberry`.
+3. **Password:** make a strong one. Write down all three.
+4. **Create**. The MySQL host is **localhost**.
+
+One database per café.
+
+## 5. Upload Pixberry
+
+1. hPanel → Websites → Manage → **Files → File Manager**. Open **public_html** (or `public_html/budcafe` for a subdomain).
+2. Delete Hostinger's default `default.php` / `index.html` if present.
+3. **Upload** `pixberry-hostinger.zip`, right-click it → **Extract** → extract into the same folder (not into a new sub-folder). You should see `admin.php`, `api.php`, `assets/` … directly in public_html.
+4. Upload **license_key.php** into the same folder.
+5. Delete the zip.
+
+## 6. Run the installer
+
+1. Open **https://pixberry.in/install.php** (or your subdomain).
+2. Enter: MySQL host **localhost**, database name, username and password from step 4.
+3. Enter the café name, number of tables, the **admin** login for the café, and (for you, the software provider) a **developer** login.
+4. **Install** → open `admin.php` and sign in.
+5. In File Manager, **delete `install.php`**.
+
+## 7. Set up the café
+
+1. **Subscription:** paste a licence key made for this exact address (`pixberry.in` or `budcafe.pixberry.in`) in your License Manager.
+2. **Setup:** stand inside the café → **Use my current location** → set the radius. Add UPI ID, GSTIN, address.
+3. **Menu:** add dishes, or **Import data** from Petpooja / RenovaERP / Excel.
+4. **QR codes:** add floors and tables → **Print all QR codes**.
+5. **Printer setup** on each counter / kitchen device.
+6. **Developer login → Customize:** set the developer passcode and your WhatsApp number.
+
+---
+
+## Moving from InfinityFree (keep your menu, bills and customers)
+
+1. **InfinityFree** → Control Panel → **phpMyAdmin** → select your database → **Export** → **Go**. A `.sql` file downloads.
+2. **Hostinger:** do steps 1–5 above, but **don't run the installer**.
+3. hPanel → **Databases → phpMyAdmin** → open the new database → **Import** → choose the `.sql` file → **Go**.
+4. In File Manager (public_html) create a file **config.php** with your new database details:
+
+```php
+<?php
+const PB_DB_HOST = 'localhost';
+const PB_DB_NAME = 'u123456789_pixberry';
+const PB_DB_USER = 'u123456789_pixberry';
+const PB_DB_PASS = 'your-database-password';
+const PB_TZ = 'Asia/Kolkata';
+```
+
+5. Delete `install.php`, open `https://your-domain/admin.php` and sign in with your old logins. Everything is there.
+6. **Licence:** activate a key made for the new address. **QR codes:** print them again: the old ones point to the InfinityFree address. **Table-cube hub / print bridge:** enter the new website address.
+
+---
+
+## Updating to a newer Pixberry version
+
+File Manager → public_html → **Upload** the new zip → **Extract** → overwrite when asked → delete the zip and `install.php`.
+Your `config.php`, `license_key.php`, database, photos and settings are kept. The database upgrades itself when you next open Pixberry.
 
 ### New in 3.1
 - **Remove staff:** Setup → Staff logins has a **Remove** button. That person is signed out at once and their past bills are kept. You can't remove your own login or the last admin.
@@ -82,44 +168,9 @@ Pixberry runs a **14-day free trial**, then needs a licence key from your softwa
 3. Renewal: you get a reminder 30 days before the end date. Paste the renewal key in the same place.
    After the end date there are 7 grace days; then billing and QR ordering pause until a renewal key is activated. No data is lost.
 
-## Fresh install
+## Good to know on Hostinger
 
-This version runs on free PHP + MySQL hosting such as InfinityFree. It includes:
-- **Guest QR menu:** photos, cart, notes, order status, and "call waiter" / "ask for bill" buttons.
-- **Café distance check, enforced by the server:** orders from outside your radius are refused.
-- **Back office:** kitchen screen, counter & bills (Cash / UPI / Card), menu with photo upload, table QR codes (printable), daily sales, setup and staff logins.
-
-## 1. Create the database
-InfinityFree **Control Panel → MySQL Databases** → create a database, e.g. `pixberry`.
-Write down these four details shown on that page:
-- **MySQL host name**, e.g. `sql123.infinityfree.com`
-- **Database name**, e.g. `if0_12345678_pixberry`
-- **MySQL username**, e.g. `if0_12345678`
-- **Password**: your hosting account password (Control Panel → Account → *Show password*)
-
-## 2. Upload the files
-1. Control Panel → **Online File Manager** → open the **`htdocs`** folder. Delete the default `index2.html` if it's there.
-2. Upload **pixberry-infinityfree.zip** into `htdocs`, then right-click it → **Extract**.
-   Files like `admin.php`, `menu.php` and `api.php` must sit **directly in `htdocs`** (not in a subfolder).
-   *If your file manager can't extract zips, unzip on your computer and upload the files with FileZilla (FTP details are in the Control Panel).*
-
-## 3. Turn on HTTPS (required for location)
-Control Panel → **Free SSL Certificates** → request one for your domain → follow the steps → **Install**.
-Guests' phones only share their location on `https://` links, so the radius check won't work without this.
-
-## 4. Run the installer
-Open `https://yourdomain/install.php`, enter the four database details from step 1, your café name, the number of tables and an admin password → **Install**.
-Then **delete `install.php`** in the File Manager.
-
-## 5. Set up the café
-Open `https://yourdomain/admin.php` and sign in.
-1. **Setup:** stand inside the café → **Use my current location** → set the radius (100–150 m) → **Save setup** → **Test from where I am** (it should say *accepted*). Upload your logo and edit the welcome text.
-2. **Menu:** add your dishes. After saving a dish, choose its photo.
-3. **Tables & QR codes:** **Print QR codes** and put one on each table.
-4. **Setup → Staff logins:** add your cashier and kitchen staff.
-5. Test: scan a table QR **inside the café** and order. It appears on the **Kitchen** tab within ~8 seconds.
-
-## Good to know (InfinityFree limits)
-- The kitchen and counter screens refresh every 8 seconds, and only while the screen is visible. InfinityFree allows about 50,000 page hits a day, which is plenty for a café. Close the kitchen screen at night.
-- Free hosting can be slow or briefly offline. For a busy café, move to paid hosting later; the same files work on any PHP 8.1+ hosting with MySQL.
-- Back up: Control Panel → **MySQL Databases → phpMyAdmin → Export**.
+- **Email:** hPanel → Emails lets you make `support@pixberry.in` for customers.
+- **Backups:** Hostinger keeps automatic backups (hPanel → Files → Backups). Pixberry's developer **Customize → Download full backup** gives you your own copy too.
+- **Table-cube hub and Wi-Fi print bridge** work on Hostinger (they don't on free hosts).
+- **Caching:** Pixberry tells the server never to cache its pages, so LiteSpeed / CDN settings can stay as they are. If staff ever see old screens after an update, press Ctrl + F5 once.

@@ -1,4 +1,4 @@
-<?php require __DIR__ . '/lib.php'; $s = settings(); ?><!doctype html>
+<?php require __DIR__ . '/lib.php'; header('Cache-Control: no-store'); $s = settings(); ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#241a3d"><title><?= h($s['cafe_name']) ?> · Pixberry</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
