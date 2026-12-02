@@ -16,13 +16,13 @@ const PB_DEFAULTS = [
     'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
     'gst' => 5, 'gst_mode' => 'exclusive', 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
-    'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0,
+    'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '3.0';  // shown in the back office sidebar
+const PB_VERSION = '3.1';  // shown in the back office sidebar
 const PB_TRIAL_DAYS = 14;   // days a new install runs before it needs a licence key
 const PB_GRACE_DAYS = 7;    // days after expiry before the app locks
 
@@ -63,6 +63,9 @@ function schema(): array {
         // floors / areas of the café (Ground floor, First floor, Rooftop …); each table belongs to one
         "CREATE TABLE IF NOT EXISTS pb_floors (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(30) NOT NULL, prefix VARCHAR(4) NOT NULL, sort INT NOT NULL DEFAULT 0,
            active TINYINT NOT NULL DEFAULT 1) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // jobs for Wi-Fi (network) printers: a print agent in the café (Pixberry hub or the Windows print bridge) collects and prints them
+        "CREATE TABLE IF NOT EXISTS pb_print_jobs (id INT AUTO_INCREMENT PRIMARY KEY, printer VARCHAR(30) NOT NULL, label VARCHAR(60) NOT NULL DEFAULT '', data MEDIUMTEXT NOT NULL,
+           status VARCHAR(10) NOT NULL DEFAULT 'pending', error VARCHAR(160) NOT NULL DEFAULT '', created_at INT NOT NULL, picked_at INT NULL, done_at INT NULL, INDEX (status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // guest QR orders wait here until a waiter confirms them; only then do they reach the kitchen and the bill
         "CREATE TABLE IF NOT EXISTS pb_qr_orders (id INT AUTO_INCREMENT PRIMARY KEY, okey VARCHAR(40) NOT NULL UNIQUE, client_ref VARCHAR(64) NULL UNIQUE,
            table_label VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'dine_in', customer VARCHAR(80) NOT NULL DEFAULT '', phone VARCHAR(20) NOT NULL DEFAULT '',
@@ -74,7 +77,7 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 7) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 8) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5'],
@@ -85,7 +88,7 @@ function migrate(): void {
     if (!q('SELECT COUNT(*) FROM pb_floors WHERE active = 1')->fetchColumn()) q("INSERT INTO pb_floors (name, prefix, sort) VALUES ('Ground floor', 'T', 1)");
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
-    save_settings(['schema_v' => 7]);
+    save_settings(['schema_v' => 8]);
 }
 
 // ---------- settings ----------

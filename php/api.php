@@ -15,7 +15,7 @@ if (is_file(__DIR__ . '/config.php')) migrate();
 // Subscription gate: once a licence (or the trial) has run out past the grace days, only sign-in and activation work.
 $lic = license_state();
 if ($lic['locked'] && !in_array($a, ['login', 'logout', 'me', 'license', 'license_activate'], true)) {
-    $guest = in_array($a, ['menu', 'locate', 'order', 'status', 'request', 'hub_sync'], true);
+    $guest = in_array($a, ['menu', 'locate', 'order', 'status', 'request', 'hub_sync', 'print_jobs', 'print_done'], true);
     fail($guest ? 'Online ordering for this café is paused right now. Please order with the staff.' : 'Your Pixberry subscription has ended. Ask the owner to renew it.', 402, $guest ? [] : ['license' => $lic]);
 }
 
@@ -267,6 +267,61 @@ case 'request':   // guest taps "Call waiter" / "Ask for bill"
 // ================= Table cubes via the café hub (ESP32) =================
 // Cubes have no internet: they talk by ESP-NOW radio to one hub, and only the hub calls this website.
 // The hub proves itself with the café's secret hub key (?k=); one request carries every cube's news.
+// ================= Wi-Fi printers: print queue =================
+// A browser can't talk to a network printer itself, so it queues the ready-made ticket (ESC/POS bytes) here and a print agent
+// inside the café (the Pixberry hub, or the Windows print bridge) collects it and sends it to the printer's IP on port 9100.
+case 'print_jobs':   // agent: collect waiting jobs
+case 'print_done':   // agent: report a job printed / failed
+    if ($method !== 'POST') fail('POST only', 405);
+    $k = (string)($_GET['k'] ?? '');
+    if (!preg_match('/^[A-Za-z0-9_-]{16,40}$/', $k)) fail('Missing print key', 401);
+    if (attempts('printkey', 60) >= 30) fail('Too many wrong keys. Wait a minute.', 429);
+    $st = settings();
+    $ok = ($st['print_key'] !== '' && hash_equals($st['print_key'], $k)) || ($st['hub_key'] !== '' && hash_equals($st['hub_key'], $k));
+    if (!$ok) { record_attempt('printkey'); fail('Wrong print key. Copy it again from Printer setup.', 401); }
+    $now = time();
+    save_settings(['print_seen' => $now]);
+    if ($a === 'print_done') {
+        $good = !empty($b['ok']);
+        q("UPDATE pb_print_jobs SET status = ?, error = ?, done_at = ? WHERE id = ? AND status = 'sending'", [$good ? 'done' : 'failed', $good ? '' : mb_substr((string)($b['error'] ?? 'Printer did not answer'), 0, 160), $now, (int)($b['id'] ?? 0)]);
+        out(['ok' => true]);
+    }
+    q("UPDATE pb_print_jobs SET status = 'expired' WHERE status = 'pending' AND created_at < ?", [$now - 600]);     // never print a 10-minute-old bill by surprise
+    q("UPDATE pb_print_jobs SET status = 'pending' WHERE status = 'sending' AND picked_at < ?", [$now - 60]);       // agent died mid-job: try again
+    q('DELETE FROM pb_print_jobs WHERE created_at < ?', [$now - 86400]);
+    $jobs = q("SELECT id, printer, label, data FROM pb_print_jobs WHERE status = 'pending' ORDER BY id LIMIT 5")->fetchAll();
+    foreach ($jobs as $j) q("UPDATE pb_print_jobs SET status = 'sending', picked_at = ? WHERE id = ?", [$now, $j['id']]);
+    out(['jobs' => array_map(fn($j) => ['id' => (int)$j['id'], 'printer' => $j['printer'], 'label' => $j['label'], 'data' => $j['data']], $jobs), 'poll' => 2]);
+
+case 'print_job':   // staff device: queue a ticket for a Wi-Fi printer
+    require_staff('kitchen');
+    if ($method !== 'POST') fail('POST only', 405);
+    $pr = trim((string)($b['printer'] ?? ''));
+    if (!preg_match('/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/', $pr, $m) || max($m[1], $m[2], $m[3], $m[4]) > 255 || (int)$m[5] < 1 || (int)$m[5] > 65535)
+        fail('Printer address should look like 192.168.1.50:9100');
+    // only printers on the café's own network (private addresses)
+    if (!($m[1] == 10 || ($m[1] == 172 && $m[2] >= 16 && $m[2] <= 31) || ($m[1] == 192 && $m[2] == 168))) fail('Use the printer\'s local Wi-Fi address (it starts with 192.168., 10. or 172.16–31.).');
+    $data = (string)($b['data'] ?? '');
+    if ($data === '' || strlen($data) > 300000 || !preg_match('/^[A-Za-z0-9+\/=]+$/', $data)) fail('Nothing to print.');
+    q('INSERT INTO pb_print_jobs (printer, label, data, created_at) VALUES (?, ?, ?, ?)', [$pr, mb_substr(trim((string)($b['label'] ?? '')), 0, 60), $data, time()]);
+    out(['id' => (int)db()->lastInsertId()]);
+
+case 'print_status':
+    require_staff('kitchen');
+    $ids = array_slice(array_map('intval', array_filter(explode(',', (string)($_GET['ids'] ?? '')))), 0, 20);
+    $st = settings(); $now = time();
+    $rows = $ids ? q('SELECT id, status, error FROM pb_print_jobs WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', $ids)->fetchAll() : [];
+    out(['agent_seen' => $st['print_seen'] ? $now - (int)$st['print_seen'] : null, 'has_key' => $st['print_key'] !== '' || $st['hub_key'] !== '',
+         'jobs' => array_map(fn($r) => ['id' => (int)$r['id'], 'status' => $r['status'], 'error' => $r['error']], $rows),
+         'recent' => array_map(fn($r) => ['label' => $r['label'], 'printer' => $r['printer'], 'status' => $r['status'], 'error' => $r['error'], 'ago' => $now - (int)$r['created_at']],
+             q('SELECT label, printer, status, error, created_at FROM pb_print_jobs ORDER BY id DESC LIMIT 8')->fetchAll())]);
+
+case 'print_key':   // admin: show / make the key the print agent uses
+    require_staff('setup');
+    $st = settings(); $key = $st['print_key'];
+    if ($method === 'POST') { $key = token(18); save_settings(['print_key' => $key, 'print_seen' => 0]); }
+    out(['key' => $key, 'hub_key_set' => $st['hub_key'] !== '']);
+
 case 'hub_sync':
     if ($method !== 'POST') fail('POST only', 405);
     $k = (string)($_GET['k'] ?? '');
@@ -815,6 +870,17 @@ case 'staff':
     $me = require_staff('setup');
     // developer logins belong to the software provider: the café's admins don't see or change them
     out(q('SELECT id, username, name, role, active FROM pb_staff' . ($me['role'] === 'developer' ? '' : " WHERE role != 'developer'") . ' ORDER BY active DESC, name')->fetchAll());
+
+case 'staff_delete':   // remove a staff login for good (their past bills stay)
+    $me = require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $u = q('SELECT id, role, active FROM pb_staff WHERE id = ?', [(int)($b['id'] ?? 0)])->fetch();
+    if (!$u) fail('Staff login not found', 404);
+    if ((int)$u['id'] === (int)$me['id']) fail("You can't remove your own login.");
+    if ($u['role'] === 'developer' && $me['role'] !== 'developer') fail('Developer logins can only be removed by the developer.', 403);
+    if ($u['role'] === 'admin' && $u['active'] && (int)q("SELECT COUNT(*) FROM pb_staff WHERE role = 'admin' AND active = 1")->fetchColumn() <= 1) fail('Keep at least one admin login.');
+    q('DELETE FROM pb_staff WHERE id = ?', [$u['id']]);   // they are signed out on their next click
+    out(['ok' => true]);
 
 case 'staff_save':
     $me = require_staff('setup');

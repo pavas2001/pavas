@@ -122,7 +122,8 @@
     $('#login').hidden = true; $('#app').hidden = false;
     $('#cafeName').textContent = ME.cafe; $('#who').textContent = `${ME.user.name} · ${ME.user.role}`;
     if (ME.license?.locked) return showLicense();
-    licBanner(); renderNav(); route(); watchOrders();
+    licBanner(); renderNav(); route(); dropOldDay(); watchOrders();
+    if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
   // ---------- subscription ----------
@@ -164,9 +165,20 @@
   const BV = {};
   const applyB = () => Object.entries(BV).forEach(([k, n]) => $$(`[data-b="${k}"]`).forEach(b => { b.hidden = !n; b.textContent = n; }));
   const setB = (k, n) => { BV[k] = n; applyB(); };
+  // Today's orders are copied onto this device so staff can still see who ate what if the server or internet goes down.
+  // The copy holds one day only: a new day replaces it.
+  function saveDay(orders) {
+    try {
+      const today = ME.today, keep = orders.filter(o => o.created_at && (new Date(o.created_at).toISOString().slice(0, 10) === today || new Date(o.created_at).toLocaleDateString('en-CA') === today || !o.paid));
+      localStorage.setItem('pb.dayCache', JSON.stringify({ day: today, saved_at: new Date().toISOString(), cafe: ME.cafe, currency: cur, gst: ME.gst, bill: ME.bill, upi_id: ME.upi_id, orders: keep }));
+    } catch { /* storage full or off */ }
+  }
+  function dropOldDay() { try { const d = JSON.parse(localStorage.getItem('pb.dayCache') || 'null'); if (d && d.day !== ME.today) localStorage.removeItem('pb.dayCache'); } catch { /* ignore */ } }
   async function refreshOrders() {
     if (!ME || !ME.areas.includes('kitchen')) return [];
-    const orders = await api('orders'); liveOrders = orders;
+    let orders;
+    try { orders = await api('orders'); } catch (e) { offlineBanner(true); throw e; }
+    offlineBanner(false); liveOrders = orders; saveDay(orders);
     const fresh = new Set(tickets(orders).filter(x => x.st === 'new').map(x => x.o.id + ':' + x.kot));
     if (seenNew && [...fresh].some(k => !seenNew.has(k))) { chime(); if (view !== 'kitchen' && ME.user.role === 'kitchen') toast('New order for the kitchen'); }
     seenNew = fresh;
@@ -179,6 +191,14 @@
       lastCalls = calls; lastQr = qr; setB('floor', calls); setB('tableorders', qr);
     } catch { /* ignore */ }
     return orders;
+  }
+  function offlineBanner(on) {
+    let b = $('#offBanner');
+    if (!on) { if (b) b.remove(); return; }
+    if (b) return;
+    b = document.createElement('div'); b.id = 'offBanner'; b.className = 'banner bad off-banner';
+    b.innerHTML = `<span><b>Can't reach the server.</b> Today's orders saved on this device are still available.</span><a class="btn sm" href="offline.html">Open today's backup</a>`;
+    $('#licBanner').after(b);
   }
   function watchOrders() { refreshOrders().catch(() => {}); setInterval(() => { if (!document.hidden) refreshOrders().catch(() => {}); }, 8000); }
 
@@ -268,8 +288,8 @@
   }
   // ---------- printers on THIS device: browser dialog, direct USB (WebUSB) or USB-serial (Web Serial), ESC/POS ----------
   const PRN_DEFAULT = {
-    bill: { mode: 'browser', dev: null, baud: 9600, cols: 48, cut: true, drawer: false, qr: true, copies: 1, rupee: 'Rs.' },
-    kot: { mode: 'browser', dev: null, baud: 9600, cols: 48, cut: true, big: true, copies: 1, rupee: 'Rs.' },
+    bill: { mode: 'browser', dev: null, ip: '', baud: 9600, cols: 48, cut: true, drawer: false, qr: true, copies: 1, rupee: 'Rs.' },
+    kot: { mode: 'browser', dev: null, ip: '', baud: 9600, cols: 48, cut: true, big: true, copies: 1, rupee: 'Rs.' },
     auto: { kot: store.get('pb.autoKot', false), kot_confirm: store.get('pb.autoKot', false), kot_incoming: false, bill: false },
   };
   const prn = () => { const v = store.get('pb.printers', {}); return { bill: { ...PRN_DEFAULT.bill, ...(v.bill || {}) }, kot: { ...PRN_DEFAULT.kot, ...(v.kot || {}) }, auto: { ...PRN_DEFAULT.auto, ...(v.auto || {}) } }; };
@@ -366,17 +386,31 @@
     const w = port.writable.getWriter(); try { await w.write(bytes); } finally { w.releaseLock(); }
   }
   const cdev = c => c.dev && c.dev.via === c.mode ? c.dev : null;
-  async function sendTo(c, bytes) { if (c.mode === 'usb') return sendUsb(cdev(c), bytes); if (c.mode === 'serial') return sendSerial(cdev(c), c.baud, bytes); }
+  const b64 = bytes => { let out = ''; for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(out); };
+  // Wi-Fi printer: queue the ticket; the print agent in the café (hub / Windows bridge) prints it. Waits up to ~15 s for the result.
+  async function sendWifi(c, bytes, label) {
+    const addr = String(c.ip || '').trim(); if (!addr) throw new Error('Enter the Wi-Fi printer\'s address in Printer setup (e.g. 192.168.1.50:9100).');
+    const { id } = await api('print_job', { printer: /:\d+$/.test(addr) ? addr : addr + ':9100', data: b64(bytes), label });
+    for (let i = 0; i < 15; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const st = await api('print_status', null, { query: '&ids=' + id }); const j = st.jobs[0];
+      if (j?.status === 'done') return;
+      if (j?.status === 'failed') throw new Error('Wi-Fi printer: ' + (j.error || 'did not answer') + '. Check it is on and the address is right.');
+      if (i === 5 && (st.agent_seen === null || st.agent_seen > 30)) throw new Error('No print agent is running in the café (Pixberry hub or the Windows print bridge), so the Wi-Fi printer can\'t be reached. The ticket will print if one starts within 10 minutes.');
+    }
+    throw new Error('The Wi-Fi printer is slow to answer. The ticket is still queued.');
+  }
+  async function sendTo(c, bytes, label = '') { if (c.mode === 'usb') return sendUsb(cdev(c), bytes); if (c.mode === 'serial') return sendSerial(cdev(c), c.baud, bytes); if (c.mode === 'wifi') return sendWifi(c, bytes, label); }
   async function printBill(o, { auto } = {}) {
     const c = prn().bill;
     if (c.mode === 'browser') return printHtml(billHtml(o));
-    try { await sendTo(c, finish(escBill(o, c), c, c.drawer && o.paid)); if (!auto) toast('Bill sent to the printer', 'ok'); }
+    try { await sendTo(c, finish(escBill(o, c), c, c.drawer && o.paid), `Bill #${o.number}`); if (!auto) toast('Bill printed', 'ok'); }
     catch (e) { toast(e.message, 'bad'); if (!auto) printHtml(billHtml(o)); }
   }
   async function printKot(o, kotNo, { auto } = {}) {
     const c = prn().kot;
     if (c.mode === 'browser') return printHtml(kotHtml(o, kotNo));
-    try { await sendTo(c, finish(escKot(o, kotNo, c), c, false)); if (!auto) toast('KOT sent to the printer', 'ok'); }
+    try { await sendTo(c, finish(escKot(o, kotNo, c), c, false), `KOT ${kotNo || ''} · ${o.kind === 'dine_in' ? o.table : kindLabel(o.kind)}`); if (!auto) toast('KOT printed', 'ok'); }
     catch (e) { toast('KOT printer: ' + e.message, 'bad'); if (!auto) printHtml(kotHtml(o, kotNo)); }
   }
   // kitchen computer: print each new KOT that arrives on its screen once (remembered across reloads)
@@ -741,7 +775,7 @@
   // =========================================================== BILLS
   function bills() {
     const today = ME.today;
-    $('#view').innerHTML = `<div class="card"><div class="row"><label class="check"><input type="checkbox" id="bopen" ${location.hash.includes('?open') ? 'checked' : ''}> Pending bills only (any day)</label><label>From<input type="date" id="bf" value="${today}" max="${today}"></label><label>To<input type="date" id="bt" value="${today}" max="${today}"></label><label class="grow">Search<input id="bq" placeholder="Bill no., phone, name or table"></label></div><div class="tbl" id="bl"></div></div>`;
+    $('#view').innerHTML = `<div class="card"><div class="row"><a class="btn sm ghost" href="offline.html" title="Today's orders saved on this device, for when the server is down">${icon('bills')} Today's backup on this device</a></div><div class="row"><label class="check"><input type="checkbox" id="bopen" ${location.hash.includes('?open') ? 'checked' : ''}> Pending bills only (any day)</label><label>From<input type="date" id="bf" value="${today}" max="${today}"></label><label>To<input type="date" id="bt" value="${today}" max="${today}"></label><label class="grow">Search<input id="bq" placeholder="Bill no., phone, name or table"></label></div><div class="tbl" id="bl"></div></div>`;
     let rows = [];
     const draw = guard(async () => {
       rows = await api('bills', null, { query: `&from=${$('#bf').value}&to=${$('#bt').value}&q=${encodeURIComponent($('#bq').value.trim())}${$('#bopen').checked ? '&open=1' : ''}` });
@@ -1013,7 +1047,7 @@
             <div class="g2"><label>Big title<input id="stitle" maxlength="40" value="${esc(s.title)}"></label><label>Accent colour<input id="saccent" type="color" value="${esc(s.accent)}"></label></div>
             <label>Welcome line ({cafe} = café name)<input id="swel" maxlength="120" value="${esc(s.welcome)}"></label><label>Tagline<input id="stag" maxlength="200" value="${esc(s.tagline)}"></label>
             <label>Instagram handle (optional)<input id="sig" maxlength="60" value="${esc(s.instagram)}"></label></div>
-          <div class="card"><h2>Staff logins</h2><div class="tbl"><table><tbody>${staff.map(u => `<tr><td><b>${esc(u.name)}</b><div class="faint">@${esc(u.username)}</div></td><td><span class="chip">${esc(u.role)}</span>${Number(u.active) ? '' : ' <span class="chip alert">disabled</span>'}</td><td class="r"><button class="btn sm" data-u="${u.id}">Edit</button></td></tr>`).join('')}</tbody></table></div>
+          <div class="card"><h2>Staff logins</h2><div class="tbl"><table><tbody>${staff.map(u => `<tr><td><b>${esc(u.name)}</b><div class="faint">@${esc(u.username)}</div></td><td><span class="chip">${esc(u.role)}</span>${Number(u.active) ? '' : ' <span class="chip alert">disabled</span>'}</td><td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-u="${u.id}">Edit</button>${u.id != ME.user.id ? `<button class="btn sm danger" data-udel="${u.id}">Remove</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>
             <form class="grid" id="uf" style="gap:10px"><input type="hidden" id="uid"><div class="g2"><label>Name<input id="uname" required maxlength="100"></label><label>Username<input id="uuser" maxlength="40" autocomplete="off"></label>
               <label>Role<select id="urole"><option value="cashier">Cashier (billing, payments, tables, kitchen, sales)</option><option value="waiter">Waiter (take orders, confirm QR orders, tables)</option><option value="kitchen">Kitchen only</option><option value="admin">Admin (everything)</option>${isDev() || !ME.dev_exists ? '<option value="developer">Developer (software provider: customise the app)</option>' : ''}</select></label><label>Password<input id="upass" type="password" autocomplete="new-password" placeholder="8+ characters"></label></div>
               <label class="check" id="uactiveRow" hidden><input type="checkbox" id="uactive" checked> Account active</label>
@@ -1034,6 +1068,10 @@
       const ureset = () => { $('#uf').reset(); $('#uid').value = ''; $('#uuser').disabled = false; $('#usave').textContent = 'Add staff login'; $('#ucancel').hidden = true; $('#uactiveRow').hidden = true; };
       $$('[data-u]').forEach(b => b.onclick = () => { const u = staff.find(x => x.id == b.dataset.u); $('#uid').value = u.id; $('#uname').value = u.name; $('#uuser').value = u.username; $('#uuser').disabled = true; $('#urole').value = u.role; $('#upass').value = ''; $('#upass').placeholder = 'Leave blank to keep'; $('#uactive').checked = !!Number(u.active); $('#uactiveRow').hidden = false; $('#usave').textContent = 'Save login'; $('#ucancel').hidden = false; });
       $('#ucancel').onclick = ureset;
+      let uArm = null;
+      $$('[data-udel]').forEach(b => b.onclick = guard(async () => { const u = staff.find(x => x.id == b.dataset.udel);
+        if (uArm !== b.dataset.udel) { uArm = b.dataset.udel; b.textContent = `Remove ${u.name}?`; return; }
+        await api('staff_delete', { id: Number(b.dataset.udel) }); toast(`${u.name}'s login removed. Their past bills are kept.`, 'ok'); setup(); }));
       $('#uf').onsubmit = guard(async e => { e.preventDefault(); await api('staff_save', { id: Number($('#uid').value) || null, name: $('#uname').value, username: $('#uuser').value, role: $('#urole').value, password: $('#upass').value, active: $('#uactive').checked }); toast('Staff login saved', 'ok'); setup(); });
     }))();
   }
@@ -1049,9 +1087,11 @@
     const box = kind => { const c = v[kind], title = kind === 'bill' ? 'Bill printer' : 'KOT printer (kitchen tickets)';
       const devs = c.mode === 'usb' ? usbList : serialList;
       return `<div class="card" data-pk="${kind}"><div class="card-h"><h2>${title}</h2><button class="btn sm" data-ptest="${kind}">${icon('print')} Print test</button></div>
-        <div class="seg" role="group" aria-label="How to print">${[['browser', 'Browser print'], ['usb', 'USB direct'], ['serial', 'USB serial (COM)']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="seg" role="group" aria-label="How to print">${[['browser', 'Browser print'], ['usb', 'USB direct'], ['wifi', 'Wi-Fi printer'], ['serial', 'USB serial']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         ${c.mode === 'browser' ? `<p class="hint" style="margin:0">Uses the computer's print dialog with the installed printer driver. The bill layout comes from Customize. Works on every browser and printer.</p>` : `
-          ${(c.mode === 'usb' ? canUsb : canSerial) ? `<div class="row"><span class="grow"><b>${cdev(c) ? esc(devName(c.dev)) : 'No printer chosen'}</b>${cdev(c) ? (devs.some(d => devKey(d) === devKey(c.dev)) ? ' <span class="chip ok">Allowed</span>' : ' <span class="chip alert">Not plugged in / not allowed</span>') : ''}</span>
+          ${c.mode === 'wifi' ? `<label>Printer's Wi-Fi address<input data-pf="ip" value="${esc(c.ip || '')}" placeholder="192.168.1.50:9100" inputmode="decimal" autocomplete="off"></label>
+            <p class="hint" style="margin:0">Hold the printer's FEED button while switching it on to print its self-test page: it shows the IP address. Port is usually 9100. A print agent in the café sends the tickets (see below).</p>`
+          : (c.mode === 'usb' ? canUsb : canSerial) ? `<div class="row"><span class="grow"><b>${cdev(c) ? esc(devName(c.dev)) : 'No printer chosen'}</b>${cdev(c) ? (devs.some(d => devKey(d) === devKey(c.dev)) ? ' <span class="chip ok">Allowed</span>' : ' <span class="chip alert">Not plugged in / not allowed</span>') : ''}</span>
             <button class="btn sm violet" data-pconn="1">${cdev(c) ? 'Change printer' : 'Connect printer'}</button></div>` : `<p class="banner warn" style="margin:0">${c.mode === 'usb' ? 'Direct USB needs Chrome or Edge (Windows, Mac, ChromeOS or an Android tablet).' : 'USB serial needs Chrome or Edge on a computer.'}</p>`}
           ${c.mode === 'serial' ? `<label>Speed (baud)<select data-pf="baud">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${Number(c.baud) === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>` : ''}
           <div class="g2"><label>Paper<select data-pf="cols"><option value="32" ${Number(c.cols) === 32 ? 'selected' : ''}>58 mm (32 letters a line)</option><option value="42" ${Number(c.cols) === 42 ? 'selected' : ''}>80 mm small font (42)</option><option value="48" ${Number(c.cols) === 48 ? 'selected' : ''}>80 mm (48 letters a line)</option></select></label>
@@ -1070,27 +1110,47 @@
           <label class="check"><input type="checkbox" data-pa="kot_incoming" ${v.auto.kot_incoming ? 'checked' : ''}> Print every new KOT that reaches this kitchen screen (use on the kitchen computer; keep the Kitchen screen open)</label>
           <label class="check"><input type="checkbox" data-pa="bill" ${v.auto.bill ? 'checked' : ''}> Print the bill as soon as it is paid</label>
           <p class="hint" style="margin:0">Use only one way for KOTs, or the kitchen gets two copies.</p></div>
+        ${v.bill.mode === 'wifi' || v.kot.mode === 'wifi' ? `<div class="card" id="agentCard"><h2>Wi-Fi print agent</h2><p class="hint" style="margin:0">Loading…</p></div>` : ''}
         <div class="card"><h2>Help</h2><div class="hint" style="display:grid;gap:8px">
           <div><b>Browser print:</b> install the printer's driver, and set its paper size to 58 or 80 mm in the printer settings. To skip the print dialog on Windows, open Chrome from a shortcut ending with <code>--kiosk-printing</code>.</div>
           <div><b>USB direct (fastest, no dialog):</b> for ESC/POS thermal printers (most 58/80 mm receipt printers). Plug the printer in, press <b>Connect printer</b> and pick it. Works on Android tablets with a USB-OTG cable. Needs the site on https.</div>
           <div><b>Windows says the printer is busy / can't be claimed?</b> Windows' own driver is holding it. Either use Browser print, or switch that printer to the WinUSB driver with the free tool Zadig (then only the browser uses it).</div>
           <div><b>USB serial (COM):</b> for printers that appear as a COM port (CH340 / Prolific cables). Pick the port and the speed printed on the printer's self-test page (often 9600 or 115200).</div>
-          <div><b>Bluetooth or network printers:</b> use Browser print with the printer's driver.</div></div></div></div>`;
+          <div><b>Wi-Fi printer:</b> works from any phone, tablet or PC. A browser can't reach a network printer by itself, so one small helper in the café sends the tickets: the <b>Pixberry hub</b> (if you use table cubes) or the free <b>Windows print bridge</b> on the counter PC. Both need your Pixberry site on normal paid hosting.</div>
+          <div><b>Bluetooth printers:</b> use Browser print with the printer's driver or app.</div></div></div></div>`;
+      if ($('#agentCard')) drawAgent();
     };
+    const drawAgent = guard(async () => {
+      const st = await api('print_status'), admin = ME.areas.includes('setup');
+      const key = admin ? await api('print_key') : null, el = $('#agentCard'); if (!el) return;
+      const on = st.agent_seen !== null && st.agent_seen < 30;
+      el.innerHTML = `<div class="card-h"><h2>Wi-Fi print agent</h2>${on ? '<span class="chip ok">Agent online</span>' : `<span class="chip alert">${st.agent_seen === null ? 'No agent yet' : 'Agent offline'}</span>`}</div>
+        <p class="hint" style="margin:0">The agent runs inside the café, collects tickets from Pixberry and sends them to the Wi-Fi printer. Use one of these:</p>
+        <div class="g2"><div class="card flat" style="gap:6px"><b>Pixberry hub (ESP32)</b><span class="hint">If you have the table-cube hub, update it with the latest hub program. It prints automatically using its hub key${key?.hub_key_set ? ' (set ✓)' : ''}.</span></div>
+          <div class="card flat" style="gap:6px"><b>Windows print bridge</b><span class="hint">On a PC that stays on in the café: download both files into one folder and double-click <b>pixberry-print-bridge.bat</b>. Enter the website address and the print key once.</span>
+            <div class="row"><a class="btn sm" href="assets/print-bridge/pixberry-print-bridge.bat" download>${icon('import')} .bat</a><a class="btn sm" href="assets/print-bridge/pixberry-print-bridge.ps1" download>${icon('import')} .ps1</a></div></div></div>
+        ${admin ? `<div class="row"><span class="hint">Print key:</span>${key.key ? `<code style="user-select:all">${esc(key.key)}</code><button class="btn sm" data-copykey="${esc(key.key)}">Copy</button><button class="btn sm ghost" id="pkNew">New key</button>` : '<button class="btn sm violet" id="pkNew">Make a print key</button>'}</div>`
+          : '<p class="hint" style="margin:0">Ask the admin for the print key.</p>'}
+        ${st.recent.length ? `<div class="tbl"><table><tbody>${st.recent.map(j => `<tr><td>${esc(j.label || 'Ticket')}</td><td class="muted">${esc(j.printer)}</td><td>${j.status === 'done' ? '<span class="chip ok">Printed</span>' : j.status === 'failed' ? `<span class="chip alert">Failed${j.error ? ': ' + esc(j.error) : ''}</span>` : j.status === 'expired' ? '<span class="chip">Expired</span>' : '<span class="chip new">Waiting</span>'}</td><td class="r muted">${j.ago < 60 ? 'just now' : Math.round(j.ago / 60) + ' min ago'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+    });
     const refresh = async () => { try { usbList = navigator.usb ? (await navigator.usb.getDevices()).map(d => ({ vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || '', name: d.productName || '' })) : []; } catch { usbList = []; }
       try { serialList = navigator.serial ? (await navigator.serial.getPorts()).map(p => { const i = p.getInfo(); return { vendorId: i.usbVendorId, productId: i.usbProductId, serialNumber: '', name: 'COM port' }; }) : []; } catch { serialList = []; }
       draw(); };
     const save = () => { prnSave(v); };
     refresh();
+    every(() => { if ($('#agentCard')) drawAgent(); }, 10000);
     cleanup.push(() => { $('#view').onclick = null; $('#view').onchange = null; });
     $('#view').onchange = e => {
       const box = e.target.closest('[data-pk]'), f = e.target;
       if (f.dataset.pa) { v.auto[f.dataset.pa] = f.checked; if (f.dataset.pa === 'kot_incoming' && f.checked) kotMark(tickets(liveOrders).map(x => x.o.id + ':' + x.kot)); save(); toast('Saved on this device', 'ok'); return; }
       if (!box) return; const c = v[box.dataset.pk];
-      if (f.dataset.pf) { c[f.dataset.pf] = ['cols', 'copies', 'baud'].includes(f.dataset.pf) ? Number(f.value) : f.value; save(); }
+      if (f.dataset.pf) { c[f.dataset.pf] = ['cols', 'copies', 'baud'].includes(f.dataset.pf) ? Number(f.value) : f.value.trim(); save(); if (f.dataset.pf === 'ip') toast('Printer address saved on this device', 'ok'); }
       if (f.dataset.pc2) { c[f.dataset.pc2] = f.checked; save(); }
     };
+    let kArm = false;
     $('#view').onclick = guard(async e => {
+      const ck = e.target.closest('[data-copykey]'); if (ck) { try { await navigator.clipboard.writeText(ck.dataset.copykey); toast('Print key copied', 'ok'); } catch { toast('Select the key and copy it'); } return; }
+      if (e.target.closest('#pkNew')) { const b2 = e.target.closest('#pkNew'); if (b2.textContent.includes('New') && !kArm) { kArm = true; b2.textContent = 'Tap again: the old key stops'; return; } kArm = false; await api('print_key', {}); toast('Print key ready. Enter it in the print bridge.', 'ok'); drawAgent(); return; }
       const box = e.target.closest('[data-pk]'); if (!box) return; const kind = box.dataset.pk, c = v[kind];
       const m = e.target.closest('[data-pm]'); if (m) { c.mode = m.dataset.pm; save(); draw(); return; }
       if (e.target.closest('[data-pconn]')) {

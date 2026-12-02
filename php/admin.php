@@ -3,7 +3,7 @@
 <meta name="theme-color" content="#241a3d"><title><?= h($s['cafe_name']) ?> · Pixberry</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="assets/admin.css?v=<?= @filemtime(__DIR__ . '/assets/admin.css') ?>">
-<script>try { const t = localStorage.getItem('pb.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script></head>
+<script>try { const t = JSON.parse(localStorage.getItem('pb.theme') || 'null'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script></head>
 <body>
 <div id="login" class="center" hidden>
   <form class="card narrow" id="lf">

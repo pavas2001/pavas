@@ -8,6 +8,16 @@
 4. If `install.php` came back with the zip, delete it again.
 5. **Setup → Billing & payments:** add your **UPI ID**, address, phone and GSTIN so they print on bills.
 
+### New in 3.1
+- **Remove staff:** Setup → Staff logins has a **Remove** button. That person is signed out at once and their past bills are kept. You can't remove your own login or the last admin.
+- **Wi-Fi printers:** Printer setup → **Wi-Fi printer**; enter the printer's address, for example `192.168.1.50:9100`. Tickets are queued, and a print agent in the café sends them to the printer. The agent is either:
+  - the **Pixberry hub** (update it with the new hub program), or
+  - the **Windows print bridge**: download the two files from Printer setup and double-click the `.bat`.
+
+  Both need normal paid hosting. Tickets nobody prints within 10 minutes are dropped.
+- **Today's backup:** each device keeps a copy of today's orders: tables, customers, dishes, totals and paid / not paid. If the server or internet goes down, Pixberry opens **Today's backup** instead of an error, and you can print bills from it. The copy clears itself the next day. Your full history stays safe on the server for reports and GST.
+- New files: `offline.html`, `sw.js`, `assets/offline.js`, `assets/print-bridge/`.
+
 ### New in 3.0: Printer setup
 - **Printer setup** (left menu) is saved on each computer or tablet, so every counter and the kitchen can use its own printer.
 - **Bill printer and KOT printer** are set separately, each in one of three ways:

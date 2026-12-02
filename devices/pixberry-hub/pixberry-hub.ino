@@ -10,6 +10,9 @@
   "Pixberry-Hub-XXXX". Join it with your phone, the setup page opens; enter café Wi-Fi,
   the ERP website address and the hub key (ERP → QR codes → Table cubes → Copy hub key).
 
+  Wi-Fi printers: the hub also prints tickets that Pixberry queues for Wi-Fi (network) printers
+  in the café (Printer setup → Wi-Fi printer). It sends them to the printer's IP on port 9100.
+
   Built-in LED (GPIO2 on most ESP32 DevKits):  on = connected to ERP · slow blink = no Wi-Fi/ERP
                                                fast blink = setup mode
   Arduino IDE: board "esp32 by Espressif" → ESP32 Dev Module
@@ -25,6 +28,7 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <ArduinoJson.h>
+#include <mbedtls/base64.h>
 
 const int LED_PIN = 2;          // hub status LED (set -1 if your board has none)
 const int BTN_PIN = 0;          // BOOT button: hold 10 s to reset settings
@@ -163,10 +167,48 @@ bool syncOnce() {
   return true;
 }
 
+// ---------------- Wi-Fi printers ----------------
+bool postJson(const String& action, const String& body, String& res) {
+  String url = siteUrl; if (!url.endsWith("/")) url += "/";
+  url += "api.php?a=" + action + "&k=" + hubKey;
+  WiFiClientSecure tls; tls.setInsecure(); WiFiClient plain; HTTPClient http;
+  if (!(url.startsWith("https") ? http.begin(tls, url) : http.begin(plain, url))) return false;
+  http.setTimeout(8000); http.setUserAgent("PixberryHub/1.1"); http.addHeader("Content-Type", "application/json");
+  int code = http.POST(body); res = http.getString(); http.end();
+  return code == 200;
+}
+bool sendToPrinter(const char* addr, const uint8_t* data, size_t len, String& err) {
+  String a(addr); int c = a.indexOf(':'); String ip = c > 0 ? a.substring(0, c) : a; int port = c > 0 ? a.substring(c + 1).toInt() : 9100;
+  WiFiClient pr;
+  if (!pr.connect(ip.c_str(), port, 4000)) { err = "printer " + a + " did not answer"; return false; }
+  size_t sent = 0;
+  while (sent < len) { size_t n = pr.write(data + sent, min((size_t)1024, len - sent)); if (!n) { err = "printer stopped taking data"; pr.stop(); return false; } sent += n; }
+  pr.flush(); delay(200); pr.stop();
+  return true;
+}
+void printJobs() {
+  String res;
+  if (!postJson("print_jobs", "{}", res)) return;
+  JsonDocument doc; if (deserializeJson(doc, res)) return;
+  for (JsonObject j : doc["jobs"].as<JsonArray>()) {
+    const char* b64 = j["data"] | ""; size_t inLen = strlen(b64), outLen = 0;
+    uint8_t* buf = (uint8_t*)malloc(inLen * 3 / 4 + 4);
+    String err; bool ok = false;
+    if (buf && mbedtls_base64_decode(buf, inLen * 3 / 4 + 4, &outLen, (const uint8_t*)b64, inLen) == 0) ok = sendToPrinter(j["printer"] | "", buf, outLen, err);
+    else err = "could not read the ticket";
+    free(buf);
+    JsonDocument r; r["id"] = j["id"]; r["ok"] = ok; r["error"] = err; String body; serializeJson(r, body);
+    String ignore; postJson("print_done", body, ignore);
+    Serial.printf("Print job %d -> %s: %s\n", (int)(j["id"] | 0), (const char*)(j["printer"] | ""), ok ? "printed" : err.c_str());
+  }
+}
+
 void syncTask(void*) {
+  uint32_t lastPrint = 0;
   for (;;) {
     uint32_t t0 = millis();
     syncOnce();
+    if (millis() - lastPrint > 2500) { lastPrint = millis(); printJobs(); }
     while (millis() - t0 < 3000 && !nPress) vTaskDelay(pdMS_TO_TICKS(50));   // a press goes out at once
     vTaskDelay(pdMS_TO_TICKS(150));
   }
