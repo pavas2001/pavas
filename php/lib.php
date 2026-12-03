@@ -14,6 +14,7 @@ const PB_DEFAULTS = [
     'cafe_name' => 'My Café', 'logo' => '', 'title' => 'MENU', 'welcome' => 'Welcome to {cafe}',
     'tagline' => 'Tap an item, place your order, and enjoy every bite with comfort & happiness ✨', 'accent' => '#60a5fa', 'instagram' => '',
     'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
+    'clock_geo' => false, 'clock_radius_m' => 150, 'clock_devices' => [],   // staff clock-in: only at the café, plus trusted café PCs
     'gst' => 5, 'gst_mode' => 'exclusive', 'gst_on' => true, 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'license_pub' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
@@ -22,7 +23,7 @@ const PB_DEFAULTS = [
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '4.1.0';  // shown in the back office sidebar
+const PB_VERSION = '4.2.0';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -105,27 +106,28 @@ function schema(): array {
            total DECIMAL(12,2) NOT NULL DEFAULT 0, paid TINYINT NOT NULL DEFAULT 0, paid_at DATETIME NULL, note VARCHAR(200) NOT NULL DEFAULT '', staff_id INT NULL, created_at DATETIME NOT NULL,
            INDEX (day), INDEX (supplier_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // staff attendance: one row per shift, opened and closed with the staff member's PIN
-        "CREATE TABLE IF NOT EXISTS pb_shifts (id INT AUTO_INCREMENT PRIMARY KEY, staff_id INT NOT NULL, in_at DATETIME NOT NULL, out_at DATETIME NULL, edited TINYINT NOT NULL DEFAULT 0,
+        "CREATE TABLE IF NOT EXISTS pb_shifts (id INT AUTO_INCREMENT PRIMARY KEY, staff_id INT NOT NULL, in_at DATETIME NOT NULL, out_at DATETIME NULL, edited TINYINT NOT NULL DEFAULT 0, in_dist INT NULL, out_dist INT NULL,
            INDEX (staff_id, in_at), INDEX (out_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
 }
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 13) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 14) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
             'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL', 'floor_id' => 'INT NULL'],
             'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1', 'gst_rate' => 'DECIMAL(5,2) NULL', 'gst_info' => 'TEXT NULL'],
-            'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL'], 'pb_staff' => ['pin_hash' => 'VARCHAR(255) NULL']];
+            'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL'], 'pb_staff' => ['pin_hash' => 'VARCHAR(255) NULL'],
+            'pb_shifts' => ['in_dist' => 'INT NULL', 'out_dist' => 'INT NULL']];
     foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
     // existing tables move onto a first floor, keeping their names (T1, T2 …)
     if (!q('SELECT COUNT(*) FROM pb_floors WHERE active = 1')->fetchColumn()) q("INSERT INTO pb_floors (name, prefix, sort) VALUES ('Ground floor', 'T', 1)");
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
-    save_settings(['schema_v' => 13]);
+    save_settings(['schema_v' => 14]);
 }
 
 // ---------- settings ----------
@@ -213,6 +215,29 @@ function geofence($loc): array {
     $far = $d >= 1000 ? number_format($d / 1000, 1) . ' km' : round($d) . ' m';
     return ['allowed' => $ok, 'code' => $ok ? 'in' : 'out', 'distance_m' => (int)round($d), 'radius_m' => $s['radius_m'],
             'reason' => $ok ? null : "You appear to be about $far from the café. Orders can only be placed within {$s['radius_m']} m of the café."];
+}
+
+/**
+ * Staff clock geofence. Returns ['ok' => bool, 'dist' => metres | -1 (trusted café device) | null, 'reason' => ?string].
+ * A trusted device (a café PC without GPS, trusted by the owner in Setup) skips the location check.
+ */
+function clock_fence(array $b): array {
+    $s = settings();
+    $tok = (string)($b['device'] ?? '');
+    if ($tok !== '' && strlen($tok) <= 100)
+        foreach ((array)$s['clock_devices'] as $d) if (hash_equals((string)($d['h'] ?? ''), hash('sha256', $tok))) return ['ok' => true, 'dist' => -1, 'reason' => null];
+    $loc = is_array($b['location'] ?? null) ? $b['location'] : [];
+    $lat = $loc['lat'] ?? null; $lng = $loc['lng'] ?? null; $acc = (float)($loc['accuracy'] ?? 0);
+    $have = is_numeric($lat) && is_numeric($lng) && abs((float)$lat) <= 90 && abs((float)$lng) <= 180;
+    $dist = ($have && $s['lat'] !== null && $s['lng'] !== null) ? (int)round(distance_m((float)$lat, (float)$lng, (float)$s['lat'], (float)$s['lng'])) : null;
+    if (!$s['clock_geo']) return ['ok' => true, 'dist' => $dist, 'reason' => null];   // off: still note the distance when we have it
+    if ($s['lat'] === null || $s['lng'] === null) return ['ok' => false, 'dist' => null, 'reason' => 'The café location is not set. Ask the owner to set it in Setup.'];
+    if (!$have) return ['ok' => false, 'dist' => null, 'reason' => 'Allow location access on this device so we can confirm you are at the café.'];
+    if ($acc > $s['max_accuracy_m']) return ['ok' => false, 'dist' => $dist, 'reason' => 'Your location is too imprecise (±' . round($acc) . ' m). Turn on precise location / GPS and try again.'];
+    $r = (int)$s['clock_radius_m'];
+    if ($dist - min($acc, (float)$s['tolerance_m']) <= $r) return ['ok' => true, 'dist' => $dist, 'reason' => null];
+    $far = $dist >= 1000 ? number_format($dist / 1000, 1) . ' km' : $dist . ' m';
+    return ['ok' => false, 'dist' => $dist, 'reason' => "You appear to be about $far from the café. You can only clock in or out within $r m of the café."];
 }
 
 // ---------- bill ----------

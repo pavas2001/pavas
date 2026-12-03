@@ -428,7 +428,7 @@ case 'logout':
 case 'me':
     $u = staff(); if (!$u) fail('Please sign in.', 401);
     $s = settings();
-    out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'],
+    out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'],
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'),
          'license' => license_state(), 'ui' => ui_public(), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
@@ -778,14 +778,41 @@ case 'clock':   // any signed-in café device: the PIN says who it is; it opens 
     if (!$who) { record_attempt($kIp); fail('Wrong PIN. Try again.', 403); }
     clear_attempts($kIp);
     $open = q('SELECT * FROM pb_shifts WHERE staff_id = ? AND out_at IS NULL ORDER BY id DESC LIMIT 1', [$who['id']])->fetch();
+    $g = clock_fence($b);   // geofence: only at the café (or on a trusted café device)
+    if (!$g['ok']) {
+        audit('clock_blocked', $who['name'], ($open ? 'Clock out' : 'Clock in') . ' refused: ' . $g['reason'], null, $g['dist'] !== null ? 1 : 0);   // flagged when they were clearly somewhere else
+        fail($g['reason'], 403, ['geofence' => true]);
+    }
     if ($open) {
         $mins = (time() - strtotime($open['in_at'] . ' UTC')) / 60;
         if ($mins < 1 && empty($b['force'])) fail("{$who['name']} clocked in less than a minute ago.", 409);
-        q('UPDATE pb_shifts SET out_at = ? WHERE id = ?', [now(), $open['id']]);
-        out(['action' => 'out', 'name' => $who['name'], 'at' => now() . 'Z', 'minutes' => (int)round($mins)]);
+        q('UPDATE pb_shifts SET out_at = ?, out_dist = ? WHERE id = ?', [now(), $g['dist'], $open['id']]);
+        out(['action' => 'out', 'name' => $who['name'], 'at' => now() . 'Z', 'minutes' => (int)round($mins), 'dist' => $g['dist']]);
     }
-    q('INSERT INTO pb_shifts (staff_id, in_at) VALUES (?, ?)', [$who['id'], now()]);
-    out(['action' => 'in', 'name' => $who['name'], 'at' => now() . 'Z']);
+    q('INSERT INTO pb_shifts (staff_id, in_at, in_dist) VALUES (?, ?, ?)', [$who['id'], now(), $g['dist']]);
+    out(['action' => 'in', 'name' => $who['name'], 'at' => now() . 'Z', 'dist' => $g['dist']]);
+
+case 'clock_trust':   // owners: let this café PC clock staff in without GPS (desktops rarely know where they are)
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $devs = array_values((array)settings()['clock_devices']);
+    if (count($devs) >= 20) fail('You can trust up to 20 devices. Remove an old one first.');
+    $name = mb_substr(trim((string)($b['name'] ?? '')), 0, 40) ?: 'Café device';
+    $tok = bin2hex(random_bytes(24));
+    $devs[] = ['id' => bin2hex(random_bytes(4)), 'h' => hash('sha256', $tok), 'name' => $name, 'at' => date('Y-m-d H:i')];
+    save_settings(['clock_devices' => $devs]);
+    audit('clock_device_trusted', $name, 'This device can clock staff in without a location check', null, 1);
+    out(['ok' => true, 'token' => $tok, 'id' => end($devs)['id']]);
+
+case 'clock_untrust':
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $keep = []; $gone = null;
+    foreach ((array)settings()['clock_devices'] as $d) { if (($d['id'] ?? '') === (string)($b['id'] ?? '')) $gone = $d; else $keep[] = $d; }
+    if (!$gone) fail('That device is not on the list.', 404);
+    save_settings(['clock_devices' => $keep]);
+    audit('clock_device_removed', $gone['name'], 'No longer trusted for clock-in');
+    out(['ok' => true]);
 
 case 'on_shift':   // who is in right now
     require_staff('kitchen');
@@ -803,7 +830,8 @@ case 'attendance':   // owners: hours per staff member, every shift, and forgott
         $mins = (int)round((($outT ?? time()) - $in) / 60);
         $forgot = !$outT && $mins > 14 * 60;   // still "in" after 14 hours: almost certainly forgot to clock out
         $shifts[] = ['id' => (int)$r['id'], 'staff_id' => (int)$r['staff_id'], 'name' => $r['name'], 'role' => $r['role'], 'in' => $r['in_at'] . 'Z', 'out' => $r['out_at'] ? $r['out_at'] . 'Z' : null,
-                     'minutes' => $mins, 'open' => !$outT, 'forgot' => $forgot, 'edited' => (bool)$r['edited']];
+                     'minutes' => $mins, 'open' => !$outT, 'forgot' => $forgot, 'edited' => (bool)$r['edited'],
+                     'in_dist' => $r['in_dist'] === null ? null : (int)$r['in_dist'], 'out_dist' => $r['out_dist'] === null ? null : (int)$r['out_dist']];
         $p = &$per[(int)$r['staff_id']];
         $p ??= ['id' => (int)$r['staff_id'], 'name' => $r['name'], 'role' => $r['role'], 'minutes' => 0, 'shifts' => 0, 'days' => [], 'open' => false, 'forgot' => 0];
         if (!$forgot) $p['minutes'] += $mins;   // a forgotten clock-out doesn't count until the owner fixes it
@@ -814,9 +842,10 @@ case 'attendance':   // owners: hours per staff member, every shift, and forgott
     usort($per, fn($x, $y) => $y['minutes'] <=> $x['minutes']);
     if (!empty($_GET['csv'])) {
         header('Content-Type: text/csv; charset=utf-8'); header("Content-Disposition: attachment; filename=\"attendance-$from-to-$to.csv\"");
-        $f = fopen('php://output', 'w'); fputcsv($f, ['Staff', 'Role', 'Date', 'In', 'Out', 'Hours', 'Note']);
+        $f = fopen('php://output', 'w'); fputcsv($f, ['Staff', 'Role', 'Date', 'In', 'Out', 'Hours', 'Note', 'Clock-in place', 'Clock-out place']);
+        $place = fn($d) => $d === null ? '' : ($d < 0 ? 'Trusted café device' : "$d m from café");
         foreach (array_reverse($shifts) as $s) fputcsv($f, [$s['name'], $s['role'], date('Y-m-d', strtotime($s['in'])), date('H:i', strtotime($s['in'])), $s['out'] ? date('H:i', strtotime($s['out'])) : '',
-            $s['forgot'] ? '' : round($s['minutes'] / 60, 2), $s['forgot'] ? 'Forgot to clock out' : ($s['open'] ? 'On shift' : ($s['edited'] ? 'Edited by owner' : ''))]);
+            $s['forgot'] ? '' : round($s['minutes'] / 60, 2), $s['forgot'] ? 'Forgot to clock out' : ($s['open'] ? 'On shift' : ($s['edited'] ? 'Edited by owner' : '')), $place($s['in_dist']), $place($s['out_dist'])]);
         exit;
     }
     out(['from' => $from, 'to' => $to, 'staff' => $per, 'shifts' => $shifts,
@@ -1201,6 +1230,7 @@ case 'table_regen':   // a new QR code stops the printed one working, so it need
 case 'settings':
     require_staff('setup');
     $s = settings(); $s['logo_url'] = $s['logo'] ? 'uploads/' . $s['logo'] : '';
+    $s['clock_devices'] = array_map(fn($d) => ['id' => $d['id'] ?? '', 'name' => $d['name'] ?? '', 'at' => $d['at'] ?? ''], (array)$s['clock_devices']);
     out($s);
 
 case 'settings_save':
@@ -1218,12 +1248,14 @@ case 'settings_save':
     $num = function ($k, $min, $max, $msg) use ($b, &$p) { if (isset($b[$k])) { $v = (float)$b[$k]; if ($v < $min || $v > $max) fail($msg); $p[$k] = $v; } };
     $num('radius_m', 10, 50000, 'Radius must be 10 m to 50 km'); $num('tolerance_m', 0, 500, 'GPS allowance must be 0–500 m');
     $num('max_accuracy_m', 20, 10000, 'Precision must be 20–10000 m'); $num('gst', 0, 28, 'GST must be 0–28%'); $num('late_min', 1, 120, 'Kitchen time must be 1–120 min');
-    $num('loyalty_per_100', 0, 100, 'Loyalty points must be 0–100 per ₹100');
+    $num('loyalty_per_100', 0, 100, 'Loyalty points must be 0–100 per ₹100'); $num('clock_radius_m', 10, 5000, 'Clock-in radius must be 10 m to 5 km');
+    if (isset($b['clock_geo'])) $p['clock_geo'] = (bool)$b['clock_geo'];
+    if (!empty($p['clock_geo']) && (array_key_exists('lat', $p) ? $p['lat'] : settings()['lat']) === null) fail('Set the café location first: the clock-in check needs it.');
     if (isset($b['geofence'])) $p['geofence'] = (bool)$b['geofence'];
     if (isset($b['gst_on'])) $p['gst_on'] = (bool)$b['gst_on'];
     if (isset($b['gst_mode'])) $p['gst_mode'] = $b['gst_mode'] === 'inclusive' ? 'inclusive' : 'exclusive';
     $before = settings(); $ch = [];
-    foreach (['upi_id' => 'UPI ID', 'gstin' => 'GSTIN', 'gst' => 'GST %', 'gst_on' => 'GST on bills', 'gst_mode' => 'GST mode', 'cafe_name' => 'Café name'] as $k => $lbl)
+    foreach (['upi_id' => 'UPI ID', 'gstin' => 'GSTIN', 'gst' => 'GST %', 'gst_on' => 'GST on bills', 'gst_mode' => 'GST mode', 'cafe_name' => 'Café name', 'clock_geo' => 'Clock-in only at café', 'clock_radius_m' => 'Clock-in radius (m)'] as $k => $lbl)
         if (array_key_exists($k, $p) && (string)json_encode($p[$k]) !== (string)json_encode($before[$k] ?? null)) $ch[$k] = "$lbl: " . var_export($before[$k] ?? '', true) . ' → ' . var_export($p[$k], true);
     save_settings($p);
     if ($ch) audit('settings_changed', 'Setup', implode(' · ', $ch), null, isset($ch['upi_id']) ? 1 : 0);   // a changed UPI ID sends guests' money elsewhere

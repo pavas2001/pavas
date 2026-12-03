@@ -1236,7 +1236,7 @@
   const AUDIT = { login: 'Signed in', login_failed: 'Failed sign-in', bill_cancelled: 'Bill cancelled', items_removed: 'Items removed', discount: 'Discount', gst_changed: 'GST changed', qr_rejected: 'QR order rejected',
     price_changed: 'Price changed', dish_added: 'Dish added', dish_deleted: 'Dish deleted', dish_stock: 'Dish stock', staff_added: 'Staff added', staff_changed: 'Staff changed', staff_removed: 'Staff removed',
     settings_changed: 'Settings changed', qr_regenerated: 'New QR code', waste: 'Waste', stock_count: 'Stock count', stock_adjust: 'Stock change', purchase: 'Purchase', purchase_deleted: 'Purchase deleted',
-    supplier_paid: 'Supplier paid', shift_edited: 'Shift edited', shift_added: 'Shift added', shift_deleted: 'Shift deleted', license_end: 'Subscription ended' };
+    supplier_paid: 'Supplier paid', shift_edited: 'Shift edited', shift_added: 'Shift added', shift_deleted: 'Shift deleted', clock_blocked: 'Clock-in blocked (location)', clock_device_trusted: 'Device trusted for clock-in', clock_device_removed: 'Clock-in device removed', license_end: 'Subscription ended' };
   function audit() {
     const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     const td = new Date(ME.today + 'T12:00');
@@ -1272,7 +1272,7 @@
   function clockPad() {
     let pin = '', busy = false;
     const m = modal(`<div class="pad-w"><div class="card-h"><div><h2>Clock in / out</h2><div class="muted">Type your PIN. The same PIN clocks you in and out.</div></div><button class="btn ghost sm" data-close aria-label="Close">✕</button></div>
-      <div class="pin-dots" id="pdots">${'<i></i>'.repeat(6)}</div><div class="pmsg" id="pmsg" role="status"></div>
+      ${ME.clock_geo ? '<div style="text-align:center;margin-bottom:-6px"><span class="chip">📍 Works only at the café</span></div>' : ''}<div class="pin-dots" id="pdots">${'<i></i>'.repeat(6)}</div><div class="pmsg" id="pmsg" role="status"></div>
       <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 'C', 0, '⌫'].map(k => `<button type="button" data-k="${k}" class="${typeof k === 'number' ? '' : 'fn'}">${k}</button>`).join('')}</div>
       <button class="btn primary lg block" id="pgo" disabled>Clock in / out</button>
       <div class="onshift"><div class="muted">On shift now</div><div class="row" id="pon"><span class="faint">…</span></div></div></div>`);
@@ -1284,7 +1284,14 @@
     const go = async () => {
       if (pin.length < 4 || busy) return; busy = true; paint();
       try {
-        const r = await api('clock', { pin });
+        const body = { pin }, dev = (() => { try { return localStorage.getItem('pb_clock_dev') || ''; } catch { return ''; } })();
+        if (dev) body.device = dev;
+        if (ME.clock_geo && !dev) {   // only at the café: send where this phone is
+          $('#pmsg', m.el).textContent = '📍 Checking you are at the café…'; $('#pmsg', m.el).className = 'pmsg';
+          body.location = await new Promise(res => { if (!navigator.geolocation) return res(null);
+            navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), () => res(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }); });
+        }
+        const r = await api('clock', body);
         const msg = r.action === 'in' ? `✓ ${r.name} clocked in at ${tm(r.at)}` : `✓ ${r.name} clocked out at ${tm(r.at)} · worked ${hm(r.minutes)}`;
         $('#pmsg', m.el).textContent = msg; $('#pmsg', m.el).className = 'pmsg ok'; toast(msg, 'ok'); pin = ''; showOn();
         setTimeout(() => { if (m.el.isConnected) m.close(); }, 2600);
@@ -1307,6 +1314,7 @@
     $('#view').innerHTML = `<div class="grid"><div class="card"><div class="row"><div class="seg" id="atR"><button data-r="today" class="on">Today</button><button data-r="week">7 days</button><button data-r="month">This month</button><button data-r="d30">30 days</button></div>
       <span class="grow"></span><a class="btn" id="atCsv">${icon('import')} Download CSV</a><button class="btn" id="atPad">${icon('attendance')} Clock in/out</button><button class="btn violet" id="atAdd">${icon('plus')} Add shift</button></div></div><div id="atv" class="grid"></div></div>`;
     let range = 'today', D = null;
+    const place = d => d == null ? '' : d < 0 ? ' <span class="chip" title="Trusted café device">🖥 Café PC</span>' : ` <span class="chip ${d > 300 ? 'alert' : ''}" title="Distance from the café when clocking">📍 ${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d + ' m'}</span>`;
     const shiftForm = (s = null) => {
       const m = modal(`<h2>${s ? 'Edit shift' : 'Add a missed shift'}</h2><div class="grid">
         <label>Staff<select id="shS">${D.people.map(p => `<option value="${p.id}" ${s?.staff_id == p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.role)})</option>`).join('')}</select></label>
@@ -1330,7 +1338,7 @@
           <td><b>${esc(p.name)}</b> <span class="faint">${esc(p.role)}</span></td><td class="r num">${p.days}</td><td class="r num">${p.shifts}</td><td class="r num"><b>${hm(p.minutes)}</b></td><td class="r num">${p.days ? hm(p.minutes / p.days) : '–'}</td>
           <td>${p.open ? '<span class="chip ok">On shift</span>' : ''}${p.forgot ? ` <span class="chip alert">${p.forgot} forgot to clock out</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No shifts in this period. Staff clock in with the <b>Clock in/out</b> button at the top of any screen.</div>'}</div>
         ${D.shifts.length ? `<div class="card"><h2>Every shift</h2><div class="tbl"><table><thead><tr><th>Date</th><th>Staff</th><th>In</th><th>Out</th><th class="r">Hours</th><th></th><th></th></tr></thead><tbody>${D.shifts.map(s => `<tr style="${s.forgot ? 'background:var(--bad-soft)' : ''}">
-          <td>${new Date(s.in).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</td><td><b>${esc(s.name)}</b></td><td class="num">${tm(s.in)}</td><td class="num">${s.out ? tm(s.out) : '–'}</td>
+          <td>${new Date(s.in).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</td><td><b>${esc(s.name)}</b></td><td class="num">${tm(s.in)}${place(s.in_dist)}</td><td class="num">${s.out ? tm(s.out) + place(s.out_dist) : '–'}</td>
           <td class="r num">${s.forgot ? '–' : hm(s.minutes)}</td><td>${s.forgot ? '<span class="chip alert">Forgot to clock out</span>' : s.open ? '<span class="chip ok">On shift</span>' : ''}${s.edited ? ' <span class="chip">Edited</span>' : ''}</td>
           <td class="r"><button class="btn sm ghost" data-sh="${s.id}">Edit</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
       $$('[data-sh]').forEach(b => b.onclick = () => shiftForm(D.shifts.find(s => s.id === Number(b.dataset.sh))));
@@ -1498,6 +1506,14 @@
             <div class="g2"><label>Ordering radius (m)<input id="srad" type="number" min="10" max="50000" value="${s.radius_m}"></label><label>GPS error allowance (m)<input id="stol" type="number" min="0" max="500" value="${s.tolerance_m}"></label>
               <label>Reject fixes less precise than (m)<input id="smax" type="number" min="20" max="10000" value="${s.max_accuracy_m}"></label><label>Kitchen: flag tickets after (min)<input id="slate" type="number" min="1" max="120" value="${s.late_min}"></label></div>
             <label class="check"><input type="checkbox" id="sgeo" ${s.geofence ? 'checked' : ''}> Only accept QR orders within the radius</label></div>
+          <div class="card" id="clockGeo"><h2>⏱ Staff clock-in location</h2>
+            <p class="banner info">When on, staff can clock in and out only while they are at the café (it uses the café location above). Phones send their GPS position; the server checks it every time.</p>
+            <label class="check"><input type="checkbox" id="scgeo" ${s.clock_geo ? 'checked' : ''}> Staff can clock in / out only at the café</label>
+            <div class="g2"><label>Clock-in radius (m)<input id="scrad" type="number" min="10" max="5000" value="${s.clock_radius_m}"></label><p class="hint" style="align-self:end;margin:0 0 8px">150 m suits most cafés. The GPS allowance and precision limit above apply too.</p></div>
+            <h3 style="margin:6px 0 0;font-size:14px">Trusted café devices</h3>
+            <p class="hint" style="margin:0">Counter PCs often can't tell where they are. Trust a device that stays inside the café and staff can clock in on it without a location check.</p>
+            <div id="cdevs" class="grid" style="gap:6px">${(s.clock_devices || []).length ? s.clock_devices.map(d => `<div class="row between"><span>🖥 <b>${esc(d.name)}</b> <span class="faint">since ${esc(d.at)}</span></span><button class="btn sm danger" data-cdev="${esc(d.id)}">Remove</button></div>`).join('') : '<span class="faint">No trusted devices.</span>'}</div>
+            <div class="row"><button class="btn" id="ctrust" type="button">🖥 Trust this device</button><span class="hint" id="ctrustMsg"></span></div></div>
           <div class="card"><h2>Billing &amp; payments</h2>
             <label class="check"><input type="checkbox" id="sgston" ${s.gst_on !== false ? 'checked' : ''}> Charge GST on bills <span class="hint">(untick if the shop is not GST-registered: bills print without GST and GSTIN)</span></label>
             <div class="g2"><label>Normal GST rate (%)<input id="sgst" type="number" min="0" max="28" step="0.5" value="${s.gst}" list="gstRates"><datalist id="gstRates"><option value="5"><option value="12"><option value="18"><option value="28"></datalist></label><label>Menu prices are<select id="smode"><option value="exclusive" ${s.gst_mode === 'exclusive' ? 'selected' : ''}>before GST (GST added)</option><option value="inclusive" ${s.gst_mode === 'inclusive' ? 'selected' : ''}>including GST</option></select></label>
@@ -1528,9 +1544,19 @@
       const pos2 = () => new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error('This browser cannot share location.')); navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), e => rej(new Error(e.code === 1 ? 'Location permission denied. Allow it for this site (needs https).' : 'Could not get your location.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); });
       $('#here').onclick = async () => { $('#geomsg').textContent = 'Getting your location…'; try { const p = await pos2(); $('#slat').value = p.lat.toFixed(6); $('#slng').value = p.lng.toFixed(6); $('#geomsg').textContent = `Filled in (±${Math.round(p.accuracy)} m). Press Save setup.`; } catch (e) { $('#geomsg').textContent = e.message; } };
       $('#test').onclick = async () => { $('#geomsg').textContent = 'Checking…'; try { const r = await api('geofence_test', await pos2()); $('#geomsg').textContent = r.allowed ? `✅ An order from here would be accepted${r.distance_m != null ? ` (${r.distance_m} m away)` : ''}.` : `🚫 Blocked: ${r.reason}`; } catch (e) { $('#geomsg').textContent = e.message; } };
+      const myDev = (() => { try { return localStorage.getItem('pb_clock_dev_id') || ''; } catch { return ''; } })();
+      if (myDev && (s.clock_devices || []).some(d => d.id === myDev)) { $('#ctrust').disabled = true; $('#ctrustMsg').textContent = '✓ This device is trusted.'; }
+      $('#ctrust').onclick = guard(async () => {
+        const name = prompt('Name this device (e.g. "Counter PC")', 'Counter PC'); if (name === null) return;
+        const r = await api('clock_trust', { name });
+        try { localStorage.setItem('pb_clock_dev', r.token); localStorage.setItem('pb_clock_dev_id', r.id); } catch { toast('This browser cannot store the device key (private window?).', 'bad'); }
+        toast('This device is trusted for clock-in', 'ok'); setup();
+      });
+      $$('[data-cdev]').forEach(b => b.onclick = guard(async () => { if (!confirm('Stop trusting this device for clock-in?')) return; await api('clock_untrust', { id: b.dataset.cdev });
+        try { if (localStorage.getItem('pb_clock_dev_id') === b.dataset.cdev) { localStorage.removeItem('pb_clock_dev'); localStorage.removeItem('pb_clock_dev_id'); } } catch {} setup(); }));
       $('#slogo').onchange = guard(async () => { const f = $('#slogo').files[0]; if (!f) return; const fd = new FormData(); fd.append('logo', f); await api('logo', null, { form: fd }); toast('Logo saved', 'ok'); ME = await api('me'); setup(); });
       $('#ssave').onclick = guard(async () => {
-        await api('settings_save', { lat: $('#slat').value, lng: $('#slng').value, radius_m: $('#srad').value, tolerance_m: $('#stol').value, max_accuracy_m: $('#smax').value, late_min: $('#slate').value, geofence: $('#sgeo').checked,
+        await api('settings_save', { lat: $('#slat').value, lng: $('#slng').value, radius_m: $('#srad').value, tolerance_m: $('#stol').value, max_accuracy_m: $('#smax').value, late_min: $('#slate').value, geofence: $('#sgeo').checked, clock_geo: $('#scgeo').checked, clock_radius_m: $('#scrad').value,
           gst: $('#sgst').value, gst_on: $('#sgston').checked, gst_mode: $('#smode').value, upi_id: $('#supi').value, loyalty_per_100: $('#sloy').value, gstin: $('#sgstin').value, phone: $('#sphone').value, address: $('#saddr').value, bill_footer: $('#sfoot').value,
           cafe_name: $('#sname').value, title: $('#stitle').value, accent: $('#saccent').value, welcome: $('#swel').value, tagline: $('#stag').value, instagram: $('#sig').value });
         ME = await api('me'); $('#cafeName').textContent = ME.cafe; toast('Setup saved', 'ok');
