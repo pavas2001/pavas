@@ -99,6 +99,13 @@ const PB_TZ = 'Asia/Kolkata';
 File Manager → public_html → **Upload** the new zip → **Extract** → overwrite when asked → delete the zip and `install.php`.
 Your `config.php`, `license_key.php`, database, photos and settings are kept. The database upgrades itself when you next open Pixberry.
 
+### New in 3.6
+- **Real apps:** **Pixberry.exe** for Windows 10/11 and **Pixberry.apk** for Android, under Setup → **Download app**.
+  - Both open the café's Pixberry full screen with their own icon. There's no browser, no address bar, and the address is never shown or typed.
+  - The Windows download already has the café set inside it.
+  - On Android, scan code ① to download, then code ② to connect the app to the café.
+- The website zip now includes `Pixberry.exe` and `Pixberry.apk`. Upload the whole zip so the Download app page can offer them.
+
 ### New in 3.5
 - **GST your way:**
   - **No GST:** Setup → Billing → untick **Charge GST on bills** for shops that aren't GST-registered. Bills then print with no GST lines and no GSTIN.

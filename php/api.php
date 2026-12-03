@@ -203,6 +203,16 @@ function set_floor_tables(int $fid, int $n): void {
     }
     foreach ($gone as $r) { q('UPDATE pb_tables SET active = 0, token = ? WHERE id = ?', [token(), $r['id']]); q('UPDATE pb_cubes SET table_id = NULL WHERE table_id = ?', [$r['id']]); }
 }
+function app_base(): string {
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    return ($https ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'] . rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
+}
+function app_code(): string {
+    $j = json_encode(['u' => app_base(), 'n' => (string)settings()['cafe_name']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $k = 'pixberry-erp'; $x = '';
+    for ($i = 0, $n = strlen($j); $i < $n; $i++) $x .= chr(ord($j[$i]) ^ ord($k[$i % strlen($k)]));
+    return rtrim(strtr(base64_encode($x), '+/', '-_'), '=');
+}
 function count_dev(): int { return (int)q("SELECT COUNT(*) FROM pb_staff WHERE role = 'developer' AND active = 1")->fetchColumn(); }
 /** The developer's settings as the back office needs them. */
 function ui_public(): array {
@@ -965,17 +975,6 @@ case 'staff_save':
 // ================= Pixberry apps (Windows .exe, Android .apk) =================
 // The apps are the same for every café. This café's address goes to them as a "connect code"
 // (scrambled, not readable): sealed inside the .exe at download, or handed to the Android app by its Connect button.
-function app_base(): string {
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
-    return ($https ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'] . rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
-}
-function app_code(): string {
-    $j = json_encode(['u' => app_base(), 'n' => (string)settings()['cafe_name']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    $k = 'pixberry-erp'; $x = '';
-    for ($i = 0, $n = strlen($j); $i < $n; $i++) $x .= chr(ord($j[$i]) ^ ord($k[$i % strlen($k)]));
-    return rtrim(strtr(base64_encode($x), '+/', '-_'), '=');
-}
-
 case 'app_info':   // what the Download app page offers
     if (!staff()) fail('Please sign in.', 401);
     out(['code' => app_code(), 'exe' => is_file(__DIR__ . '/Pixberry.exe'), 'apk' => is_file(__DIR__ . '/Pixberry.apk'),
@@ -985,7 +984,8 @@ case 'app_exe':   // Pixberry.exe with this café sealed inside: opens straight 
     if (!staff()) fail('Please sign in.', 401);
     $f = __DIR__ . '/Pixberry.exe';
     if (!is_file($f)) fail('Pixberry.exe is not on this website yet. Upload the full Pixberry zip again.', 404);
-    $name = trim(preg_replace('/[^A-Za-z0-9]+/', '-', (string)settings()['cafe_name']), '-') ?: 'Cafe';
+    $plain = function_exists('iconv') ? (@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', (string)settings()['cafe_name']) ?: '') : (string)settings()['cafe_name'];
+    $name = trim(preg_replace('/[^A-Za-z0-9]+/', '-', $plain), '-') ?: 'Cafe';
     $tail = "\n--PIXBERRY-CONFIG--" . app_code() . "\n";
     header('Content-Type: application/vnd.microsoft.portable-executable');
     header('Content-Disposition: attachment; filename="Pixberry-' . $name . '.exe"');

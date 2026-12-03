@@ -1499,7 +1499,7 @@
     const base = location.href.replace(/admin\.php.*$/, '').replace(/#.*$/, '');
     const ua = navigator.userAgent, android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
     const inApp = !!window.PixberryApp || /PixberryApp/.test(ua) || isApp();
-    const mb = n => (n / 1048576).toFixed(1) + ' MB';
+    const mb = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
     (guard(async () => {
       const a = await api('app_info');
