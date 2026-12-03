@@ -4,6 +4,15 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.hardware.usb.UsbConstants;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbDeviceConnection;
+import android.hardware.usb.UsbEndpoint;
+import android.hardware.usb.UsbInterface;
+import android.hardware.usb.UsbManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -31,6 +40,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
@@ -144,8 +154,79 @@ public class MainActivity extends Activity {
         web.loadDataWithBaseURL("https://pixberry.app/", html, "text/html", "utf-8", null);
     }
 
+    // ---------- USB receipt printers (ESC/POS) through Android's USB host: works inside the app, unlike WebUSB ----------
+    private static final String USB_PERMISSION = "in.pixberry.app.USB_PERMISSION";
+    private UsbManager usb() { return (UsbManager) getSystemService(Context.USB_SERVICE); }
+    private UsbDevice findUsb(int vid, int pid) {
+        for (UsbDevice d : usb().getDeviceList().values()) if (d.getVendorId() == vid && d.getProductId() == pid) return d;
+        return null;
+    }
+    private void usbDone(int id, boolean ok, String err) {
+        runOnUiThread(() -> web.evaluateJavascript("window.__pbUsbDone&&window.__pbUsbDone(" + id + "," + ok + "," + JSONObject.quote(err == null ? "" : err) + ")", null));
+    }
+    private void usbSend(int id, UsbDevice d, byte[] data) {
+        new Thread(() -> {
+            UsbInterface intf = null; UsbEndpoint out = null;
+            for (int i = 0; i < d.getInterfaceCount() && out == null; i++) {   // the printer interface (class 7) first, else any bulk OUT
+                UsbInterface it = d.getInterface(i);
+                for (int e = 0; e < it.getEndpointCount(); e++) {
+                    UsbEndpoint ep = it.getEndpoint(e);
+                    if (ep.getType() == UsbConstants.USB_ENDPOINT_XFER_BULK && ep.getDirection() == UsbConstants.USB_DIR_OUT
+                        && (it.getInterfaceClass() == UsbConstants.USB_CLASS_PRINTER || out == null)) { intf = it; out = ep; }
+                }
+            }
+            if (out == null) { usbDone(id, false, "This USB device is not a printer."); return; }
+            UsbDeviceConnection c = usb().openDevice(d);
+            if (c == null) { usbDone(id, false, "Could not open the USB printer."); return; }
+            try {
+                if (!c.claimInterface(intf, true)) { usbDone(id, false, "The USB printer is busy."); return; }
+                int off = 0;
+                while (off < data.length) {
+                    int n = Math.min(4096, data.length - off);
+                    int sent = c.bulkTransfer(out, data, off, n, 8000);
+                    if (sent <= 0) { usbDone(id, false, "The printer stopped taking data. Check paper and cable."); return; }
+                    off += sent;
+                }
+                usbDone(id, true, null);
+            } finally { try { c.releaseInterface(intf); } catch (Exception ignored) { } c.close(); }
+        }).start();
+    }
+
     /** window.PixberryApp in the page: printing and connecting. */
     private class Bridge {
+        // USB devices plugged into this phone / tablet / POS terminal
+        @JavascriptInterface public String usbList() {
+            JSONArray a = new JSONArray();
+            for (UsbDevice d : usb().getDeviceList().values()) {
+                try {
+                    String name = null; try { name = d.getProductName(); } catch (Exception ignored) { }
+                    String mk = null; try { mk = d.getManufacturerName(); } catch (Exception ignored) { }
+                    a.put(new JSONObject().put("vendorId", d.getVendorId()).put("productId", d.getProductId())
+                        .put("name", ((mk != null ? mk + " " : "") + (name != null ? name : "USB device")).trim()));
+                } catch (Exception ignored) { }
+            }
+            return a.toString();
+        }
+        // send ready-made ESC/POS bytes; Android asks once for permission to use the printer
+        @JavascriptInterface public void usbPrint(int id, String b64, int vid, int pid) {
+            runOnUiThread(() -> {
+                UsbDevice d = findUsb(vid, pid);
+                if (d == null) { usbDone(id, false, "The USB printer is not plugged in."); return; }
+                byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                if (usb().hasPermission(d)) { usbSend(id, d, data); return; }
+                BroadcastReceiver r = new BroadcastReceiver() {
+                    @Override public void onReceive(Context ctx, Intent i) {
+                        try { unregisterReceiver(this); } catch (Exception ignored) { }
+                        if (i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) usbSend(id, d, data);
+                        else usbDone(id, false, "Pixberry was not allowed to use the USB printer. Print again and tap OK.");
+                    }
+                };
+                IntentFilter f = new IntentFilter(USB_PERMISSION);
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(r, f);
+                int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+                usb().requestPermission(d, PendingIntent.getBroadcast(MainActivity.this, 0, new Intent(USB_PERMISSION).setPackage(getPackageName()), flags));
+            });
+        }
         @JavascriptInterface public boolean isApp() { return true; }
         @JavascriptInterface public void connectCode(String code) {
             runOnUiThread(() -> { if (connect(code)) { toast("Connected"); open(); } else toast("That code didn't work. Copy it again."); });

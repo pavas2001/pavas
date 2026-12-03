@@ -441,7 +441,17 @@
   const devKey = d => d ? `${d.vendorId}:${d.productId}:${d.serialNumber || ''}` : '';
   async function usbFind(sel) { if (!navigator.usb) throw new Error('Direct USB printing needs Chrome or Edge (on Windows, Mac, ChromeOS or Android).'); const ds = await navigator.usb.getDevices();
     return ds.find(d => d.vendorId === sel.vendorId && d.productId === sel.productId && (!sel.serialNumber || d.serialNumber === sel.serialNumber)); }
+  // inside the Pixberry Android app: USB printing through Android itself (browsers' WebUSB isn't available there)
+  const appUsb = () => !!(window.PixberryApp && window.PixberryApp.usbPrint);
+  let usbSeq = 0; const usbWait = {};
+  window.__pbUsbDone = (id, ok, err) => { const w = usbWait[id]; if (!w) return; delete usbWait[id]; ok ? w.res() : w.rej(new Error(err || 'The USB printer did not print.')); };
+  const appUsbSend = (sel, bytes) => new Promise((res, rej) => {
+    const id = ++usbSeq; usbWait[id] = { res, rej };
+    window.PixberryApp.usbPrint(id, b64(bytes), sel.vendorId, sel.productId);
+    setTimeout(() => { if (usbWait[id]) { delete usbWait[id]; rej(new Error('The USB printer did not answer. If Android asks, tap OK to let Pixberry use it, then print again.')); } }, 30000);
+  });
   async function sendUsb(sel, bytes) {
+    if (appUsb()) { if (!sel) throw new Error('No USB printer chosen. Open Printer setup and press Connect printer.'); return appUsbSend(sel, bytes); }
     const d = sel && await usbFind(sel); if (!d) throw new Error('The USB printer is not connected. Plug it in, then open Printer setup and press Connect.');
     try {
       if (!d.opened) await d.open();
@@ -1231,7 +1241,7 @@
 
   // =========================================================== PRINTER SETUP (this device)
   function printers() {
-    const v = prn(), canUsb = !!navigator.usb, canSerial = !!navigator.serial;
+    const v = prn(), canUsb = !!navigator.usb || appUsb(), canSerial = !!navigator.serial;
     const sample = { number: 128, created_at: new Date().toISOString(), kind: 'dine_in', table: 'T4', customer: 'Test print', phone: '', paid: false, kot: 1, discount: 0, note: 'Printer test',
       items: [{ name: 'Cappuccino', qty: 2, price: 160, kot: 1, note: 'less sugar' }, { name: 'Paneer tikka wrap', qty: 1, price: 199, kot: 1 }], payments: [] };
     { const c = calcLines(sample.items, 0); Object.assign(sample, { sub: c.sub, tax: c.tax, total: c.total, gst_info: c.by }); }
@@ -1245,7 +1255,7 @@
           ${c.mode === 'wifi' ? `<label>Printer's Wi-Fi address<input data-pf="ip" value="${esc(c.ip || '')}" placeholder="192.168.1.50:9100" inputmode="decimal" autocomplete="off"></label>
             <p class="hint" style="margin:0">Hold the printer's FEED button while switching it on to print its self-test page: it shows the IP address. Port is usually 9100. A print agent in the café sends the tickets (see below).</p>`
           : (c.mode === 'usb' ? canUsb : canSerial) ? `<div class="row"><span class="grow"><b>${cdev(c) ? esc(devName(c.dev)) : 'No printer chosen'}</b>${cdev(c) ? (devs.some(d => devKey(d) === devKey(c.dev)) ? ' <span class="chip ok">Allowed</span>' : ' <span class="chip alert">Not plugged in / not allowed</span>') : ''}</span>
-            <button class="btn sm violet" data-pconn="1">${cdev(c) ? 'Change printer' : 'Connect printer'}</button></div>` : `<p class="banner warn" style="margin:0">${c.mode === 'usb' ? 'Direct USB needs Chrome or Edge (Windows, Mac, ChromeOS or an Android tablet).' : 'USB serial needs Chrome or Edge on a computer.'}</p>`}
+            <button class="btn sm violet" data-pconn="1">${cdev(c) ? 'Change printer' : 'Connect printer'}</button></div>` : `<p class="banner warn" style="margin:0">${c.mode === 'usb' ? 'Direct USB needs Chrome or Edge, or the Pixberry Android app (update it from Setup → Download app).' : 'USB serial needs Chrome or Edge on a computer.'}</p>`}
           ${c.mode === 'serial' ? `<label>Speed (baud)<select data-pf="baud">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${Number(c.baud) === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>` : ''}
           <div class="g2"><label>Paper<select data-pf="cols"><option value="32" ${Number(c.cols) === 32 ? 'selected' : ''}>58 mm (32 letters a line)</option><option value="42" ${Number(c.cols) === 42 ? 'selected' : ''}>80 mm small font (42)</option><option value="48" ${Number(c.cols) === 48 ? 'selected' : ''}>80 mm (48 letters a line)</option></select></label>
             <label>Copies<select data-pf="copies">${[1, 2, 3].map(n => `<option ${Number(c.copies) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -1286,7 +1296,7 @@
           : '<p class="hint" style="margin:0">Ask the admin for the print key.</p>'}
         ${st.recent.length ? `<div class="tbl"><table><tbody>${st.recent.map(j => `<tr><td>${esc(j.label || 'Ticket')}</td><td class="muted">${esc(j.printer)}</td><td>${j.status === 'done' ? '<span class="chip ok">Printed</span>' : j.status === 'failed' ? `<span class="chip alert">Failed${j.error ? ': ' + esc(j.error) : ''}</span>` : j.status === 'expired' ? '<span class="chip">Expired</span>' : '<span class="chip new">Waiting</span>'}</td><td class="r muted">${j.ago < 60 ? 'just now' : Math.round(j.ago / 60) + ' min ago'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
     });
-    const refresh = async () => { try { usbList = navigator.usb ? (await navigator.usb.getDevices()).map(d => ({ vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || '', name: d.productName || '' })) : []; } catch { usbList = []; }
+    const refresh = async () => { try { usbList = appUsb() ? JSON.parse(window.PixberryApp.usbList()).map(d => ({ ...d, serialNumber: '' })) : navigator.usb ? (await navigator.usb.getDevices()).map(d => ({ vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || '', name: d.productName || '' })) : []; } catch { usbList = []; }
       try { serialList = navigator.serial ? (await navigator.serial.getPorts()).map(p => { const i = p.getInfo(); return { vendorId: i.usbVendorId, productId: i.usbProductId, serialNumber: '', name: 'COM port' }; }) : []; } catch { serialList = []; }
       draw(); };
     const save = () => { prnSave(v); };
@@ -1308,7 +1318,13 @@
       const m = e.target.closest('[data-pm]'); if (m) { c.mode = m.dataset.pm; save(); draw(); return; }
       if (e.target.closest('[data-pconn]')) {
         try {
-          if (c.mode === 'usb') { const d = await navigator.usb.requestDevice({ filters: [] }); c.dev = { via: 'usb', vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || '', name: d.productName || '' }; }
+          if (c.mode === 'usb' && appUsb()) {   // Android app: pick from what is plugged in
+            const list = JSON.parse(window.PixberryApp.usbList());
+            if (!list.length) { toast('No USB device found. Plug in the printer (on a phone, with a USB-OTG cable) and try again.', 'bad'); return; }
+            const pick = list.length === 1 ? list[0] : await new Promise(res => { const m = modal(`<h2>Choose the printer</h2><div class="grid">${list.map((d, i) => `<button class="btn lg" data-pk2="${i}">${esc(d.name)} <span class="faint">(${d.vendorId.toString(16)}:${d.productId.toString(16)})</span></button>`).join('')}</div><button class="btn ghost" data-close>Cancel</button>`);
+              m.el.addEventListener('click', ev => { const b2 = ev.target.closest('[data-pk2]'); if (b2) { m.close(); res(list[Number(b2.dataset.pk2)]); } }); });
+            c.dev = { via: 'usb', vendorId: pick.vendorId, productId: pick.productId, serialNumber: '', name: pick.name };
+          } else if (c.mode === 'usb') { const d = await navigator.usb.requestDevice({ filters: [] }); c.dev = { via: 'usb', vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || '', name: d.productName || '' }; }
           else { const p2 = await navigator.serial.requestPort(); const i = p2.getInfo(); c.dev = { via: 'serial', vendorId: i.usbVendorId, productId: i.usbProductId, serialNumber: '', name: 'COM port' + (i.usbVendorId ? ` (${i.usbVendorId.toString(16)}:${i.usbProductId.toString(16)})` : '') }; }
           save(); toast('Printer connected. Press Print test.', 'ok');
         } catch (err) { if (!/No device selected|No port selected|cancel/i.test(err.message)) toast(err.message, 'bad'); }
