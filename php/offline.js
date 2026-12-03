@@ -24,13 +24,13 @@
   const halves = tax => { const cg = Math.floor(Math.round(tax * 100) / 2) / 100; return [cg, Math.round((tax - cg) * 100) / 100]; };
   function printBill(o) {
     const b = D.bill || {}, g = D.gst || {};
-    const body = `<h1>${esc(D.cafe)}</h1><div class="c">${esc(b.address || '')}${b.phone ? '<br>Ph: ' + esc(b.phone) : ''}${b.gstin ? '<br>GSTIN: ' + esc(b.gstin) : ''}</div><hr>
+    const body = `<h1>${esc(D.cafe)}</h1><div class="c">${esc(b.address || '')}${b.phone ? '<br>Ph: ' + esc(b.phone) : ''}${b.gstin && g.on !== false ? '<br>GSTIN: ' + esc(b.gstin) : ''}</div><hr>
       <table><tr><td>Bill #${o.number}</td><td class="r">${new Date(o.created_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td></tr>
       <tr><td>${esc(kind(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr></table>
       ${o.customer || o.phone ? `<div>${esc(o.customer || '')} ${esc(o.phone || '')}</div>` : ''}<hr>
       <table>${o.items.map(l => `<tr><td>${esc(l.name)}<br>${l.qty} × ${money(l.price)}</td><td class="r">${money(l.qty * l.price)}</td></tr>`).join('')}</table><hr>
       <table><tr><td>Subtotal</td><td class="r">${money(o.sub)}</td></tr>${o.discount ? `<tr><td>Discount</td><td class="r">−${money(o.discount)}</td></tr>` : ''}
-      ${o.tax ? `<tr><td>CGST ${g.rate / 2}%</td><td class="r">${money(halves(o.tax)[0])}</td></tr><tr><td>SGST ${g.rate / 2}%</td><td class="r">${money(halves(o.tax)[1])}</td></tr>` : ''}
+      ${o.tax && g.on !== false ? Object.entries(o.gst_info && Object.keys(o.gst_info).length ? o.gst_info : { [g.rate]: o.tax }).map(([k, v]) => `<tr><td>CGST ${k / 2}%</td><td class="r">${money(halves(v)[0])}</td></tr><tr><td>SGST ${k / 2}%</td><td class="r">${money(halves(v)[1])}</td></tr>`).join('') : ''}
       <tr class="big"><td>TOTAL</td><td class="r">${money(o.total)}</td></tr></table><hr><div class="c">${esc(b.footer || 'Thank you!')}</div><div class="c" style="font-size:10px">(printed from the offline backup)</div>`;
     const f = $('#printFrame'), d = f.contentDocument;
     d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>@page{size:80mm auto;margin:3mm}body{font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;width:72mm;margin:0;color:#000}

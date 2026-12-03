@@ -4,7 +4,7 @@ try { $s = settings(); } catch (Throwable $e) {   // database down: say so (and 
     exit('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pixberry</title><body style="font-family:system-ui,sans-serif;background:#f5f2fb;padding:24px"><div style="max-width:560px;margin:auto;background:#fff;border-radius:16px;padding:24px"><h1 style="color:#5b2d9e;margin-top:0">The database isn\'t answering</h1><p>Pixberry is online but can\'t reach its MySQL database right now. Wait a minute and reload. If it keeps happening, check the database in your hosting panel.</p><p><a href="offline.html">Open today\'s backup on this device</a></p></div></body>');
 } ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#241a3d"><title><?= h($s['cafe_name']) ?> · Pixberry</title>
+<meta name="theme-color" content="#241a3d"><link rel="manifest" href="manifest.php"><link rel="icon" href="app-icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pixberry"><title><?= h($s['cafe_name']) ?> · Pixberry</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="admin.css?v=<?= @filemtime(__DIR__ . '/admin.css') ?>">
 <script>try { const t = JSON.parse(localStorage.getItem('pb.theme') || 'null'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script></head>

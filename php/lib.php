@@ -14,7 +14,7 @@ const PB_DEFAULTS = [
     'cafe_name' => 'My Café', 'logo' => '', 'title' => 'MENU', 'welcome' => 'Welcome to {cafe}',
     'tagline' => 'Tap an item, place your order, and enjoy every bite with comfort & happiness ✨', 'accent' => '#a8d672', 'instagram' => '',
     'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
-    'gst' => 5, 'gst_mode' => 'exclusive', 'late_min' => 15, 'currency' => '₹',
+    'gst' => 5, 'gst_mode' => 'exclusive', 'gst_on' => true, 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
@@ -22,9 +22,9 @@ const PB_DEFAULTS = [
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '3.4';  // shown in the back office sidebar
+const PB_VERSION = '3.5';  // shown in the back office sidebar
 // every file Pixberry needs, all side by side in one folder (no sub-folders to forget)
-const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js'];
+const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
 /** A clear message instead of a blank page when files didn't upload. */
 function pb_files_page(array $missing): never {
@@ -61,12 +61,12 @@ function schema(): array {
            device_key VARCHAR(40) NULL UNIQUE, device_seen INT NULL, call_at INT NULL, bill_at INT NULL, ack_at INT NULL, ping_at INT NULL, dirty_at INT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_items (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, descr VARCHAR(200) NOT NULL DEFAULT '', price DECIMAL(10,2) NOT NULL,
            cat VARCHAR(40) NOT NULL DEFAULT 'Menu', diet VARCHAR(10) NOT NULL DEFAULT 'veg', sold_out TINYINT NOT NULL DEFAULT 0, photo VARCHAR(120) NOT NULL DEFAULT '', sort INT NOT NULL DEFAULT 0,
-           stock INT NULL, low_stock INT NOT NULL DEFAULT 5) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+           stock INT NULL, low_stock INT NOT NULL DEFAULT 5, gst DECIMAL(5,2) NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_orders (id INT AUTO_INCREMENT PRIMARY KEY, day DATE NOT NULL, number INT NOT NULL, okey VARCHAR(40) NOT NULL UNIQUE, client_ref VARCHAR(64) NULL UNIQUE,
            table_label VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'dine_in', customer VARCHAR(80) NOT NULL DEFAULT '', items TEXT NOT NULL, note VARCHAR(200) NOT NULL DEFAULT '',
            status VARCHAR(12) NOT NULL DEFAULT 'new', paid TINYINT NOT NULL DEFAULT 0, method VARCHAR(12) NOT NULL DEFAULT '', sub DECIMAL(10,2) NOT NULL, tax DECIMAL(10,2) NOT NULL, total DECIMAL(10,2) NOT NULL,
            bill_requested TINYINT NOT NULL DEFAULT 0, waiter_called TINYINT NOT NULL DEFAULT 0, distance_m INT NULL, source VARCHAR(10) NOT NULL DEFAULT 'qr',
-           phone VARCHAR(20) NOT NULL DEFAULT '', discount DECIMAL(10,2) NOT NULL DEFAULT 0, payments TEXT NULL, kot INT NOT NULL DEFAULT 1, staff_id INT NULL, kots TEXT NULL, party INT NOT NULL DEFAULT 1,
+           phone VARCHAR(20) NOT NULL DEFAULT '', discount DECIMAL(10,2) NOT NULL DEFAULT 0, payments TEXT NULL, kot INT NOT NULL DEFAULT 1, staff_id INT NULL, kots TEXT NULL, party INT NOT NULL DEFAULT 1, gst_rate DECIMAL(5,2) NULL, gst_info TEXT NULL,
            created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, paid_at DATETIME NULL, INDEX (day), INDEX (status, paid)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_attempts (id INT AUTO_INCREMENT PRIMARY KEY, k VARCHAR(120) NOT NULL, at INT NOT NULL, INDEX (k, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_customers (phone VARCHAR(20) PRIMARY KEY, name VARCHAR(80) NOT NULL DEFAULT '', visits INT NOT NULL DEFAULT 0, spent DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -91,19 +91,19 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 9) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 10) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
-    $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5'],
+    $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
             'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL', 'floor_id' => 'INT NULL'],
-            'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1'],
+            'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1', 'gst_rate' => 'DECIMAL(5,2) NULL', 'gst_info' => 'TEXT NULL'],
             'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL']];
     foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
     // existing tables move onto a first floor, keeping their names (T1, T2 …)
     if (!q('SELECT COUNT(*) FROM pb_floors WHERE active = 1')->fetchColumn()) q("INSERT INTO pb_floors (name, prefix, sort) VALUES ('Ground floor', 'T', 1)");
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
-    save_settings(['schema_v' => 9]);
+    save_settings(['schema_v' => 10]);
 }
 
 // ---------- settings ----------
@@ -193,14 +193,42 @@ function geofence($loc): array {
 }
 
 // ---------- bill ----------
-/** [sub, tax, total, discount]: discount comes off before GST. */
-function bill(float $sub, float $discount = 0): array {
-    $s = settings(); $r = (float)$s['gst'] / 100;
+/**
+ * [sub, tax, total, discount, gst-by-rate]. Discount comes off before GST, shared across the lines.
+ * GST can be off for the whole shop, set per dish (some items 18%, the rest 5%), or overridden for one bill.
+ */
+function gst_rate_of(?array $line, $orderRate = null): float {
+    $s = settings();
+    if (!$s['gst_on']) return 0.0;
+    if ($orderRate !== null && $orderRate !== '') return (float)$orderRate;
+    if ($line !== null && isset($line['gst']) && $line['gst'] !== null && $line['gst'] !== '') return (float)$line['gst'];
+    return (float)$s['gst'];
+}
+function bill(float $sub, float $discount = 0, ?array $lines = null, $orderRate = null): array {
+    $s = settings();
+    $lines = $lines ?? [['price' => $sub, 'qty' => 1]];
+    $sub = round(array_sum(array_map(fn($l) => $l['price'] * $l['qty'], $lines)), 2);
     $discount = round(max(0, min($discount, $sub)), 2);
-    $base = $sub - $discount;
-    if ($s['gst_mode'] === 'inclusive') { $tax = round($base - $base / (1 + $r), 2); return [$sub, $tax, round($base, 2), $discount]; }
-    $tax = round($base * $r, 2);
-    return [$sub, $tax, round($base + $tax, 2), $discount];
+    $byRate = [];
+    foreach ($lines as $l) {
+        $amt = $l['price'] * $l['qty']; if ($amt <= 0) continue;
+        $base = $amt - ($sub > 0 ? $discount * $amt / $sub : 0);
+        $r = gst_rate_of($l, $orderRate) / 100;
+        $tax = $s['gst_mode'] === 'inclusive' ? $base - $base / (1 + $r) : $base * $r;
+        $k = rtrim(rtrim(number_format($r * 100, 2, '.', ''), '0'), '.');
+        $byRate[$k] = ($byRate[$k] ?? 0) + $tax;
+    }
+    $byRate = array_filter(array_map(fn($t) => round($t, 2), $byRate), fn($t) => $t > 0);
+    ksort($byRate, SORT_NUMERIC);
+    $tax = round(array_sum($byRate), 2);
+    $total = $s['gst_mode'] === 'inclusive' ? round($sub - $discount, 2) : round($sub - $discount + $tax, 2);
+    return [$sub, $tax, $total, $discount, $byRate];
+}
+/** Recalculate a saved bill's totals and GST breakdown from its items (after any change to it). */
+function retotal(int $id): void {
+    $o = q('SELECT * FROM pb_orders WHERE id = ?', [$id])->fetch(); if (!$o) return;
+    [$sub, $tax, $total, $disc, $by] = bill(0, (float)$o['discount'], json_decode($o['items'], true) ?: [], $o['gst_rate']);
+    q('UPDATE pb_orders SET sub = ?, tax = ?, total = ?, discount = ?, gst_info = ? WHERE id = ?', [$sub, $tax, $total, $disc, json_encode((object)$by), $id]);
 }
 /** Price cart lines from the database (never from the browser). Returns [lines, subtotal]. */
 function price_lines(array $in, int $kot = 1): array {
@@ -212,7 +240,7 @@ function price_lines(array $in, int $kot = 1): array {
         $qty = max(1, min(50, (int)($l['qty'] ?? 1)));
         if ($it['stock'] !== null && (int)$it['stock'] < $qty) fail("Only {$it['stock']} × {$it['name']} left in stock.", 409);
         $lines[] = ['id' => (int)$it['id'], 'name' => $it['name'], 'price' => (float)$it['price'], 'qty' => $qty, 'kot' => $kot,
-                    'note' => mb_substr(trim((string)($l['note'] ?? '')), 0, 80)];
+                    'note' => mb_substr(trim((string)($l['note'] ?? '')), 0, 80), 'gst' => $it['gst'] === null ? null : (float)$it['gst']];
     }
     if (!$lines) fail('Add at least one item.');
     return [$lines, array_sum(array_map(fn($l) => $l['price'] * $l['qty'], $lines))];
@@ -242,7 +270,8 @@ function public_order(array $o): array {
 function staff_order(array $o): array {
     return public_order($o) + ['id' => (int)$o['id'], 'method' => $o['method'], 'waiter_called' => (bool)$o['waiter_called'], 'distance_m' => $o['distance_m'] === null ? null : (int)$o['distance_m'],
             'source' => $o['source'], 'customer' => $o['customer'], 'phone' => $o['phone'] ?? '', 'kot' => (int)($o['kot'] ?? 1),
-            'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'party' => (int)($o['party'] ?? 1), 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
+            'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'party' => (int)($o['party'] ?? 1), 'gst_rate' => isset($o['gst_rate']) && $o['gst_rate'] !== null ? (float)$o['gst_rate'] : null,
+            'gst_info' => !empty($o['gst_info']) ? (json_decode($o['gst_info'], true) ?: null) : null, 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
             'kots' => (object)kot_map($o)];
 }
 

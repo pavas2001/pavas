@@ -33,7 +33,7 @@ function throttle(string $key, int $max, int $window): void {
 function item_row(array $r): array {
     return ['id' => (int)$r['id'], 'name' => $r['name'], 'desc' => $r['descr'], 'price' => (float)$r['price'], 'cat' => $r['cat'], 'diet' => $r['diet'],
             'sold_out' => (bool)$r['sold_out'], 'photo' => $r['photo'] ? 'uploads/' . $r['photo'] : '',
-            'stock' => $r['stock'] === null ? null : (int)$r['stock'], 'low_stock' => (int)$r['low_stock']];
+            'stock' => $r['stock'] === null ? null : (int)$r['stock'], 'low_stock' => (int)$r['low_stock'], 'gst' => isset($r['gst']) && $r['gst'] !== null ? (float)$r['gst'] : null];
 }
 function save_image(array $file, int $max = 900): string {
     if (($file['error'] ?? 1) !== UPLOAD_ERR_OK) fail('Upload failed. Try a smaller image (under 5 MB).');
@@ -83,10 +83,11 @@ function append_lines(array $o, array $in): array {
     $map = kot_map($o); $map[(string)$kot] = ['s' => 'new', 't' => time()];
     $all = array_merge(json_decode($o['items'], true), $lines);
     $sub = array_sum(array_map(fn($l) => $l['price'] * $l['qty'], $all));
-    [$sub, $tax, $total, $disc] = bill($sub, (float)$o['discount']);
+    [$sub, $tax, $total, $disc] = bill($sub, (float)$o['discount'], $all, $o['gst_rate']);
     deduct_stock($lines);
     q("UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, kot = ?, kots = ?, status = 'new', updated_at = ? WHERE id = ?",
       [json_encode($all, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, $kot, json_encode($map), now(), $o['id']]);
+    retotal((int)$o['id']);
     return order_or_404((int)$o['id']);
 }
 function first_kots(): string { return json_encode(['1' => ['s' => 'new', 't' => time()]]); }
@@ -144,7 +145,7 @@ function accept_qr(int $id, ?int $uid, $target = null): array {
         if ($qo['phone'] !== '' && $o['phone'] === '') q('UPDATE pb_orders SET phone = ? WHERE id = ?', [$qo['phone'], $o['id']]);
     } else {
         [$lines, $subtotal] = price_lines($in);
-        [$sub, $tax, $total] = bill($subtotal);
+        [$sub, $tax, $total] = bill($subtotal, 0, $lines);
         [$day, $num] = next_number();
         $key = token(16); $prepaid = $qo['kind'] === 'takeaway';
         q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, distance_m, source, kots, paid, method, payments, paid_at, staff_id, party, created_at, updated_at)
@@ -153,6 +154,7 @@ function accept_qr(int $id, ?int $uid, $target = null): array {
            $qo['distance_m'], 'qr', first_kots(), $prepaid ? 1 : 0, $prepaid ? 'UPI' : '', $prepaid ? json_encode([['method' => 'UPI', 'amount' => $total, 'ref' => $qo['utr']]]) : null,
            $prepaid ? now() : null, $uid, $party, now(), now()]);
         deduct_stock($lines);
+        retotal((int)q('SELECT id FROM pb_orders WHERE okey = ?', [$key])->fetchColumn());
         $o = q('SELECT * FROM pb_orders WHERE okey = ?', [$key])->fetch();
         if ($prepaid) credit_customer($qo['phone'], $qo['customer'], $total);
     }
@@ -238,7 +240,7 @@ case 'menu':
          // takeaway is paid online before ordering (no cash on delivery); table orders are paid to the staff, so no payment here
          'upi' => $counter && $s['upi_id'] ? ['id' => $s['upi_id'], 'name' => $s['cafe_name']] : null,
          'ordering' => ['enabled' => $why === '', 'why' => $why, 'confirm' => feature('qr_confirm'), 'prepay' => $counter],
-         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode']],
+         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']],
          'geofence' => ['enabled' => (bool)$s['geofence'], 'radius_m' => (int)$s['radius_m'], 'configured' => $s['lat'] !== null],
          'items' => $items]);
 
@@ -267,7 +269,7 @@ case 'order':   // a guest's QR order waits in "Table orders" until a waiter con
         if (q('SELECT 1 FROM pb_qr_orders WHERE utr = ?', [$utr])->fetchColumn()) fail('This UPI transaction ID was already used for another order.', 409);
     }
     [$lines, $subtotal] = price_lines((array)($b['items'] ?? []));
-    [, , $total] = bill($subtotal);
+    [, , $total] = bill($subtotal, 0, $lines);
     $key = token(16);
     $dev = preg_match('/^[A-Za-z0-9_-]{8,40}$/', (string)($b['device'] ?? '')) ? (string)$b['device'] : null;   // random id kept on the guest's phone
     q('INSERT INTO pb_qr_orders (okey, client_ref, table_label, kind, customer, phone, items, note, total, utr, distance_m, device, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -413,7 +415,7 @@ case 'me':
     $u = staff(); if (!$u) fail('Please sign in.', 401);
     $s = settings();
     out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'],
-         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'),
+         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'),
          'license' => license_state(), 'ui' => ui_public(), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
 
@@ -472,14 +474,18 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
         $o = append_lines($existing, (array)($b['items'] ?? []));
     } else {
         [$lines, $subtotal] = price_lines((array)($b['items'] ?? []));
-        [$sub, $tax, $total, $disc] = bill($subtotal, $canDiscount ? (float)($b['discount'] ?? 0) : 0);
+        $gstRate = $canDiscount && isset($b['gst_rate']) && $b['gst_rate'] !== '' && $b['gst_rate'] !== null ? max(0, min(40, (float)$b['gst_rate'])) : null;
+        [$sub, $tax, $total, $disc] = bill($subtotal, $canDiscount ? (float)($b['discount'] ?? 0) : 0, $lines, $gstRate);
         [$day, $num] = next_number();
         $key = token(16);
         q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, discount, source, staff_id, kots, party, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
           [$day, $num, $key, $kind === 'dine_in' ? $label : ($kind === 'delivery' ? 'Delivery' : 'Takeaway'), $kind, mb_substr(trim((string)($b['customer'] ?? '')), 0, 80),
            clean_phone((string)($b['phone'] ?? '')), json_encode($lines, JSON_UNESCAPED_UNICODE), mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $sub, $tax, $total, $disc, 'pos', $u['id'], first_kots(), $newGroup ? next_party($label) : 1, now(), now()]);
         deduct_stock($lines);
-        $o = q('SELECT * FROM pb_orders WHERE okey = ?', [$key])->fetch();
+        $nid = (int)q('SELECT id FROM pb_orders WHERE okey = ?', [$key])->fetchColumn();
+        if ($gstRate !== null) q('UPDATE pb_orders SET gst_rate = ? WHERE id = ?', [$gstRate, $nid]);
+        retotal($nid);
+        $o = order_or_404($nid);
     }
     if ($kind === 'dine_in') q('UPDATE pb_tables SET dirty_at = NULL WHERE label = ?', [$o['table_label']]);
     $pdo->commit();
@@ -500,8 +506,19 @@ case 'order_lines':  // change quantities / remove lines on an unpaid bill
         if ($nq > 0) { $l['qty'] = $nq; $keep[] = $l; }
     }
     if (!$keep) fail('A bill needs at least one item. Cancel the order instead.');
-    [$sub, $tax, $total, $disc] = bill(array_sum(array_map(fn($l) => $l['price'] * $l['qty'], $keep)), (float)$o['discount']);
+    [$sub, $tax, $total, $disc] = bill(0, (float)$o['discount'], $keep, $o['gst_rate']);
     q('UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, updated_at = ? WHERE id = ?', [json_encode($keep, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, now(), $o['id']]);
+    retotal((int)$o['id']);
+    out(staff_order(order_or_404((int)$o['id'])));
+
+case 'order_gst':   // GST for this one bill: null = normal (per dish), or a rate such as 0, 5, 12, 18
+    require_staff('counter');
+    if ($method !== 'POST') fail('POST only', 405);
+    $o = order_or_404((int)($b['id'] ?? 0));
+    if ($o['paid'] || $o['status'] === 'cancelled') fail('This bill is already closed.', 409);
+    $r = $b['rate'] ?? null; $r = $r === null || $r === '' ? null : max(0, min(40, (float)$r));
+    q('UPDATE pb_orders SET gst_rate = ?, updated_at = ? WHERE id = ?', [$r, now(), $o['id']]);
+    retotal((int)$o['id']);
     out(staff_order(order_or_404((int)$o['id'])));
 
 case 'order_customer':
@@ -515,7 +532,7 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     $o = order_or_404((int)($b['id'] ?? 0));
     if ($o['paid'] || $o['status'] === 'cancelled') fail('This order is already closed.', 409);
     $disc = isset($b['discount']) ? (float)$b['discount'] : (float)$o['discount'];
-    [$sub, $tax, $total, $disc] = bill((float)$o['sub'], $disc);
+    [$sub, $tax, $total, $disc, $gstBy] = bill((float)$o['sub'], $disc, json_decode($o['items'], true) ?: [], $o['gst_rate']);
     $pays = [];
     $in = isset($b['payments']) ? (array)$b['payments'] : [['method' => (string)($b['method'] ?? ''), 'amount' => $total]];
     foreach ($in as $p) {
@@ -536,8 +553,8 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     $methodLabel = count(array_unique(array_column($pays, 'method'))) > 1 ? 'Split' : ($pays[0]['method'] ?? '');
     // dine-in guests have eaten when they pay; takeaway / delivery paid up front still has to be cooked
     $map = kot_map($o); if ($o['kind'] === 'dine_in') { foreach ($map as &$v) $v['s'] = 'served'; unset($v); }
-    q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, paid_at = ?, status = ?, kots = ?, bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
-      [$methodLabel, json_encode($pays), $disc, $tax, $total, now(), kot_status($map), json_encode($map), now(), $o['id']]);
+    q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, gst_info = ?, paid_at = ?, status = ?, kots = ?, bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
+      [$methodLabel, json_encode($pays), $disc, $tax, $total, json_encode((object)$gstBy), now(), kot_status($map), json_encode($map), now(), $o['id']]);
     credit_customer($o['phone'] ?? '', $o['customer'] ?? '', $total);
     // the guests have left: the table shows "needs cleaning" until a waiter marks it clean
     if ($o['kind'] === 'dine_in') {
@@ -725,10 +742,11 @@ case 'item_save':
     if ($name === '' || $price < 0 || $price > 1000000) fail('Enter a name and a valid price.');
     $diet = in_array($b['diet'] ?? '', ['veg', 'egg', 'nonveg'], true) ? $b['diet'] : 'veg';
     $stock = ($b['stock'] ?? '') === '' || $b['stock'] === null ? null : max(0, (int)$b['stock']);
+    $igst = ($b['gst'] ?? '') === '' || $b['gst'] === null ? null : max(0, min(40, (float)$b['gst']));   // empty = the shop's normal rate
     $vals = [$name, mb_substr(trim((string)($b['desc'] ?? '')), 0, 200), round($price, 2), mb_substr(trim((string)($b['cat'] ?? '')), 0, 40) ?: 'Menu', $diet,
-             $stock === 0 ? 1 : ($stock !== null && $stock > 0 ? 0 : (!empty($b['sold_out']) ? 1 : 0)), $stock, max(0, (int)($b['low_stock'] ?? 5))];
-    if (!empty($b['id'])) { q('UPDATE pb_items SET name=?, descr=?, price=?, cat=?, diet=?, sold_out=?, stock=?, low_stock=? WHERE id=?', [...$vals, (int)$b['id']]); $id = (int)$b['id']; }
-    else { q('INSERT INTO pb_items (name, descr, price, cat, diet, sold_out, stock, low_stock) VALUES (?,?,?,?,?,?,?,?)', $vals); $id = (int)db()->lastInsertId(); }
+             $stock === 0 ? 1 : ($stock !== null && $stock > 0 ? 0 : (!empty($b['sold_out']) ? 1 : 0)), $stock, max(0, (int)($b['low_stock'] ?? 5)), $igst];
+    if (!empty($b['id'])) { q('UPDATE pb_items SET name=?, descr=?, price=?, cat=?, diet=?, sold_out=?, stock=?, low_stock=?, gst=? WHERE id=?', [...$vals, (int)$b['id']]); $id = (int)$b['id']; }
+    else { q('INSERT INTO pb_items (name, descr, price, cat, diet, sold_out, stock, low_stock, gst) VALUES (?,?,?,?,?,?,?,?,?)', $vals); $id = (int)db()->lastInsertId(); }
     out(item_row(q('SELECT * FROM pb_items WHERE id = ?', [$id])->fetch()));
 
 case 'items_import':  // paste a menu: name, price, category, diet, description — one item per line
@@ -888,6 +906,7 @@ case 'settings_save':
     $num('max_accuracy_m', 20, 10000, 'Precision must be 20–10000 m'); $num('gst', 0, 28, 'GST must be 0–28%'); $num('late_min', 1, 120, 'Kitchen time must be 1–120 min');
     $num('loyalty_per_100', 0, 100, 'Loyalty points must be 0–100 per ₹100');
     if (isset($b['geofence'])) $p['geofence'] = (bool)$b['geofence'];
+    if (isset($b['gst_on'])) $p['gst_on'] = (bool)$b['gst_on'];
     if (isset($b['gst_mode'])) $p['gst_mode'] = $b['gst_mode'] === 'inclusive' ? 'inclusive' : 'exclusive';
     save_settings($p);
     out(['ok' => true]);
@@ -943,11 +962,50 @@ case 'staff_save':
     }
     out(['ok' => true]);
 
+// ================= Windows app installer =================
+// A small installer made for THIS café: it puts a "Pixberry" icon on the desktop and Start menu that opens this
+// website as an app window (Edge or Chrome app mode: no address bar). Only signed-in staff can download it.
+case 'app_windows':
+    if (!staff()) fail('Please sign in.', 401);
+    $st = settings();
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $base = ($https ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'] . rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
+    $name = 'Pixberry - ' . trim(preg_replace('/[<>:"\/\\\\|?*\x00-\x1f]+/', ' ', (string)$st['cafe_name']));
+    $ps = <<<'PS'
+$ErrorActionPreference = 'Continue'
+$name = '__NAME__'; $url = '__URL__admin.php?app=1'; $icoUrl = '__URL__app-icon.ico'
+Write-Host "Installing $name ..." -ForegroundColor Magenta
+$dir = Join-Path $env:LOCALAPPDATA 'Pixberry'; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$ico = Join-Path $dir ('pixberry-' + ([uri]$url).Host + '.ico')
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri $icoUrl -OutFile $ico -UseBasicParsing } catch { }
+$browser = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+             "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe", "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+             "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $browser) { Write-Host 'Please install Microsoft Edge or Google Chrome first, then run this again.' -ForegroundColor Red; Read-Host 'Press Enter to close'; exit }
+$sh = New-Object -ComObject WScript.Shell
+foreach ($folder in @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs'))) {
+  $lnk = $sh.CreateShortcut((Join-Path $folder ($name + '.lnk')))
+  $lnk.TargetPath = $browser; $lnk.Arguments = "--app=$url"; $lnk.Description = $name
+  if (Test-Path $ico) { $lnk.IconLocation = $ico }
+  $lnk.Save()
+}
+Write-Host "$name is installed. Open it from the icon on your desktop or in the Start menu." -ForegroundColor Green
+Start-Process $browser "--app=$url"
+Start-Sleep -Seconds 3
+PS;
+    $ps = str_replace(['__NAME__', '__URL__'], [str_replace("'", "''", $name), str_replace("'", "''", $base)], $ps);
+    $enc = base64_encode(mb_convert_encoding($ps, 'UTF-16LE', 'UTF-8'));   // keeps the script (and the address) out of plain sight
+    $cmd = "@echo off\r\ntitle Install $name\r\necho Installing $name ...\r\npowershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc\r\n";
+    header('Content-Type: application/octet-stream');
+    header('Content-Disposition: attachment; filename="Install-Pixberry.cmd"');
+    header('Cache-Control: no-store');
+    echo $cmd; exit;
+
 // ================= Developer: customise without touching data =================
 case 'ui_save':
     require_staff('dev');
     if ($method !== 'POST') fail('POST only', 405);
-    $views = ['dashboard', 'pos', 'tableorders', 'floor', 'kitchen', 'bills', 'menu', 'stock', 'customers', 'qr', 'printers', 'reports', 'import', 'setup', 'subscription'];
+    $views = ['dashboard', 'pos', 'tableorders', 'floor', 'kitchen', 'bills', 'menu', 'stock', 'customers', 'qr', 'printers', 'reports', 'import', 'setup', 'apps', 'subscription'];
     $roles = array_keys(PB_ROLES);
     $nav = [];
     foreach ((array)($b['nav'] ?? []) as $k => $v) {

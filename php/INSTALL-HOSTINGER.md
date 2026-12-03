@@ -99,6 +99,17 @@ const PB_TZ = 'Asia/Kolkata';
 File Manager → public_html → **Upload** the new zip → **Extract** → overwrite when asked → delete the zip and `install.php`.
 Your `config.php`, `license_key.php`, database, photos and settings are kept. The database upgrades itself when you next open Pixberry.
 
+### New in 3.5
+- **GST your way:**
+  - **No GST:** Setup → Billing → untick **Charge GST on bills** for shops that aren't GST-registered. Bills then print with no GST lines and no GSTIN.
+  - **Different rates:** Menu → Edit dish → **GST for this dish** (for example 18% for packaged drinks). Bills show CGST and SGST for each rate.
+  - **One bill:** in POS, **GST for this bill** sets No GST, 5%, 12%, 18% or 28% for that bill only.
+- **Download app** (Setup → Download app):
+  - **Windows:** a one-click installer that adds a Pixberry desktop and Start-menu icon, opening in its own window.
+  - **Android:** scan the code and tap **Install** in Chrome to get a real app.
+  - The app opens straight into the café's own Pixberry without an address bar, and the address isn't printed anywhere.
+- **Pop-ups close** when you move to another screen.
+
 ### New in 3.4
 - **Split per person:** in **Settle → Split per person**, choose how many people.
   - **Split equally**, or **By what each ate**: tap 1, 2, 3 … next to each item.

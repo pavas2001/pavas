@@ -52,6 +52,7 @@
     home: '<path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/>',
     more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    apps: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/><path d="M2 8h3M2 12h3M19 8h3M19 12h3"/>',
     clean: '<path d="M14 3 9 14M6 21l3-7 5 2-2 5z"/><path d="M17 8h4M19 6v4"/>',
   };
   const icon = (k, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || ''}</svg>`;
@@ -65,7 +66,7 @@
     ['dashboard', 'Home', 'sales', 'Run'], ['tableorders', 'Table orders', 'waiter', 'Run'], ['pos', 'Take order / POS', 'waiter', 'Run'], ['floor', 'Tables', 'waiter', 'Run'],
     ['kitchen', 'Kitchen', 'kitchen', 'Run'], ['bills', 'Bills & history', 'counter', 'Run'],
     ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'], ['printers', 'Printer setup', 'kitchen', 'Manage'],
-    ['reports', 'Reports', 'sales', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
+    ['reports', 'Reports', 'sales', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['apps', 'Download app', 'kitchen', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
     ['customize', 'Customize', 'dev', 'Developer'],
   ];
   const APP_COLORS = { pos: 'coral', tableorders: 'teal', floor: 'violet', kitchen: 'amber', bills: 'pink', reports: 'rose', menu: 'green', customers: 'sky', qr: 'indigo', stock: 'olive', import: 'teal', setup: 'slate', dashboard: 'violet', subscription: 'slate', customize: 'slate' };
@@ -100,13 +101,20 @@
     document.title = `${$('#title').textContent} · ${ME.cafe}`;
     $('#side').classList.remove('open');
     cleanup.forEach(f => f()); cleanup = [];
+    $$('.overlay').forEach(o => o.remove());   // a pop-up from the last screen never stays over the new one
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
-    ({ dashboard, tableorders, pos, floor, kitchen, bills, menu, stock, customers, reports, qr, printers, imports, setup, subscription, customize })[view === 'import' ? 'imports' : view]();
+    ({ dashboard, tableorders, pos, floor, kitchen, bills, menu, stock, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
   $('#side').addEventListener('click', e => { if (e.target === $('#side')) $('#side').classList.remove('open'); });
   $('#themeBtn').onclick = () => { const d = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = d; store.set('pb.theme', d); };
+
+  // ---------- install as an app (Android / Windows / Mac via Chrome or Edge) ----------
+  let installEvt = null;
+  const isApp = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view === 'apps') apps(); });
+  addEventListener('appinstalled', () => { installEvt = null; toast('Pixberry app installed ✓', 'ok'); if (view === 'apps') apps(); });
 
   // ---------- login & boot ----------
   function showLogin() { ME = null; $('#app').hidden = true; $('#login').hidden = false; $('#lu').focus(); }
@@ -254,11 +262,26 @@
   function watchOrders() { refreshOrders().catch(() => {}); setTimeout(soundHint, 1500); setInterval(() => { refreshOrders().catch(() => {}); }, 5000); }
 
   // ---------- money rules (mirror of the server) ----------
-  function calc(sub, discount = 0) {
-    const r = (ME.gst?.rate || 0) / 100; discount = Math.max(0, Math.min(discount, sub)); const base = sub - discount;
-    if (ME.gst?.mode === 'inclusive') { const tax = Math.round((base - base / (1 + r)) * 100) / 100; return { sub, discount, tax, total: Math.round(base * 100) / 100 }; }
-    const tax = Math.round(base * r * 100) / 100; return { sub, discount, tax, total: Math.round((base + tax) * 100) / 100 };
+  const gstOn = () => ME.gst?.on !== false;
+  const lineRate = (l, orderRate) => !gstOn() ? 0 : orderRate != null && orderRate !== '' ? Number(orderRate) : l && l.gst != null && l.gst !== '' ? Number(l.gst) : Number(ME.gst?.rate || 0);
+  // { sub, discount, tax, total, by: { '5': tax, '18': tax } }: discount comes off before GST, shared across lines
+  function calcLines(lines, discount = 0, orderRate = null) {
+    const sub = Math.round(lines.reduce((a, l) => a + l.price * l.qty, 0) * 100) / 100;
+    discount = Math.max(0, Math.min(discount, sub)); const by = {};
+    for (const l of lines) { const amt = l.price * l.qty; if (amt <= 0) continue; const base = amt - (sub ? discount * amt / sub : 0), r = lineRate(l, orderRate) / 100;
+      const t = ME.gst?.mode === 'inclusive' ? base - base / (1 + r) : base * r; const k = String(Math.round(r * 10000) / 100); by[k] = (by[k] || 0) + t; }
+    Object.keys(by).forEach(k => { by[k] = Math.round(by[k] * 100) / 100; if (!(by[k] > 0)) delete by[k]; });
+    const tax = Math.round(Object.values(by).reduce((a, x) => a + x, 0) * 100) / 100;
+    const total = ME.gst?.mode === 'inclusive' ? Math.round((sub - discount) * 100) / 100 : Math.round((sub - discount + tax) * 100) / 100;
+    return { sub, discount, tax, total, by };
   }
+  const calc = (sub, discount = 0) => calcLines([{ price: sub, qty: 1 }], discount);
+  const gstLabel = by => { const ks = Object.keys(by || {}).sort((a, b) => a - b); return ks.length ? 'GST ' + ks.map(k => k + '%').join(' + ') : 'GST'; };
+  // the bill's GST lines: per rate, as CGST + SGST halves (or one GST line)
+  const gstRows = (o, split) => { if (!gstOn() || !o.tax) return [];
+    const by = o.gst_info && Object.keys(o.gst_info).length ? o.gst_info : { [String(ME.gst?.rate || 0)]: o.tax };
+    return Object.keys(by).sort((a, b) => a - b).flatMap(k => split ? [[`CGST ${k / 2}%`, halves(by[k])[0]], [`SGST ${k / 2}%`, halves(by[k])[1]]] : [[`GST ${k}%`, by[k]]]); };
+
   const upiUri = o => ME.upi_id ? `upi://pay?pa=${encodeURIComponent(ME.upi_id)}&pn=${encodeURIComponent(ME.cafe)}&am=${o.total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + o.number)}` : '';
   const halves = tax => { const cg = Math.floor(Math.round(tax * 100) / 2) / 100; return [cg, Math.round((tax - cg) * 100) / 100]; };
   const qrSvg = text => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
@@ -308,18 +331,17 @@
     const items = c.item_style === 'one_line'
       ? `<table><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amt</th></tr>${o.items.map(l => `<tr><td>${esc(l.name)}</td><td class="r">${l.qty}</td><td class="r">${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('')}</table>`
       : `<table>${o.items.map(l => `<tr><td>${esc(l.name)}<br>${l.qty} × ${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('')}</table>`;
-    const tax = !o.tax ? '' : c.gst_split ? `<tr><td>CGST ${gst.rate / 2}%</td><td class="r">${money2(halves(o.tax)[0])}</td></tr><tr><td>SGST ${gst.rate / 2}%</td><td class="r">${money2(halves(o.tax)[1])}</td></tr>`
-      : `<tr><td>GST ${gst.rate}%</td><td class="r">${money2(o.tax)}</td></tr>`;
+    const tax = gstRows(o, c.gst_split).map(([l, v]) => `<tr><td>${l}</td><td class="r">${money2(v)}</td></tr>`).join('');
     const parts = {
       logo: b.logo ? `<img class="logo" src="${location.href.replace(/admin\.php.*$/, '') + esc(b.logo)}" alt="">` : '',
       header: `<h1>${esc(ME.cafe)}</h1>`,
-      address: b.address || b.phone || b.gstin ? `<div class="c">${esc(b.address || '')}${b.phone ? '<br>Ph: ' + esc(b.phone) : ''}${b.gstin ? '<br>GSTIN: ' + esc(b.gstin) : ''}</div>` : '',
+      address: b.address || b.phone || (b.gstin && gstOn()) ? `<div class="c">${esc(b.address || '')}${b.phone ? '<br>Ph: ' + esc(b.phone) : ''}${b.gstin && gstOn() ? '<br>GSTIN: ' + esc(b.gstin) : ''}</div>` : '',
       title: c.title ? `<div class="ttl">${esc(c.title)}</div>` : '',
       info: `<table><tr><td>Bill #${o.number}</td><td class="r">${fmtDate(o.created_at)}</td></tr><tr><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr>${o.part ? `<tr><td colspan="2"><b>Split bill: ${esc(o.part)}</b></td></tr>` : ''}</table>`,
       customer: o.customer || o.phone ? `<div>${esc(o.customer || '')} ${esc(o.phone || '')}</div>` : '',
       items,
       totals: `<table><tr><td>Subtotal</td><td class="r">${money2(o.sub)}</td></tr>${o.discount ? `<tr><td>Discount</td><td class="r">−${money2(o.discount)}</td></tr>` : ''}${tax}
-        <tr class="big"><td>TOTAL</td><td class="r">${money2(o.total)}</td></tr>${gst.mode === 'inclusive' ? '<tr><td colspan="2">(prices include GST)</td></tr>' : ''}</table>`,
+        <tr class="big"><td>TOTAL</td><td class="r">${money2(o.total)}</td></tr>${gst.mode === 'inclusive' && o.tax ? '<tr><td colspan="2">(prices include GST)</td></tr>' : ''}</table>`,
       payments: (o.payments || []).length ? `<table>${o.payments.map(p => `<tr><td>Paid · ${esc(p.method)}${p.person ? ' · ' + esc(p.person) : ''}</td><td class="r">${money2(p.amount)}</td></tr>`).join('')}</table>` : '',
       upi: !o.paid && ME.upi_id ? `<div class="c">Scan to pay by UPI<div class="qr">${qrSvg(upiUri(o))}</div>${esc(ME.upi_id)}</div>` : '',
       footer: `<div class="c">${esc(b.footer || 'Thank you!')}</div>`,
@@ -371,7 +393,7 @@
     const pc = printCfg('bill'), b = ME.bill || {}, gst = ME.gst || {}, T = new Ticket(c);
     const parts = {
       header: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln(ME.cafe).raw(ESC.size(0)).raw(ESC.bold(false)),
-      address: () => { if (!(b.address || b.phone || b.gstin)) return false; T.raw(ESC.center); if (b.address) T.wrap(b.address).forEach(l => T.ln(l)); if (b.phone) T.ln('Ph: ' + b.phone); if (b.gstin) T.ln('GSTIN: ' + b.gstin); },
+      address: () => { const gi = b.gstin && gstOn(); if (!(b.address || b.phone || gi)) return false; T.raw(ESC.center); if (b.address) T.wrap(b.address).forEach(l => T.ln(l)); if (b.phone) T.ln('Ph: ' + b.phone); if (gi) T.ln('GSTIN: ' + b.gstin); },
       title: () => { if (!pc.title) return false; T.raw(ESC.center).raw(ESC.bold(true)).ln(pc.title).raw(ESC.bold(false)); },
       info: () => { T.raw(ESC.left).pair('Bill #' + o.number, fmtDate(o.created_at)).pair(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table + (o.party > 1 ? ' G' + o.party : '') : ''), o.paid ? 'PAID' : 'UNPAID'); if (o.part) T.raw(ESC.bold(true)).ln('Split bill: ' + o.part).raw(ESC.bold(false)); },
       customer: () => { if (!(o.customer || o.phone)) return false; T.raw(ESC.left).ln([o.customer, o.phone].filter(Boolean).join(' ')); },
@@ -379,8 +401,8 @@
         if (pc.item_style === 'one_line') { T.pair('Item', 'Qty      Amt'); o.items.forEach(l => T.pair(l.name, String(l.qty).padStart(3) + ' ' + m2(l.qty * l.price).padStart(Math.max(8, T.cols > 40 ? 10 : 8)))); }
         else o.items.forEach(l => { T.wrap(l.name).forEach(x => T.ln(x)); T.pair('  ' + l.qty + ' x ' + m2(l.price), m2(l.qty * l.price)); }); },
       totals: () => { T.raw(ESC.left).pair('Subtotal', m2(o.sub)); if (o.discount) T.pair('Discount', '-' + m2(o.discount));
-        if (o.tax) { if (pc.gst_split) { T.pair(`CGST ${gst.rate / 2}%`, m2(halves(o.tax)[0])).pair(`SGST ${gst.rate / 2}%`, m2(halves(o.tax)[1])); } else T.pair(`GST ${gst.rate}%`, m2(o.tax)); }
-        T.raw(ESC.bold(true)).raw(ESC.size(0x01)).pair('TOTAL', m2(o.total)).raw(ESC.size(0)).raw(ESC.bold(false)); if (gst.mode === 'inclusive') T.ln('(prices include GST)'); },
+        gstRows(o, pc.gst_split).forEach(([l, v]) => T.pair(l, m2(v)));
+        T.raw(ESC.bold(true)).raw(ESC.size(0x01)).pair('TOTAL', m2(o.total)).raw(ESC.size(0)).raw(ESC.bold(false)); if (gst.mode === 'inclusive' && o.tax) T.ln('(prices include GST)'); },
       payments: () => { if (!(o.payments || []).length) return false; T.raw(ESC.left); o.payments.forEach(p => T.pair('Paid - ' + p.method + (p.person ? ' - ' + p.person : ''), m2(p.amount))); },
       upi: () => { if (o.paid || !ME.upi_id || !c.qr) return false; T.raw(ESC.center).ln('Scan to pay by UPI').raw(ESC.qr(upiUri(o))).ln().ln(ME.upi_id); },
       footer: () => { T.raw(ESC.center).wrap(b.footer || 'Thank you!').forEach(l => T.ln(l)); },
@@ -587,7 +609,7 @@
   // =========================================================== POS
   const posState = { kind: 'dine_in', table: '', order: null, cart: new Map(), cat: '', q: '', phone: '', customer: '', note: '', discType: 'pct', discVal: 0 };
   function openPos(opts = {}) {
-    Object.assign(posState, { kind: 'dine_in', table: '', order: null, newGroup: false, cart: new Map(), phone: '', customer: '', note: '', discVal: 0 }, opts);
+    Object.assign(posState, { kind: 'dine_in', table: '', order: null, newGroup: false, gstRate: null, cart: new Map(), phone: '', customer: '', note: '', discVal: 0 }, opts);
     if (location.hash === '#pos') pos(); else location.hash = 'pos';
   }
   let ITEMS = [];
@@ -621,7 +643,8 @@
       const newLines = [...S.cart].map(([id, v]) => ({ ...ITEMS.find(i => i.id === id), ...v }));
       const sub = sent.reduce((s, l) => s + l.price * l.qty, 0) + newLines.reduce((s, l) => s + l.price * l.qty, 0);
       const disc = S.discType === 'pct' ? Math.round(sub * Math.min(100, S.discVal) / 100 * 100) / 100 : Math.min(S.discVal, sub);
-      const c = calc(sub, disc);
+      const gr = o ? o.gst_rate : S.gstRate;
+      const c = calcLines([...sent, ...newLines], disc, gr);
       $('#ticket').innerHTML = `
         <div class="seg" role="group" aria-label="Order type">${['dine_in', 'takeaway', 'delivery'].map(k => `<button data-kind="${k}" class="${S.kind === k ? 'on' : ''}" ${o ? 'disabled' : ''}>${kindLabel(k)}</button>`).join('')}</div>
         ${S.kind === 'dine_in' ? `<label>Table<select id="ptable" ${o && o.source === 'pos' && !tables.length ? 'disabled' : ''}>${tableOpts()}</select></label>` : ''}
@@ -636,9 +659,10 @@
           ${newLines.map(l => `<div class="line"><div><div class="nm">${esc(l.name)} <span class="chip new">new</span></div><div class="sub">${money(l.price)} each${l.note ? ' · ' + esc(l.note) : ''} · <a href="#" data-note="${l.id}">${l.note ? 'edit note' : 'add note'}</a></div></div><span class="step"><button data-nq="${l.id}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-nq="${l.id}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
           ${!sent.length && !newLines.length ? '<div class="empty">Tap dishes to add them to the bill.</div>' : ''}
         </div>
+        ${canPay && gstOn() ? `<label class="row" style="grid-auto-flow:column;justify-content:start;gap:8px">GST for this bill<select id="pgst" style="width:auto">${[['', 'Normal (as per menu)'], ['0', 'No GST'], ['5', '5%'], ['12', '12%'], ['18', '18%'], ['28', '28%']].map(([v, l]) => `<option value="${v}" ${String(gr ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
         ${canPay ? `<div class="row"><div class="seg"><button data-dt="pct" class="${S.discType === 'pct' ? 'on' : ''}">%</button><button data-dt="amt" class="${S.discType === 'amt' ? 'on' : ''}">${esc(cur)}</button></div><input id="pdisc" type="number" min="0" step="any" value="${S.discVal || ''}" placeholder="Discount" style="width:120px;flex:1"></div>` : ''}
         <div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}
-          <div class="muted"><span>GST ${ME.gst.rate}%${ME.gst.mode === 'inclusive' ? ' (included)' : ''}</span><span class="num">${money2(c.tax)}</span></div><div class="grand"><span>Total</span><span class="num">${money2(c.total)}</span></div></div>
+          ${gstOn() ? `<div class="muted"><span>${gstLabel(c.by)}${ME.gst.mode === 'inclusive' ? ' (included)' : ''}</span><span class="num">${money2(c.tax)}</span></div>` : ''}<div class="grand"><span>Total</span><span class="num">${money2(c.total)}</span></div></div>
         ${canPay ? `<div class="g2"><button class="btn violet lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send KOT</button><button class="btn primary lg" id="payBtn" ${sent.length || newLines.length ? '' : 'disabled'}>Settle ${money(c.total)}</button></div>`
           : `<button class="btn primary lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send to kitchen (KOT)</button><p class="hint" style="margin:0">The cashier settles the bill.</p>`}
         <div class="row">${o ? `<button class="btn sm" id="pPrint">${icon('print')} Print bill</button><button class="btn sm" id="pKot">${icon('print')} Reprint KOT</button>` : ''}<button class="btn sm ghost" id="pClear">${o ? 'Start a new bill' : 'Clear'}</button></div>`;
@@ -648,7 +672,7 @@
     };
     const sendKot = async ({ silent } = {}) => {
       if (!S.cart.size) return S.order;
-      const body = { kind: S.kind, table: S.table, items: [...S.cart].map(([id, v]) => ({ id, qty: v.qty, note: v.note || '' })), phone: $('#pphone').value, customer: $('#pname').value, note: S.note, new_group: !!S.newGroup && !S.order, order_id: S.order?.id || null };
+      const body = { kind: S.kind, table: S.table, items: [...S.cart].map(([id, v]) => ({ id, qty: v.qty, note: v.note || '' })), phone: $('#pphone').value, customer: $('#pname').value, note: S.note, gst_rate: S.order ? undefined : S.gstRate, new_group: !!S.newGroup && !S.order, order_id: S.order?.id || null };
       const o = await api('pos_order', body);
       if ((body.phone || body.customer) && (o.phone !== body.phone.replace(/\D/g, '').slice(-10) || o.customer !== body.customer)) await api('order_customer', { id: o.id, phone: body.phone, customer: body.customer }).catch(() => {});
       S.order = o; S.newGroup = false; S.cart.clear();
@@ -677,6 +701,9 @@
     }));
     v.addEventListener('change', e => {
       if (e.target.id === 'ptable') { S.table = e.target.value; S.newGroup = false; S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); }
+      if (e.target.id === 'pgst') { const v = e.target.value === '' ? null : Number(e.target.value);
+        if (S.order) { api('order_gst', { id: S.order.id, rate: v }).then(o2 => { S.order = o2; drawTicket(); toast(v === null ? 'GST back to normal for this bill' : v === 0 ? 'No GST on this bill' : `GST ${v}% on this bill`, 'ok'); }).catch(err => toast(err.message, 'bad')); }
+        else { S.gstRate = v; drawTicket(); } }
       if (e.target.id === 'pbill') { const ords = tables.find(x => x.label === S.table)?.orders || []; S.newGroup = e.target.value === 'new'; S.order = S.newGroup ? null : ords.find(x => x.id === Number(e.target.value)) || null; drawTicket(); }
       if (e.target.id === 'pphone') { S.phone = e.target.value; lookup(); }
       if (e.target.id === 'pname') S.customer = e.target.value;
@@ -705,7 +732,7 @@
     const label = i => (names[i] || '').trim() || `Person ${i + 1}`;
     // each person's share of the bill (discount and GST shared in proportion)
     const shares = () => {
-      const c = calc(o.sub, disc), cents = Math.round(c.total * 100);
+      const c = calcLines(o.items, disc, o.gst_rate), cents = Math.round(c.total * 100);
       let base;
       if (by === 'equal') base = Array.from({ length: people }, () => 1);
       else { base = Array(people).fill(0); units.forEach(u => { const a = assign[u.key]; if (a != null && a < people) base[a] += u.price; }); }
@@ -721,10 +748,10 @@
       const items = by === 'items' ? Object.values(units.filter(u => assign[u.key] === i).reduce((acc, u) => { (acc[u.li] = acc[u.li] || { ...o.items[u.li], qty: 0 }).qty++; return acc; }, {}))
         : [{ name: `Equal share of bill #${o.number} (${people} people)`, qty: 1, price: Math.round(c.sub / people * 100) / 100 }];
       return { ...o, items, sub: Math.round(c.sub * r * 100) / 100, discount: Math.round(c.discount * r * 100) / 100, tax: Math.round(c.tax * r * 100) / 100, total: out[i], paid,
-        part: `${label(i)} · ${i + 1} of ${people}`, payments: paid ? [{ method: pm[i] || defM, amount: out[i] }] : [] }; };
+        gst_info: Object.fromEntries(Object.entries(c.by).map(([k, v]) => [k, Math.round(v * r * 100) / 100])), part: `${label(i)} · ${i + 1} of ${people}`, payments: paid ? [{ method: pm[i] || defM, amount: out[i] }] : [] }; };
     const draw = () => {
-      const c = calc(o.sub, disc);
-      const head = `<div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}<div class="muted"><span>GST</span><span class="num">${money2(c.tax)}</span></div><div class="grand"><span>To collect</span><span class="num">${money2(c.total)}</span></div></div>
+      const c = calcLines(o.items, disc, o.gst_rate);
+      const head = `<div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}${gstOn() && c.tax ? `<div class="muted"><span>${gstLabel(c.by)}</span><span class="num">${money2(c.tax)}</span></div>` : ''}<div class="grand"><span>To collect</span><span class="num">${money2(c.total)}</span></div></div>
         <div class="seg pay-how" role="tablist">${[['one', 'One payment'], ['methods', 'Split by method'], ['people', 'Split per person']].map(([k, l]) => `<button data-how="${k}" class="${how === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       let body = '';
       if (how === 'one') body = `<div class="pay-methods">${PM.map(k => `<button data-m="${k}" class="${mode === k ? 'on' : ''}">${k}</button>`).join('')}</div>
@@ -756,7 +783,7 @@
       const pmb = t.closest('[data-pm]'); if (pmb) { pm[Number(pmb.dataset.pm)] = pmb.dataset.k; draw(); return; }
       const sl = t.closest('[data-slip]'); if (sl) { printBill(slip(Number(sl.dataset.slip), false)); return; }
       if (t.id === 'confirmPay') {
-        const c = calc(o.sub, disc);
+        const c = calcLines(o.items, disc, o.gst_rate);
         let payments;
         if (how === 'methods') payments = $$('[data-split]', m.el).map(i => ({ method: i.dataset.split, amount: Number(i.value) || 0 })).filter(p => p.amount > 0);
         else if (how === 'people') { const { out } = shares(); payments = out.map((a, i) => ({ method: pm[i] || defM, amount: a, person: label(i) })).filter(p => p.amount > 0); }
@@ -777,7 +804,7 @@
       }
     }));
     m.el.addEventListener('input', e => {
-      const c = calc(o.sub, disc);
+      const c = calcLines(o.items, disc, o.gst_rate);
       if (e.target.id === 'tendered') $('#change', m.el).textContent = money2(Math.max(0, (Number(e.target.value) || 0) - c.total));
       if (e.target.dataset.split) { const s2 = $$('[data-split]', m.el).reduce((a, i) => a + (Number(i.value) || 0), 0); $('#splitHint', m.el).textContent = s2 >= c.total - 0.009 ? `Covered ✓ ${s2 > c.total ? '· change ' + money2(s2 - c.total) : ''}` : `Remaining: ${money2(c.total - s2)}`; }
       if (e.target.dataset.name != null) names[Number(e.target.dataset.name)] = e.target.value;
@@ -929,6 +956,7 @@
         <label>Name<input id="mname" required maxlength="80"></label><label>Description<input id="mdesc" maxlength="200" placeholder="Shown on the guest menu"></label>
         <div class="g2"><label>Price (${esc(cur)})<input id="mprice" type="number" min="0" step="0.01" required></label><label>Category<input id="mcat" list="mcats" maxlength="40" placeholder="Coffee"></label></div><datalist id="mcats"></datalist>
         <div class="g2"><label>Type<select id="mdiet"><option value="veg">Veg</option><option value="egg">Contains egg</option><option value="nonveg">Non-veg</option></select></label><label>Stock count<input id="mstock" type="number" min="0" placeholder="Leave empty: not tracked"></label></div>
+        ${gstOn() ? `<label>GST for this dish<select id="mgst"><option value="">Normal rate (${ME.gst.rate}%)</option>${[0, 5, 12, 18, 28].map(r => `<option value="${r}">${r === 0 ? 'No GST (exempt)' : r + '%'}</option>`).join('')}</select></label>` : ''}
         <div class="row" id="photoRow" hidden><span class="pic lg" id="mpic"></span><div class="grid" style="gap:6px"><label>Photo (JPG, PNG or WebP)<input type="file" id="mphoto" accept="image/jpeg,image/png,image/webp"></label><button class="btn sm" type="button" id="mphotoDel">Remove photo</button></div></div>
         <p class="hint" id="photoHint">Save the dish, then you can add its photo.</p>
         <div class="row"><button class="btn primary" id="msave">Add dish</button><button class="btn" type="button" id="mcancel" hidden>Cancel</button></div></form>
@@ -940,13 +968,13 @@
       $('#mcats').innerHTML = [...new Set(items.map(i => i.cat))].map(c => `<option value="${esc(c)}">`).join('');
       const list = items.filter(i => !q || (i.name + ' ' + i.cat).toLowerCase().includes(q));
       $('#ml').innerHTML = list.length ? `<table><thead><tr><th>Dish</th><th>Category</th><th class="r">Price</th><th></th></tr></thead><tbody>${list.map(i => `<tr>
-        <td><div class="row" style="flex-wrap:nowrap"><span class="pic">${pic(i)}</span><span>${diet(i.diet)} <b>${esc(i.name)}</b>${i.sold_out ? ' <span class="chip alert">Sold out</span>' : ''}${i.stock !== null ? ` <span class="chip">${i.stock} in stock</span>` : ''}</span></div></td>
+        <td><div class="row" style="flex-wrap:nowrap"><span class="pic">${pic(i)}</span><span>${diet(i.diet)} <b>${esc(i.name)}</b>${gstOn() && i.gst != null ? ` <span class="chip">GST ${Number(i.gst)}%</span>` : ''}${i.sold_out ? ' <span class="chip alert">Sold out</span>' : ''}${i.stock !== null ? ` <span class="chip">${i.stock} in stock</span>` : ''}</span></div></td>
         <td class="muted">${esc(i.cat)}</td><td class="r num">${money(i.price)}</td>
         <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-sold="${i.id}">${i.sold_out ? 'Available' : 'Sold out'}</button><button class="btn sm" data-edit="${i.id}">Edit</button><button class="btn sm danger" data-del="${i.id}" aria-label="Delete">✕</button></div></td></tr>`).join('')}</tbody></table>`
         : `<div class="empty">${items.length ? 'No dishes match.' : 'No dishes yet. Add one, or paste your whole menu into Import.'}</div>`;
     });
     const reset = () => { $('#mf').reset(); $('#mid').value = ''; $('#mt').textContent = 'Add a dish'; $('#msave').textContent = 'Add dish'; $('#mcancel').hidden = true; $('#photoRow').hidden = true; $('#photoHint').hidden = false; };
-    const edit = i => { $('#mid').value = i.id; $('#mname').value = i.name; $('#mdesc').value = i.desc; $('#mprice').value = i.price; $('#mcat').value = i.cat; $('#mdiet').value = i.diet; $('#mstock').value = i.stock ?? '';
+    const edit = i => { $('#mid').value = i.id; $('#mname').value = i.name; $('#mdesc').value = i.desc; $('#mprice').value = i.price; $('#mcat').value = i.cat; $('#mdiet').value = i.diet; $('#mstock').value = i.stock ?? ''; if ($('#mgst')) $('#mgst').value = i.gst == null ? '' : String(Number(i.gst));
       $('#mt').textContent = 'Edit dish'; $('#msave').textContent = 'Save changes'; $('#mcancel').hidden = false; $('#photoRow').hidden = false; $('#photoHint').hidden = true; $('#mpic').innerHTML = pic(i); $('#mphotoDel').hidden = !i.photo; $('#mname').focus(); };
     let arm = null;
     $('#mq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
@@ -960,7 +988,7 @@
     $('#mf').onsubmit = guard(async e => {
       e.preventDefault();
       const prev = items.find(i => i.id === Number($('#mid').value));
-      const r = await api('item_save', { id: prev?.id || null, name: $('#mname').value, desc: $('#mdesc').value, price: Number($('#mprice').value), cat: $('#mcat').value, diet: $('#mdiet').value, stock: $('#mstock').value, low_stock: prev?.low_stock ?? 5, sold_out: prev?.sold_out || false });
+      const r = await api('item_save', { id: prev?.id || null, name: $('#mname').value, desc: $('#mdesc').value, price: Number($('#mprice').value), cat: $('#mcat').value, diet: $('#mdiet').value, stock: $('#mstock').value, gst: $('#mgst') ? $('#mgst').value : (prev?.gst ?? ''), low_stock: prev?.low_stock ?? 5, sold_out: prev?.sold_out || false });
       toast(prev ? 'Dish saved' : 'Dish added. You can add a photo now.', 'ok'); await draw(); edit(r);
     });
     $('#mphoto').onchange = guard(async () => {
@@ -1150,13 +1178,16 @@
               <label>Reject fixes less precise than (m)<input id="smax" type="number" min="20" max="10000" value="${s.max_accuracy_m}"></label><label>Kitchen: flag tickets after (min)<input id="slate" type="number" min="1" max="120" value="${s.late_min}"></label></div>
             <label class="check"><input type="checkbox" id="sgeo" ${s.geofence ? 'checked' : ''}> Only accept QR orders within the radius</label></div>
           <div class="card"><h2>Billing &amp; payments</h2>
-            <div class="g2"><label>GST rate (%)<input id="sgst" type="number" min="0" max="28" step="0.5" value="${s.gst}"></label><label>Menu prices are<select id="smode"><option value="exclusive" ${s.gst_mode === 'exclusive' ? 'selected' : ''}>before GST (GST added)</option><option value="inclusive" ${s.gst_mode === 'inclusive' ? 'selected' : ''}>including GST</option></select></label>
+            <label class="check"><input type="checkbox" id="sgston" ${s.gst_on !== false ? 'checked' : ''}> Charge GST on bills <span class="hint">(untick if the shop is not GST-registered: bills print without GST and GSTIN)</span></label>
+            <div class="g2"><label>Normal GST rate (%)<input id="sgst" type="number" min="0" max="28" step="0.5" value="${s.gst}" list="gstRates"><datalist id="gstRates"><option value="5"><option value="12"><option value="18"><option value="28"></datalist></label><label>Menu prices are<select id="smode"><option value="exclusive" ${s.gst_mode === 'exclusive' ? 'selected' : ''}>before GST (GST added)</option><option value="inclusive" ${s.gst_mode === 'inclusive' ? 'selected' : ''}>including GST</option></select></label>
               <label>UPI ID (for payment QR)<input id="supi" value="${esc(s.upi_id)}" placeholder="yourcafe@okaxis"></label><label>Loyalty points per ₹100<input id="sloy" type="number" min="0" max="100" value="${s.loyalty_per_100}"></label>
               <label>GSTIN (printed on bill)<input id="sgstin" maxlength="20" value="${esc(s.gstin)}"></label><label>Phone (printed on bill)<input id="sphone" maxlength="20" value="${esc(s.phone)}"></label></div>
             <label>Address (printed on bill)<input id="saddr" maxlength="200" value="${esc(s.address)}"></label><label>Bill footer<input id="sfoot" maxlength="120" value="${esc(s.bill_footer)}"></label>
+            <p class="hint">Dishes with a different GST (for example 18% on packaged items) can be set in <b>Menu → Edit dish → GST for this dish</b>. You can also change the GST for one bill in POS.</p>
             <p class="hint">UPI payments go straight to your bank: no payment-gateway fees. The guest scans the QR with any UPI app, and you confirm when it arrives.</p></div>
         </div>
         <div class="grid">
+          <a class="card" href="#apps" style="text-decoration:none;color:inherit"><div class="card-h"><h2>Download app</h2><span class="chip new">Windows · Android</span></div><div class="row between"><span class="hint">Install Pixberry on counter PCs and waiter phones as an app.</span><span class="btn sm">Open →</span></div></a>
           <a class="card" href="#subscription" style="text-decoration:none;color:inherit"><div class="card-h"><h2>Subscription</h2><span class="chip ${['active'].includes(ME.license.status) ? 'ok' : ME.license.status === 'trial' ? 'new' : 'alert'}">${esc(ME.license.plan)}</span></div><div class="row between"><span>${esc(licText(ME.license))}</span><span class="btn sm">Manage →</span></div></a>
           <div class="card"><h2>Guest QR menu page</h2>
             <div class="row"><span class="pic lg" style="background:#fff">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="Logo" style="object-fit:contain">` : '<span class="faint" style="display:grid;place-items:center;height:100%;font-size:12px">No logo</span>'}</span><label class="grow">Café logo<input type="file" id="slogo" accept="image/jpeg,image/png,image/webp"></label></div>
@@ -1178,7 +1209,7 @@
       $('#slogo').onchange = guard(async () => { const f = $('#slogo').files[0]; if (!f) return; const fd = new FormData(); fd.append('logo', f); await api('logo', null, { form: fd }); toast('Logo saved', 'ok'); ME = await api('me'); setup(); });
       $('#ssave').onclick = guard(async () => {
         await api('settings_save', { lat: $('#slat').value, lng: $('#slng').value, radius_m: $('#srad').value, tolerance_m: $('#stol').value, max_accuracy_m: $('#smax').value, late_min: $('#slate').value, geofence: $('#sgeo').checked,
-          gst: $('#sgst').value, gst_mode: $('#smode').value, upi_id: $('#supi').value, loyalty_per_100: $('#sloy').value, gstin: $('#sgstin').value, phone: $('#sphone').value, address: $('#saddr').value, bill_footer: $('#sfoot').value,
+          gst: $('#sgst').value, gst_on: $('#sgston').checked, gst_mode: $('#smode').value, upi_id: $('#supi').value, loyalty_per_100: $('#sloy').value, gstin: $('#sgstin').value, phone: $('#sphone').value, address: $('#saddr').value, bill_footer: $('#sfoot').value,
           cafe_name: $('#sname').value, title: $('#stitle').value, accent: $('#saccent').value, welcome: $('#swel').value, tagline: $('#stag').value, instagram: $('#sig').value });
         ME = await api('me'); $('#cafeName').textContent = ME.cafe; toast('Setup saved', 'ok');
       });
@@ -1198,7 +1229,7 @@
     const v = prn(), canUsb = !!navigator.usb, canSerial = !!navigator.serial;
     const sample = { number: 128, created_at: new Date().toISOString(), kind: 'dine_in', table: 'T4', customer: 'Test print', phone: '', paid: false, kot: 1, discount: 0, note: 'Printer test',
       items: [{ name: 'Cappuccino', qty: 2, price: 160, kot: 1, note: 'less sugar' }, { name: 'Paneer tikka wrap', qty: 1, price: 199, kot: 1 }], payments: [] };
-    { const sub = sample.items.reduce((a, l) => a + l.qty * l.price, 0), c = calc(sub, 0); Object.assign(sample, { sub, tax: c.tax, total: c.total }); }
+    { const c = calcLines(sample.items, 0); Object.assign(sample, { sub: c.sub, tax: c.tax, total: c.total, gst_info: c.by }); }
     let usbList = [], serialList = [];
     const devName = d => d ? (d.name || `USB device ${d.vendorId?.toString(16)}:${d.productId?.toString(16)}`) : '';
     const box = kind => { const c = v[kind], title = kind === 'bill' ? 'Bill printer' : 'KOT printer (kitchen tickets)';
@@ -1365,7 +1396,7 @@
     let ptab = 'bill';
     const sample = { number: 128, created_at: new Date().toISOString(), kind: 'dine_in', table: 'T4', customer: 'Riya', phone: '9876543210', paid: false, kot: 2, discount: 20, note: 'Birthday table',
       items: [{ name: 'Cappuccino', qty: 2, price: 160, kot: 1 }, { name: 'Paneer tikka wrap', qty: 1, price: 199, kot: 2, note: 'Less spicy' }, { name: 'Walnut brownie', qty: 1, price: 140, kot: 2 }], payments: [] };
-    { const sub = sample.items.reduce((a, l) => a + l.qty * l.price, 0), c = calc(sub, 20); Object.assign(sample, { sub, tax: c.tax, total: c.total }); }
+    { const c = calcLines(sample.items, 20); Object.assign(sample, { sub: c.sub, tax: c.tax, total: c.total, gst_info: c.by }); }
     const printCard = () => { const c = pr[ptab], secs = SECTIONS[ptab];
       return `<div class="card-h"><h2>Bills &amp; KOT printing</h2><div class="seg">${[['bill', 'Bill'], ['kot', 'KOT']].map(([k, l]) => `<button data-ptab="${k}" class="${ptab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
         <div class="g2"><label>Paper size<select data-pc="paper">${Object.entries(PAPERS).map(([k, [l]]) => `<option value="${k}" ${String(c.paper) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -1456,6 +1487,37 @@
         ME = await api('me'); renderNav(); route(); toast('Customisation saved for everyone', 'ok');
       }
     });
+  }
+
+  // =========================================================== DOWNLOAD APP (Windows + Android)
+  function apps() {
+    const appUrl = location.href.replace(/admin\.php.*$/, '').replace(/#.*$/, '') + 'admin.php?app=1';
+    const ua = navigator.userAgent, android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua), windows = /Windows/i.test(ua);
+    const admin = ME.areas.includes('setup');
+    $('#view').innerHTML = `<div class="grid">
+      ${isApp() ? '<p class="banner ok" style="margin:0">✓ You are using the Pixberry app on this device.</p>' : ''}
+      <div class="card"><div class="card-h"><h2>Install Pixberry on this device</h2><img src="app-icon-192.png" alt="" width="48" height="48" style="border-radius:12px"></div>
+        <p class="hint" style="margin:0">The app opens straight into ${esc(ME.cafe)}'s Pixberry, full screen with its own icon. There's no address bar, so the website address stays hidden.</p>
+        ${installEvt ? `<button class="btn primary lg" id="instNow" style="justify-self:start">${icon('import')} Install the app now</button>`
+          : isApp() ? '' : `<p class="banner info" style="margin:0">${android ? 'In Chrome, tap <b>⋮</b> (top right) → <b>Install app</b> (or <b>Add to Home screen</b> → <b>Install</b>).'
+            : ios ? 'In Safari, tap <b>Share</b> → <b>Add to Home Screen</b> → <b>Add</b>.'
+            : 'In Chrome or Edge, click the <b>install icon</b> at the right end of the address bar, or open the browser menu → <b>Apps</b> → <b>Install Pixberry</b>. Or use the Windows installer below.'}</p>`}</div>
+      <div class="g2">
+        <div class="card"><div class="card-h"><h2>🪟 Windows</h2></div>
+          <p class="hint" style="margin:0">For the counter or kitchen PC. It adds a <b>Pixberry</b> icon to the desktop and Start menu, and the app opens in its own window.</p>
+          <a class="btn violet lg" href="api.php?a=app_windows" download style="justify-self:start">${icon('import')} Download Windows app</a>
+          <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Open the downloaded <b>Install-Pixberry.cmd</b>.</li><li>If Windows shows <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>. It only adds the shortcut.</li><li>Open <b>Pixberry</b> from the desktop icon and sign in once.</li></ol>
+          <p class="hint" style="margin:0">Needs Microsoft Edge (built into Windows 10 and 11) or Google Chrome.</p></div>
+        <div class="card"><div class="card-h"><h2>🤖 Android</h2></div>
+          <p class="hint" style="margin:0">For waiter phones and tablets. Scan this code with the phone's camera, open it in <b>Chrome</b>, then tap <b>Install</b>. Chrome makes it a real app in the app list.</p>
+          <div class="row" style="align-items:center;gap:16px"><div class="app-qr">${qrSvg(appUrl)}</div>
+            <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px;flex:1;min-width:180px"><li>Scan the code.</li><li>Chrome → <b>⋮</b> → <b>Install app</b>.</li><li>Open <b>Pixberry</b> from the home screen and sign in once.</li></ol></div>
+          <p class="hint" style="margin:0">iPhone / iPad: open in Safari → Share → <b>Add to Home Screen</b>.</p></div>
+      </div>
+      ${admin ? `<details class="card"><summary style="cursor:pointer"><b>Need an .apk file or a Play Store listing?</b> <span class="hint">(optional, for the software provider)</span></summary>
+        <p class="hint">The install above already gives a real Android app. To get an .apk file you can share, or to publish on Google Play, open <b>pwabuilder.com</b> on a computer, enter this café's Pixberry address, and choose <b>Package for stores → Android</b>. The same site also makes a Windows (Microsoft Store) package.</p></details>` : ''}
+    </div>`;
+    const b = $('#instNow'); if (b) b.onclick = async () => { const ev = installEvt; if (!ev) return; ev.prompt(); try { const r = await ev.userChoice; if (r.outcome === 'accepted') toast('Installing Pixberry…', 'ok'); } catch { /* ignore */ } installEvt = null; apps(); };
   }
 
   // =========================================================== SUBSCRIPTION

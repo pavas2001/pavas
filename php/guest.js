@@ -111,7 +111,10 @@
     const n = count(); const c = $('#count'); c.hidden = !n; c.textContent = n;
     $('#cartbar').innerHTML = n ? `<button class="btn primary lg" data-act="cart"><span>${n} item${n > 1 ? 's' : ''} · ${money(subtotal())}</span><span>View cart →</span></button>` : '';
   }
-  function bill(sub) { const g = S.ctx.gst, r = g.rate / 100; if (g.mode === 'inclusive') return { tax: sub - sub / (1 + r), total: sub }; const tax = Math.round(sub * r * 100) / 100; return { tax, total: sub + tax }; }
+  // GST per dish (or off for the whole shop), same rules as the bill
+  function bill() { const g = S.ctx.gst; let tax = 0, sub = 0;
+    for (const [id, q] of S.cart) { const it = item(id); if (!it) continue; const amt = it.price * q; sub += amt; const r = g.on === false ? 0 : (it.gst != null ? it.gst : g.rate) / 100; tax += g.mode === 'inclusive' ? amt - amt / (1 + r) : amt * r; }
+    tax = Math.round(tax * 100) / 100; return { tax, total: g.mode === 'inclusive' ? sub : Math.round((sub + tax) * 100) / 100 }; }
 
   // ---------- cart sheet ----------
   function openCart() {
@@ -133,8 +136,8 @@
     const draw = () => {
       if (!count()) { bg.remove(); drawMenu(); return; }
       bg.querySelector('#lines').innerHTML = [...S.cart].map(([id, q]) => { const i = item(id); return `<div class="line"><div class="grow"><b>${esc(i.name)}</b><div class="muted">${money(i.price)} each</div></div><span class="step"><button data-dec="${id}">−</button><span>${q}</span><button data-inc="${id}">+</button></span><b>${money(i.price * q)}</b></div>`; }).join('');
-      const sub = subtotal(), b = bill(sub), g = S.ctx.gst;
-      bg.querySelector('#sum').innerHTML = `<div class="row muted"><span>Items</span><span>${money(sub)}</span></div><div class="row muted"><span>GST ${g.rate}%${g.mode === 'inclusive' ? ' (included)' : ''}</span><span>${money(b.tax)}</span></div><div class="row tot"><span>Total</span><span>${money(b.total)}</span></div>`;
+      const sub = subtotal(), b = bill(), g = S.ctx.gst;
+      bg.querySelector('#sum').innerHTML = `<div class="row muted"><span>Items</span><span>${money(sub)}</span></div>${g.on !== false && b.tax > 0 ? `<div class="row muted"><span>GST${g.mode === 'inclusive' ? ' (included)' : ''}</span><span>${money(b.tax)}</span></div>` : ''}<div class="row tot"><span>Total</span><span>${money(b.total)}</span></div>`;
       bg.querySelector('#sloc').innerHTML = !S.ctx.ordering.enabled ? `<div class="loc bad"><div class="t">${esc(S.ctx.ordering.why)}</div></div>` : canOrder() ? '' : $('#loc').innerHTML;
       const up = bg.querySelector('#upiPay');
       if (up) { up.href = `upi://pay?pa=${encodeURIComponent(S.ctx.upi.id)}&pn=${encodeURIComponent(S.ctx.upi.name)}&am=${b.total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Takeaway order')}`; up.textContent = `Pay ${money(b.total)} by UPI`; }
