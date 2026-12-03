@@ -158,7 +158,7 @@
   }
   function showLicense() {
     const l = ME?.license || {}, admin = ME?.areas.includes('setup');
-    $('#app').hidden = true; const box = $('#login'); box.hidden = false;
+    $('#app').hidden = true; const box = $('#login'); box.hidden = false; box.className = 'center';
     box.innerHTML = `<div class="card narrow" style="width:min(520px,100%)"><div class="row"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 22V11a6 6 0 0 1 6-6h11" fill="none" stroke="#2563eb" stroke-width="5.2" stroke-linecap="butt"/></svg></div><div><h1>${esc(ME?.cafe || 'PIXBN')}</h1><div class="muted">Subscription</div></div></div>
       <p class="banner bad" style="margin:0"><b>${esc(licText(l))}.</b> Billing, the kitchen screen and guest QR ordering are paused until the subscription is renewed.</p>
       ${l.error ? `<p class="banner warn" style="margin:0">${esc(l.error)}</p>` : ''}
