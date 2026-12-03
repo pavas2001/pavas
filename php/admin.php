@@ -50,6 +50,7 @@ try { $s = settings(); } catch (Throwable $e) {   // database down: say so (and 
       <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="ttl"><h1 id="title"></h1><div class="tsub" id="tsub"></div></div>
       <button class="kbd-btn" id="palBtn" aria-label="Search and jump (Ctrl+K)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search or jump to…</span><span class="kbd">Ctrl K</span></button>
+      <button class="clock-btn" id="clockBtn" aria-label="Clock in or out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Clock in/out</span><i id="clockN" hidden></i></button>
       <button class="icon-btn" id="themeBtn" aria-label="Switch light / dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     </div></header>
     <div id="licBanner"></div>

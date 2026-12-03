@@ -414,7 +414,7 @@ case 'login':
     $uname = mb_strtolower(trim((string)($b['username'] ?? '')));
     $kU = 'login:u:' . $uname; $kIp = 'login:ip:' . ($_SERVER['REMOTE_ADDR'] ?? '');
     if (attempts($kU, 900) >= 10 || attempts($kIp, 900) >= 40) fail('Too many failed sign-ins. Wait 15 minutes and try again.', 429);
-    $u = q('SELECT * FROM pb_staff WHERE username = ? AND active = 1', [$uname])->fetch();
+    $u = q("SELECT * FROM pb_staff WHERE username = ? AND active = 1 AND role != 'helper'", [$uname])->fetch();
     if (!$u || !password_verify((string)($b['password'] ?? ''), $u['pass_hash'])) { record_attempt($kU); record_attempt($kIp); audit('login_failed', $uname, 'Wrong username or password from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'), null, attempts($kU, 900) >= 3 ? 1 : 0); fail('Incorrect username or password', 401); }
     clear_attempts($kU);
     session_regenerate_id(true);
@@ -720,6 +720,7 @@ case 'dashboard':
          'low_stock' => array_map('item_row', q('SELECT * FROM pb_items WHERE stock IS NOT NULL AND stock <= low_stock ORDER BY stock LIMIT 8')->fetchAll()),
          'low_ing' => in_array('menu', PB_ROLES[staff()['role']] ?? [], true) ? array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'unit' => $r['unit'], 'stock' => (float)$r['stock']],
              q('SELECT id, name, unit, stock FROM pb_ingredients WHERE active = 1 AND stock <= low ORDER BY stock / GREATEST(low, 0.001) LIMIT 8')->fetchAll()) : [],
+         'on_shift' => (int)q('SELECT COUNT(*) FROM pb_shifts WHERE out_at IS NULL AND in_at > ?', [gmdate('Y-m-d H:i:s', time() - 14 * 3600)])->fetchColumn(),
          'flags' => in_array('setup', PB_ROLES[staff()['role']] ?? [], true) ? (int)q('SELECT COUNT(*) FROM pb_audit WHERE flag = 1 AND at >= ?', [gmdate('Y-m-d H:i:s', strtotime('today'))])->fetchColumn() : 0]);
 
 case 'report':
@@ -762,6 +763,93 @@ case 'report':
          'food_cost' => round($foodCost, 2), 'costed_sales' => round($costed, 2),
          'purchases' => round((float)q('SELECT COALESCE(SUM(total), 0) FROM pb_purchases WHERE day BETWEEN ? AND ?', [$from, $to])->fetchColumn(), 2),
          'waste' => round((float)q("SELECT COALESCE(SUM(cost), 0) FROM pb_stock_moves WHERE kind = 'waste' AND at >= ? AND at < ?", [gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"))])->fetchColumn(), 2)]);
+
+// ================= Staff attendance: clock in / out with a PIN =================
+case 'clock':   // any signed-in café device: the PIN says who it is; it opens or closes their shift
+    require_staff('kitchen');
+    if ($method !== 'POST') fail('POST only', 405);
+    $kIp = 'clock:' . ($_SERVER['REMOTE_ADDR'] ?? '');
+    if (attempts($kIp, 900) >= 10) fail('Too many wrong PINs. Wait 15 minutes, or ask the owner.', 429);
+    $pin = preg_replace('/\s/', '', (string)($b['pin'] ?? ''));
+    $who = null;
+    if (preg_match('/^\d{4,6}$/', $pin))
+        foreach (q('SELECT id, name, role, pin_hash FROM pb_staff WHERE active = 1 AND pin_hash IS NOT NULL')->fetchAll() as $s)
+            if (password_verify($pin, $s['pin_hash'])) { $who = $s; break; }
+    if (!$who) { record_attempt($kIp); fail('Wrong PIN. Try again.', 403); }
+    clear_attempts($kIp);
+    $open = q('SELECT * FROM pb_shifts WHERE staff_id = ? AND out_at IS NULL ORDER BY id DESC LIMIT 1', [$who['id']])->fetch();
+    if ($open) {
+        $mins = (time() - strtotime($open['in_at'] . ' UTC')) / 60;
+        if ($mins < 1 && empty($b['force'])) fail("{$who['name']} clocked in less than a minute ago.", 409);
+        q('UPDATE pb_shifts SET out_at = ? WHERE id = ?', [now(), $open['id']]);
+        out(['action' => 'out', 'name' => $who['name'], 'at' => now() . 'Z', 'minutes' => (int)round($mins)]);
+    }
+    q('INSERT INTO pb_shifts (staff_id, in_at) VALUES (?, ?)', [$who['id'], now()]);
+    out(['action' => 'in', 'name' => $who['name'], 'at' => now() . 'Z']);
+
+case 'on_shift':   // who is in right now
+    require_staff('kitchen');
+    out(array_map(fn($r) => ['id' => (int)$r['staff_id'], 'name' => $r['name'], 'role' => $r['role'], 'since' => $r['in_at'] . 'Z'],
+        q('SELECT sh.staff_id, sh.in_at, s.name, s.role FROM pb_shifts sh JOIN pb_staff s ON s.id = sh.staff_id WHERE sh.out_at IS NULL AND sh.in_at > ? ORDER BY sh.in_at', [gmdate('Y-m-d H:i:s', time() - 14 * 3600)])->fetchAll()));   // older open shifts are "forgot to clock out", not on shift
+
+case 'attendance':   // owners: hours per staff member, every shift, and forgotten clock-outs
+    require_staff('setup');
+    [$from, $to] = range_days();
+    $a = gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")); $z = gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"));
+    $rows = q('SELECT sh.*, s.name, s.role FROM pb_shifts sh JOIN pb_staff s ON s.id = sh.staff_id WHERE sh.in_at >= ? AND sh.in_at < ? ORDER BY sh.in_at DESC', [$a, $z])->fetchAll();
+    $shifts = []; $per = [];
+    foreach ($rows as $r) {
+        $in = strtotime($r['in_at'] . ' UTC'); $outT = $r['out_at'] ? strtotime($r['out_at'] . ' UTC') : null;
+        $mins = (int)round((($outT ?? time()) - $in) / 60);
+        $forgot = !$outT && $mins > 14 * 60;   // still "in" after 14 hours: almost certainly forgot to clock out
+        $shifts[] = ['id' => (int)$r['id'], 'staff_id' => (int)$r['staff_id'], 'name' => $r['name'], 'role' => $r['role'], 'in' => $r['in_at'] . 'Z', 'out' => $r['out_at'] ? $r['out_at'] . 'Z' : null,
+                     'minutes' => $mins, 'open' => !$outT, 'forgot' => $forgot, 'edited' => (bool)$r['edited']];
+        $p = &$per[(int)$r['staff_id']];
+        $p ??= ['id' => (int)$r['staff_id'], 'name' => $r['name'], 'role' => $r['role'], 'minutes' => 0, 'shifts' => 0, 'days' => [], 'open' => false, 'forgot' => 0];
+        if (!$forgot) $p['minutes'] += $mins;   // a forgotten clock-out doesn't count until the owner fixes it
+        $p['shifts']++; $p['days'][date('Y-m-d', $in)] = 1; $p['open'] = $p['open'] || ($outT === null && !$forgot); $p['forgot'] += $forgot ? 1 : 0;
+        unset($p);
+    }
+    $per = array_values(array_map(fn($p) => array_merge($p, ['days' => count($p['days'])]), $per));
+    usort($per, fn($x, $y) => $y['minutes'] <=> $x['minutes']);
+    if (!empty($_GET['csv'])) {
+        header('Content-Type: text/csv; charset=utf-8'); header("Content-Disposition: attachment; filename=\"attendance-$from-to-$to.csv\"");
+        $f = fopen('php://output', 'w'); fputcsv($f, ['Staff', 'Role', 'Date', 'In', 'Out', 'Hours', 'Note']);
+        foreach (array_reverse($shifts) as $s) fputcsv($f, [$s['name'], $s['role'], date('Y-m-d', strtotime($s['in'])), date('H:i', strtotime($s['in'])), $s['out'] ? date('H:i', strtotime($s['out'])) : '',
+            $s['forgot'] ? '' : round($s['minutes'] / 60, 2), $s['forgot'] ? 'Forgot to clock out' : ($s['open'] ? 'On shift' : ($s['edited'] ? 'Edited by owner' : ''))]);
+        exit;
+    }
+    out(['from' => $from, 'to' => $to, 'staff' => $per, 'shifts' => $shifts,
+         'people' => q("SELECT id, name, role, pin_hash IS NOT NULL AS has_pin FROM pb_staff WHERE active = 1 AND role != 'developer' ORDER BY name")->fetchAll()]);
+
+case 'shift_save':   // owner adds a missed shift or fixes times (marked as edited, and logged)
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $sid = (int)($b['staff_id'] ?? 0);
+    $st = q('SELECT name FROM pb_staff WHERE id = ?', [$sid])->fetchColumn(); if (!$st) fail('Choose a staff member.');
+    $re = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/';   // ISO time from the browser (with its zone)
+    if (!preg_match($re, (string)($b['in'] ?? ''))) fail('Enter the clock-in time.');
+    $in = strtotime($b['in']); $outT = preg_match($re, (string)($b['out'] ?? '')) ? strtotime($b['out']) : null;
+    if ($in > time() + 60) fail("Clock-in can't be in the future.");
+    if ($outT !== null && ($outT <= $in || $outT - $in > 20 * 3600)) fail('Clock-out must be after clock-in, and a shift can be at most 20 hours.');
+    $v = [$sid, gmdate('Y-m-d H:i:s', $in), $outT === null ? null : gmdate('Y-m-d H:i:s', $outT)];
+    if (!empty($b['id'])) {
+        $old = q('SELECT * FROM pb_shifts WHERE id = ?', [(int)$b['id']])->fetch(); if (!$old) fail('Shift not found', 404);
+        q('UPDATE pb_shifts SET staff_id = ?, in_at = ?, out_at = ?, edited = 1 WHERE id = ?', [...$v, $old['id']]);
+        audit('shift_edited', $st, 'Shift changed: ' . date('d M H:i', strtotime($old['in_at'] . ' UTC')) . '–' . ($old['out_at'] ? date('H:i', strtotime($old['out_at'] . ' UTC')) : 'open') . ' → ' . date('d M H:i', $in) . '–' . ($outT ? date('H:i', $outT) : 'open'), null, 1);
+    } else {
+        q('INSERT INTO pb_shifts (staff_id, in_at, out_at, edited) VALUES (?,?,?,1)', $v);
+        audit('shift_added', $st, 'Shift added by hand: ' . date('d M H:i', $in) . '–' . ($outT ? date('H:i', $outT) : 'open'), null, 1);
+    }
+    out(['ok' => true]);
+
+case 'shift_delete':
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $old = q('SELECT sh.*, s.name FROM pb_shifts sh JOIN pb_staff s ON s.id = sh.staff_id WHERE sh.id = ?', [(int)($b['id'] ?? 0)])->fetch(); if (!$old) fail('Shift not found', 404);
+    q('DELETE FROM pb_shifts WHERE id = ?', [$old['id']]);
+    audit('shift_deleted', $old['name'], 'Shift deleted: ' . date('d M H:i', strtotime($old['in_at'] . ' UTC')) . '–' . ($old['out_at'] ? date('H:i', strtotime($old['out_at'] . ' UTC')) : 'open'), null, 1);
+    out(['ok' => true]);
 
 // ================= Audit log, ingredients & recipes, suppliers & purchases =================
 case 'audit':   // owners only: who did what
@@ -1155,7 +1243,7 @@ case 'logo':
 case 'staff':
     $me = require_staff('setup');
     // developer logins belong to the software provider: the café's admins don't see or change them
-    out(q('SELECT id, username, name, role, active FROM pb_staff' . ($me['role'] === 'developer' ? '' : " WHERE role != 'developer'") . ' ORDER BY active DESC, name')->fetchAll());
+    out(q('SELECT id, username, name, role, active, pin_hash IS NOT NULL AS has_pin FROM pb_staff' . ($me['role'] === 'developer' ? '' : " WHERE role != 'developer'") . ' ORDER BY active DESC, name')->fetchAll());
 
 case 'staff_delete':   // remove a staff login for good (their past bills stay)
     $me = require_staff('setup');
@@ -1172,13 +1260,20 @@ case 'staff_delete':   // remove a staff login for good (their past bills stay)
 case 'staff_save':
     $me = require_staff('setup');
     $isDev = $me['role'] === 'developer';
-    $roles = ['admin', 'cashier', 'waiter', 'kitchen'];
+    $roles = ['admin', 'cashier', 'waiter', 'kitchen', 'helper'];
     if ($isDev || count_dev() === 0) $roles[] = 'developer';   // the first developer login can be made by an admin, later ones only by a developer
     if (($b['role'] ?? '') === 'developer' && !in_array('developer', $roles, true)) fail('Only a developer can add developer logins.', 403);
     $role = in_array($b['role'] ?? '', $roles, true) ? $b['role'] : 'cashier';
     if (!empty($b['id']) && !$isDev && q("SELECT role FROM pb_staff WHERE id = ?", [(int)$b['id']])->fetchColumn() === 'developer') fail("Developer logins can only be changed by the developer.", 403);
     $name = trim(mb_substr((string)($b['name'] ?? ''), 0, 100)); $pw = (string)($b['password'] ?? '');
     if ($name === '') fail('Enter a name');
+    // clock-in PIN: 4–6 digits, different for every staff member (the PIN alone says who is clocking in); checked before anything is saved
+    $pin = preg_replace('/\s/', '', (string)($b['pin'] ?? ''));
+    if ($pin !== '' && empty($b['pin_clear'])) {
+        if (!preg_match('/^\d{4,6}$/', $pin)) fail('The PIN must be 4 to 6 digits.');
+        foreach (q('SELECT id, pin_hash FROM pb_staff WHERE pin_hash IS NOT NULL AND id != ?', [(int)($b['id'] ?? 0)])->fetchAll() as $o)
+            if (password_verify($pin, $o['pin_hash'])) fail('Another staff member already uses this PIN. Choose a different one.');
+    }
     if (!empty($b['id'])) {
         $id = (int)$b['id']; $active = !empty($b['active']) ? 1 : 0;
         if ($id === (int)$me['id'] && ($active === 0 || $role !== $me['role'])) fail("You can't remove your own access.");
@@ -1192,12 +1287,16 @@ case 'staff_save':
         if ($ch) audit('staff_changed', (string)($was['username'] ?? ''), $name . ': ' . implode(', ', $ch), null, $was && $was['role'] !== $role ? 1 : 0);
     } else {
         $user = trim((string)($b['username'] ?? ''));
+        if ($role === 'helper') { if ($user === '') $user = 'helper-' . bin2hex(random_bytes(3)); if ($pw === '') $pw = token(24); }
         if (!preg_match('/^[A-Za-z0-9_.-]{3,40}$/', $user)) fail('Username: 3–40 letters, numbers, dots, dashes or underscores');
         if (strlen($pw) < 8) fail('Password must be at least 8 characters');
         if (q('SELECT id FROM pb_staff WHERE username = ?', [$user])->fetch()) fail('That username is taken');
         q('INSERT INTO pb_staff (username, name, pass_hash, role) VALUES (?,?,?,?)', [$user, $name, password_hash($pw, PASSWORD_DEFAULT), $role]);
+        $id = (int)db()->lastInsertId();   // read before audit(), which inserts a row of its own
         audit('staff_added', $user, "$name added as $role");
     }
+    if (!empty($b['pin_clear'])) q('UPDATE pb_staff SET pin_hash = NULL WHERE id = ?', [$id]);
+    elseif ($pin !== '') q('UPDATE pb_staff SET pin_hash = ? WHERE id = ?', [password_hash($pin, PASSWORD_DEFAULT), $id]);
     out(['ok' => true]);
 
 // ================= PIXBN apps (Windows .exe, Android .apk) =================
@@ -1264,7 +1363,7 @@ PS;
 case 'ui_save':
     require_staff('dev');
     if ($method !== 'POST') fail('POST only', 405);
-    $views = ['dashboard', 'pos', 'tableorders', 'floor', 'kitchen', 'bills', 'menu', 'stock', 'inventory', 'purchases', 'customers', 'qr', 'printers', 'reports', 'audit', 'import', 'setup', 'apps', 'subscription'];
+    $views = ['dashboard', 'pos', 'tableorders', 'floor', 'kitchen', 'bills', 'menu', 'stock', 'inventory', 'purchases', 'attendance', 'customers', 'qr', 'printers', 'reports', 'audit', 'import', 'setup', 'apps', 'subscription'];
     $roles = array_keys(PB_ROLES);
     $nav = [];
     foreach ((array)($b['nav'] ?? []) as $k => $v) {

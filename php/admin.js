@@ -40,6 +40,7 @@
     stock: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
     inventory: '<path d="M9 3h6M10 3v5L5 19a1.5 1.5 0 0 0 1.4 2h11.2a1.5 1.5 0 0 0 1.4-2L14 8V3"/><path d="M7.5 14h9"/>',
     purchases: '<path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 8H6"/><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/>',
+    attendance: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     audit: '<path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
     customers: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3"/>',
     reports: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -70,11 +71,11 @@
   const VIEWS = [
     ['dashboard', 'Home', 'sales', 'Run'], ['tableorders', 'Table orders', 'waiter', 'Run'], ['pos', 'Take order / POS', 'waiter', 'Run'], ['floor', 'Tables', 'waiter', 'Run'],
     ['kitchen', 'Kitchen', 'kitchen', 'Run'], ['bills', 'Bills & history', 'counter', 'Run'],
-    ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['inventory', 'Ingredients & recipes', 'menu', 'Manage'], ['purchases', 'Purchases', 'menu', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'], ['printers', 'Printer setup', 'kitchen', 'Manage'],
+    ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['inventory', 'Ingredients & recipes', 'menu', 'Manage'], ['purchases', 'Purchases', 'menu', 'Manage'], ['attendance', 'Attendance', 'setup', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'], ['printers', 'Printer setup', 'kitchen', 'Manage'],
     ['reports', 'Reports', 'sales', 'Grow'], ['audit', 'Audit log', 'setup', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['apps', 'Download app', 'kitchen', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
     ['customize', 'Customize', 'dev', 'Developer'],
   ];
-  const APP_COLORS = { pos: 'coral', tableorders: 'teal', floor: 'violet', kitchen: 'amber', bills: 'pink', reports: 'rose', menu: 'green', customers: 'sky', qr: 'indigo', stock: 'olive', inventory: 'green', purchases: 'amber', audit: 'slate', import: 'teal', setup: 'slate', dashboard: 'violet', subscription: 'slate', customize: 'slate' };
+  const APP_COLORS = { pos: 'coral', tableorders: 'teal', floor: 'violet', kitchen: 'amber', bills: 'pink', reports: 'rose', menu: 'green', customers: 'sky', qr: 'indigo', stock: 'olive', inventory: 'green', purchases: 'amber', attendance: 'sky', audit: 'slate', import: 'teal', setup: 'slate', dashboard: 'violet', subscription: 'slate', customize: 'slate' };
   let view = null, cleanup = [];
   const UI = () => ME.ui || { nav: {}, features: {}, pay_methods: ['Cash', 'UPI', 'Card'], links: [] };
   const isDev = () => ME.user.role === 'developer';
@@ -109,7 +110,7 @@
     cleanup.forEach(f => f()); cleanup = []; routeGen++;
     $$('.overlay').forEach(o => o.remove());   // a pop-up from the last screen never stays over the new one
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
-    ({ dashboard, tableorders, pos, floor, kitchen, bills, menu, stock, inventory, purchases, audit, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
+    ({ dashboard, tableorders, pos, floor, kitchen, bills, menu, stock, inventory, purchases, attendance, audit, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
@@ -134,7 +135,7 @@
     try { ME = await api('me'); } catch { return showLogin(); }
     cur = ME.currency || '₹';
     $('#login').hidden = true; $('#app').hidden = false;
-    $('#cafeName').textContent = ME.cafe; $('#who').textContent = ME.user.name; $('#whoRole').textContent = ME.user.role; $('#whoAv').textContent = (ME.user.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+    $('#cafeName').textContent = ME.cafe; $('#who').textContent = ME.user.name; $('#whoRole').textContent = ME.user.role; refreshOnShift(); setInterval(() => { if (!document.hidden) refreshOnShift(); }, 60000); $('#whoAv').textContent = (ME.user.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
     if (ME.license?.locked) return showLicense();
     licBanner(); renderNav(); route(); dropOldDay(); watchOrders();
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -638,7 +639,7 @@
             <div class="src"><div class="muted">Orders today by source</div>
               <div class="src-row"><span>Guest QR menu</span><div class="t"><i style="width:${src[0] / srcT * 100}%"></i></div><b class="num">${src[0]}</b></div>
               <div class="src-row"><span>Staff POS</span><div class="t"><i style="width:${src[1] / srcT * 100}%"></i></div><b class="num">${src[1]}</b></div>
-              <div class="faint" style="font-size:12.5px">${d.customers} saved customer${d.customers === 1 ? '' : 's'}</div></div></div>
+              <div class="faint" style="font-size:12.5px">${d.customers} saved customer${d.customers === 1 ? '' : 's'} · ${d.on_shift} staff on shift${ME.areas.includes('setup') ? ' · <a href="#attendance">Attendance</a>' : ''}</div></div></div>
         </div>
         <div class="split">
           <div class="card"><div class="card-h"><div><h2>Orders by hour</h2><div class="muted">Today · plan staff around the peaks</div></div></div>${bars(hrs, { h: 150 })}</div>
@@ -1235,7 +1236,7 @@
   const AUDIT = { login: 'Signed in', login_failed: 'Failed sign-in', bill_cancelled: 'Bill cancelled', items_removed: 'Items removed', discount: 'Discount', gst_changed: 'GST changed', qr_rejected: 'QR order rejected',
     price_changed: 'Price changed', dish_added: 'Dish added', dish_deleted: 'Dish deleted', dish_stock: 'Dish stock', staff_added: 'Staff added', staff_changed: 'Staff changed', staff_removed: 'Staff removed',
     settings_changed: 'Settings changed', qr_regenerated: 'New QR code', waste: 'Waste', stock_count: 'Stock count', stock_adjust: 'Stock change', purchase: 'Purchase', purchase_deleted: 'Purchase deleted',
-    supplier_paid: 'Supplier paid', license_end: 'Subscription ended' };
+    supplier_paid: 'Supplier paid', shift_edited: 'Shift edited', shift_added: 'Shift added', shift_deleted: 'Shift deleted', license_end: 'Subscription ended' };
   function audit() {
     const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     const td = new Date(ME.today + 'T12:00');
@@ -1261,6 +1262,83 @@
     $$('#auR button').forEach(b => b.onclick = () => { $$('#auR button').forEach(x => x.classList.toggle('on', x === b)); days = Number(b.dataset.d); draw(); });
     ['#auA', '#auS', '#auF'].forEach(k => $(k).onchange = draw);
     draw();
+  }
+
+  // =========================================================== ATTENDANCE: clock in / out with a PIN
+  const hm = m => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m`;
+  const tm = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const dtLocal = iso => { const x = new Date(iso); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+  async function refreshOnShift() { try { const on = await api('on_shift'); const n = $('#clockN'); n.textContent = on.length; n.hidden = !on.length; return on; } catch { return []; } }
+  function clockPad() {
+    let pin = '', busy = false;
+    const m = modal(`<div class="pad-w"><div class="card-h"><div><h2>Clock in / out</h2><div class="muted">Type your PIN. The same PIN clocks you in and out.</div></div><button class="btn ghost sm" data-close aria-label="Close">✕</button></div>
+      <div class="pin-dots" id="pdots">${'<i></i>'.repeat(6)}</div><div class="pmsg" id="pmsg" role="status"></div>
+      <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 'C', 0, '⌫'].map(k => `<button type="button" data-k="${k}" class="${typeof k === 'number' ? '' : 'fn'}">${k}</button>`).join('')}</div>
+      <button class="btn primary lg block" id="pgo" disabled>Clock in / out</button>
+      <div class="onshift"><div class="muted">On shift now</div><div class="row" id="pon"><span class="faint">…</span></div></div></div>`);
+    const paint = () => { $$('#pdots i', m.el).forEach((d, i) => d.classList.toggle('on', i < pin.length)); $('#pgo', m.el).disabled = pin.length < 4 || busy; };
+    const showOn = async () => { const on = await refreshOnShift(); if (!m.el.isConnected) return;
+      $('#pon', m.el).innerHTML = on.length ? on.map(o => `<span class="chip ok">${esc(o.name)} · since ${tm(o.since)}</span>`).join('') : '<span class="faint">Nobody yet</span>'; };
+    const key = k => { if (busy) return; $('#pmsg', m.el).textContent = ''; $('#pmsg', m.el).className = 'pmsg';
+      if (k === 'C') pin = ''; else if (k === '⌫') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k; paint(); };
+    const go = async () => {
+      if (pin.length < 4 || busy) return; busy = true; paint();
+      try {
+        const r = await api('clock', { pin });
+        const msg = r.action === 'in' ? `✓ ${r.name} clocked in at ${tm(r.at)}` : `✓ ${r.name} clocked out at ${tm(r.at)} · worked ${hm(r.minutes)}`;
+        $('#pmsg', m.el).textContent = msg; $('#pmsg', m.el).className = 'pmsg ok'; toast(msg, 'ok'); pin = ''; showOn();
+        setTimeout(() => { if (m.el.isConnected) m.close(); }, 2600);
+      } catch (e) { $('#pmsg', m.el).textContent = e.message; $('#pmsg', m.el).className = 'pmsg bad'; pin = ''; m.el.querySelector('.pin-dots').classList.add('shake'); setTimeout(() => m.el.querySelector('.pin-dots')?.classList.remove('shake'), 500); }
+      busy = false; paint();
+    };
+    $$('[data-k]', m.el).forEach(b => b.onclick = () => key(isNaN(b.dataset.k) ? b.dataset.k : b.dataset.k));
+    $('#pgo', m.el).onclick = go;
+    const onKey = e => { if (!m.el.isConnected) return document.removeEventListener('keydown', onKey);
+      if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('⌫'); else if (e.key === 'Enter') { e.preventDefault(); go(); } };
+    document.addEventListener('keydown', onKey);
+    paint(); showOn();
+  }
+  $('#clockBtn').onclick = () => clockPad();
+
+  function attendance() {
+    const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const td = new Date(ME.today + 'T12:00');
+    const R = { today: [td, td], week: [new Date(td - 6 * 864e5), td], month: [new Date(td.getFullYear(), td.getMonth(), 1, 12), td], d30: [new Date(td - 29 * 864e5), td] };
+    $('#view').innerHTML = `<div class="grid"><div class="card"><div class="row"><div class="seg" id="atR"><button data-r="today" class="on">Today</button><button data-r="week">7 days</button><button data-r="month">This month</button><button data-r="d30">30 days</button></div>
+      <span class="grow"></span><a class="btn" id="atCsv">${icon('import')} Download CSV</a><button class="btn" id="atPad">${icon('attendance')} Clock in/out</button><button class="btn violet" id="atAdd">${icon('plus')} Add shift</button></div></div><div id="atv" class="grid"></div></div>`;
+    let range = 'today', D = null;
+    const shiftForm = (s = null) => {
+      const m = modal(`<h2>${s ? 'Edit shift' : 'Add a missed shift'}</h2><div class="grid">
+        <label>Staff<select id="shS">${D.people.map(p => `<option value="${p.id}" ${s?.staff_id == p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.role)})</option>`).join('')}</select></label>
+        <div class="g2"><label>Clocked in<input id="shI" type="datetime-local" value="${s ? dtLocal(s.in) : ''}"></label><label>Clocked out<input id="shO" type="datetime-local" value="${s?.out ? dtLocal(s.out) : ''}"></label></div>
+        <p class="hint">Leave "Clocked out" empty if they're still on shift. Changes are marked as edited and recorded in the audit log.</p>
+        <div class="row"><button class="btn primary" id="shSave">Save</button>${s ? '<button class="btn danger" id="shDel">Delete shift</button>' : ''}<span class="grow"></span><button class="btn" data-close>Close</button></div></div>`);
+      $('#shSave', m.el).onclick = guard(async () => { await api('shift_save', { id: s?.id || null, staff_id: Number($('#shS', m.el).value), in: $('#shI', m.el).value ? new Date($('#shI', m.el).value).toISOString() : '', out: $('#shO', m.el).value ? new Date($('#shO', m.el).value).toISOString() : '' }); m.close(); toast('Shift saved', 'ok'); draw(); });
+      if (s) $('#shDel', m.el).onclick = guard(async () => { if (!confirm('Delete this shift?')) return; await api('shift_delete', { id: s.id }); m.close(); draw(); });
+    };
+    const draw = guard(async () => {
+      const [a, b] = R[range]; const qs = `&from=${iso(a)}&to=${iso(b)}`;
+      $('#atCsv').href = 'api.php?a=attendance&csv=1' + qs;
+      D = await api('attendance', null, { query: qs }); const on = await refreshOnShift();
+      const total = D.staff.reduce((t, p) => t + p.minutes, 0), forgot = D.shifts.filter(s => s.forgot).length, noPin = D.people.filter(p => !Number(p.has_pin));
+      $('#atv').innerHTML = `${noPin.length ? `<p class="banner info" style="margin:0">${noPin.length} staff member${noPin.length > 1 ? 's have' : ' has'} no clock-in PIN yet (${noPin.slice(0, 4).map(p => esc(p.name)).join(', ')}${noPin.length > 4 ? '…' : ''}). Give each one a PIN in <a href="#setup">Setup → Staff logins</a>.</p>` : ''}
+        <div class="kpis"><div class="kpi hero"><div class="l">On shift now</div><div class="v">${on.length}</div><div class="d">${on.map(o => esc(o.name)).join(', ') || 'Nobody clocked in'}</div></div>
+          <div class="kpi"><div class="l">Hours worked</div><div class="v">${hm(total)}</div><div class="d">${D.staff.length} staff · ${D.shifts.length} shift${D.shifts.length === 1 ? '' : 's'}</div></div>
+          <div class="kpi"><div class="l">Forgot to clock out</div><div class="v" style="${forgot ? 'color:var(--bad)' : ''}">${forgot}</div><div class="d">${forgot ? 'Fix these below' : 'All good'}</div></div></div>
+        ${on.length ? `<div class="card"><h2>On shift now</h2><div class="row">${on.map(o => `<span class="chip ok">● ${esc(o.name)} · since ${tm(o.since)} · ${hm((Date.now() - new Date(o.since)) / 6e4)}</span>`).join('')}</div></div>` : ''}
+        <div class="card"><h2>Hours by staff member</h2>${D.staff.length ? `<div class="tbl"><table><thead><tr><th>Staff</th><th class="r">Days</th><th class="r">Shifts</th><th class="r">Hours</th><th class="r">Per day</th><th>Status</th></tr></thead><tbody>${D.staff.map(p => `<tr>
+          <td><b>${esc(p.name)}</b> <span class="faint">${esc(p.role)}</span></td><td class="r num">${p.days}</td><td class="r num">${p.shifts}</td><td class="r num"><b>${hm(p.minutes)}</b></td><td class="r num">${p.days ? hm(p.minutes / p.days) : '–'}</td>
+          <td>${p.open ? '<span class="chip ok">On shift</span>' : ''}${p.forgot ? ` <span class="chip alert">${p.forgot} forgot to clock out</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No shifts in this period. Staff clock in with the <b>Clock in/out</b> button at the top of any screen.</div>'}</div>
+        ${D.shifts.length ? `<div class="card"><h2>Every shift</h2><div class="tbl"><table><thead><tr><th>Date</th><th>Staff</th><th>In</th><th>Out</th><th class="r">Hours</th><th></th><th></th></tr></thead><tbody>${D.shifts.map(s => `<tr style="${s.forgot ? 'background:var(--bad-soft)' : ''}">
+          <td>${new Date(s.in).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</td><td><b>${esc(s.name)}</b></td><td class="num">${tm(s.in)}</td><td class="num">${s.out ? tm(s.out) : '–'}</td>
+          <td class="r num">${s.forgot ? '–' : hm(s.minutes)}</td><td>${s.forgot ? '<span class="chip alert">Forgot to clock out</span>' : s.open ? '<span class="chip ok">On shift</span>' : ''}${s.edited ? ' <span class="chip">Edited</span>' : ''}</td>
+          <td class="r"><button class="btn sm ghost" data-sh="${s.id}">Edit</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+      $$('[data-sh]').forEach(b => b.onclick = () => shiftForm(D.shifts.find(s => s.id === Number(b.dataset.sh))));
+    });
+    $$('#atR button').forEach(b => b.onclick = () => { $$('#atR button').forEach(x => x.classList.toggle('on', x === b)); range = b.dataset.r; draw(); });
+    $('#atAdd').onclick = () => D && shiftForm();
+    $('#atPad').onclick = () => clockPad();
+    draw(); every(draw, 60000);
   }
 
   // =========================================================== CUSTOMERS
@@ -1438,9 +1516,10 @@
             <div class="g2"><label>Big title<input id="stitle" maxlength="40" value="${esc(s.title)}"></label><label>Accent colour<input id="saccent" type="color" value="${esc(s.accent)}"></label></div>
             <label>Welcome line ({cafe} = café name)<input id="swel" maxlength="120" value="${esc(s.welcome)}"></label><label>Tagline<input id="stag" maxlength="200" value="${esc(s.tagline)}"></label>
             <label>Instagram handle (optional)<input id="sig" maxlength="60" value="${esc(s.instagram)}"></label></div>
-          <div class="card"><h2>Staff logins</h2><div class="tbl"><table><tbody>${staff.map(u => `<tr><td><b>${esc(u.name)}</b><div class="faint">@${esc(u.username)}</div></td><td><span class="chip">${esc(u.role)}</span>${Number(u.active) ? '' : ' <span class="chip alert">disabled</span>'}</td><td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-u="${u.id}">Edit</button>${u.id != ME.user.id ? `<button class="btn sm danger" data-udel="${u.id}">Remove</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>
+          <div class="card"><h2>Staff logins</h2><div class="tbl"><table><tbody>${staff.map(u => `<tr><td><b>${esc(u.name)}</b><div class="faint">@${esc(u.username)}</div></td><td><span class="chip">${esc(u.role)}</span>${Number(u.has_pin) ? ' <span class="chip ok">PIN</span>' : ''}${Number(u.active) ? '' : ' <span class="chip alert">disabled</span>'}</td><td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-u="${u.id}">Edit</button>${u.id != ME.user.id ? `<button class="btn sm danger" data-udel="${u.id}">Remove</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>
             <form class="grid" id="uf" style="gap:10px"><input type="hidden" id="uid"><div class="g2"><label>Name<input id="uname" required maxlength="100"></label><label>Username<input id="uuser" maxlength="40" autocomplete="off"></label>
-              <label>Role<select id="urole"><option value="cashier">Cashier (billing, payments, tables, kitchen, sales)</option><option value="waiter">Waiter (take orders, confirm QR orders, tables)</option><option value="kitchen">Kitchen only</option><option value="admin">Admin (everything)</option>${isDev() || !ME.dev_exists ? '<option value="developer">Developer (software provider: customise the app)</option>' : ''}</select></label><label>Password<input id="upass" type="password" autocomplete="new-password" placeholder="8+ characters"></label></div>
+              <label>Role<select id="urole"><option value="cashier">Cashier (billing, payments, tables, kitchen, sales)</option><option value="waiter">Waiter (take orders, confirm QR orders, tables)</option><option value="kitchen">Kitchen only</option><option value="helper">Helper (no sign-in: only clocks in and out with a PIN)</option><option value="admin">Admin (everything)</option>${isDev() || !ME.dev_exists ? '<option value="developer">Developer (software provider: customise the app)</option>' : ''}</select></label><label>Password<input id="upass" type="password" autocomplete="new-password" placeholder="8+ characters"></label></div>
+              <div class="g2"><label>Clock-in PIN<input id="upin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="4–6 digits"></label><p class="hint" style="align-self:end;margin:0 0 8px">Staff type this PIN on <b>Clock in/out</b> to start and end their shift. Helpers don't need a username or password.</p></div>
               <label class="check" id="uactiveRow" hidden><input type="checkbox" id="uactive" checked> Account active</label>
               <div class="row"><button class="btn violet" id="usave">Add staff login</button><button class="btn" type="button" id="ucancel" hidden>Cancel</button></div></form>
               ${!ME.dev_exists ? '<p class="hint">For your software provider: add one login with the role <b>Developer</b> to unlock the Customize screen and the QR passcode. Once it exists, only the developer can see or change it.</p>' : ''}</div>
@@ -1456,14 +1535,14 @@
           cafe_name: $('#sname').value, title: $('#stitle').value, accent: $('#saccent').value, welcome: $('#swel').value, tagline: $('#stag').value, instagram: $('#sig').value });
         ME = await api('me'); $('#cafeName').textContent = ME.cafe; toast('Setup saved', 'ok');
       });
-      const ureset = () => { $('#uf').reset(); $('#uid').value = ''; $('#uuser').disabled = false; $('#usave').textContent = 'Add staff login'; $('#ucancel').hidden = true; $('#uactiveRow').hidden = true; };
-      $$('[data-u]').forEach(b => b.onclick = () => { const u = staff.find(x => x.id == b.dataset.u); $('#uid').value = u.id; $('#uname').value = u.name; $('#uuser').value = u.username; $('#uuser').disabled = true; $('#urole').value = u.role; $('#upass').value = ''; $('#upass').placeholder = 'Leave blank to keep'; $('#uactive').checked = !!Number(u.active); $('#uactiveRow').hidden = false; $('#usave').textContent = 'Save login'; $('#ucancel').hidden = false; });
+      const ureset = () => { $('#uf').reset(); $('#upin').placeholder = '4–6 digits'; $('#uid').value = ''; $('#uuser').disabled = false; $('#usave').textContent = 'Add staff login'; $('#ucancel').hidden = true; $('#uactiveRow').hidden = true; };
+      $$('[data-u]').forEach(b => b.onclick = () => { const u = staff.find(x => x.id == b.dataset.u); $('#uid').value = u.id; $('#uname').value = u.name; $('#uuser').value = u.username; $('#uuser').disabled = true; $('#urole').value = u.role; $('#upass').value = ''; $('#upass').placeholder = 'Leave blank to keep'; $('#upin').value = ''; $('#upin').placeholder = Number(u.has_pin) ? 'PIN set · type a new one to change' : '4–6 digits'; $('#uactive').checked = !!Number(u.active); $('#uactiveRow').hidden = false; $('#usave').textContent = 'Save login'; $('#ucancel').hidden = false; });
       $('#ucancel').onclick = ureset;
       let uArm = null;
       $$('[data-udel]').forEach(b => b.onclick = guard(async () => { const u = staff.find(x => x.id == b.dataset.udel);
         if (uArm !== b.dataset.udel) { uArm = b.dataset.udel; b.textContent = `Remove ${u.name}?`; return; }
         await api('staff_delete', { id: Number(b.dataset.udel) }); toast(`${u.name}'s login removed. Their past bills are kept.`, 'ok'); setup(); }));
-      $('#uf').onsubmit = guard(async e => { e.preventDefault(); await api('staff_save', { id: Number($('#uid').value) || null, name: $('#uname').value, username: $('#uuser').value, role: $('#urole').value, password: $('#upass').value, active: $('#uactive').checked }); toast('Staff login saved', 'ok'); setup(); });
+      $('#uf').onsubmit = guard(async e => { e.preventDefault(); await api('staff_save', { id: Number($('#uid').value) || null, name: $('#uname').value, username: $('#uuser').value, role: $('#urole').value, password: $('#upass').value, pin: $('#upin').value, active: $('#uactive').checked }); toast('Staff login saved', 'ok'); setup(); });
     }))();
   }
 

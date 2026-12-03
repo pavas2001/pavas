@@ -22,7 +22,7 @@ const PB_DEFAULTS = [
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '4.0.0';  // shown in the back office sidebar
+const PB_VERSION = '4.1.0';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -104,25 +104,28 @@ function schema(): array {
         "CREATE TABLE IF NOT EXISTS pb_purchases (id INT AUTO_INCREMENT PRIMARY KEY, supplier_id INT NULL, bill_no VARCHAR(40) NOT NULL DEFAULT '', day DATE NOT NULL, items TEXT NOT NULL,
            total DECIMAL(12,2) NOT NULL DEFAULT 0, paid TINYINT NOT NULL DEFAULT 0, paid_at DATETIME NULL, note VARCHAR(200) NOT NULL DEFAULT '', staff_id INT NULL, created_at DATETIME NOT NULL,
            INDEX (day), INDEX (supplier_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // staff attendance: one row per shift, opened and closed with the staff member's PIN
+        "CREATE TABLE IF NOT EXISTS pb_shifts (id INT AUTO_INCREMENT PRIMARY KEY, staff_id INT NOT NULL, in_at DATETIME NOT NULL, out_at DATETIME NULL, edited TINYINT NOT NULL DEFAULT 0,
+           INDEX (staff_id, in_at), INDEX (out_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
 }
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 12) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 13) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
             'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL', 'floor_id' => 'INT NULL'],
             'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1', 'gst_rate' => 'DECIMAL(5,2) NULL', 'gst_info' => 'TEXT NULL'],
-            'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL']];
+            'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL'], 'pb_staff' => ['pin_hash' => 'VARCHAR(255) NULL']];
     foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
     // existing tables move onto a first floor, keeping their names (T1, T2 …)
     if (!q('SELECT COUNT(*) FROM pb_floors WHERE active = 1')->fetchColumn()) q("INSERT INTO pb_floors (name, prefix, sort) VALUES ('Ground floor', 'T', 1)");
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
-    save_settings(['schema_v' => 12]);
+    save_settings(['schema_v' => 13]);
 }
 
 // ---------- settings ----------
@@ -172,6 +175,7 @@ const PB_ROLES = [
     'cashier'   => ['kitchen', 'waiter', 'counter', 'sales'],
     'waiter'    => ['waiter', 'kitchen'],
     'kitchen'   => ['kitchen'],
+    'helper'    => [],   // cleaners, helpers …: no sign-in, they only clock in and out with a PIN
 ];
 function require_staff(string $area): array {
     $u = staff();
