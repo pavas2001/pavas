@@ -1,9 +1,9 @@
-/* Guest QR menu — violet grounds, pistachio-green accent */
+/* Guest QR menu (PIXBN): navy grounds; the café picks the accent colour in Setup */
 :root {
-  --bg: #2b1f47; --surface: #362858; --surface-2: #413166; --border: #4f3d78; --border-strong: #6a56a0;
-  --text: #f6f3fc; --text-2: #c9bfe0; --text-3: #9e92bd; --bar: #1e1535;
-  --brand: var(--menu-accent, #a8d672); --brand-ink: #1a2a0c; --brand-soft: rgba(168, 214, 114, .16);
-  --ok: #a8d672; --ok-soft: rgba(168, 214, 114, .15); --warn: #f6c35b; --warn-soft: rgba(246, 195, 91, .14); --bad: #ff8fa3; --bad-soft: rgba(255, 143, 163, .15);
+  --bg: #0b1b33; --surface: #13284a; --surface-2: #1a3358; --border: #25416b; --border-strong: #3a5f96;
+  --text: #f2f6fd; --text-2: #c3d1ea; --text-3: #8fa3c4; --bar: #071225;
+  --brand: var(--menu-accent, #60a5fa); --brand-ink: #0b1b33; --brand-soft: rgba(96, 165, 250, .16);
+  --ok: #4ade80; --ok-soft: rgba(74, 222, 128, .15); --warn: #f6c35b; --warn-soft: rgba(246, 195, 91, .14); --bad: #ff8fa3; --bad-soft: rgba(255, 143, 163, .15);
   --font: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: dark;
 }
@@ -17,7 +17,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .bar { background: var(--bar); border-bottom: 1px solid #120c22; position: sticky; top: 0; z-index: 15; }
 .bar .wrap { display: flex; align-items: center; gap: 12px; min-height: 64px; }
 .bar .name { flex: 1; min-width: 0; font-size: 21px; font-weight: 500; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.round { position: relative; width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid #8a76c4; background: #2e2250; color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
+.round { position: relative; width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid #3a5f96; background: #13284a; color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
 .round svg { width: 21px; height: 21px; }
 .round .count { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font: 700 12px/20px var(--font); text-align: center; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -25,7 +25,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .hero .title { margin: 0; font-size: clamp(54px, 15vw, 76px); font-weight: 300; letter-spacing: .08em; line-height: 1; text-transform: uppercase; }
 .logo-card { width: min(260px, 64vw); aspect-ratio: 1.2; background: #fff; border-radius: 34px; display: grid; place-items: center; overflow: hidden; padding: 10px; }
 .logo-card img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.logo-card .initials { font: 700 64px var(--font); color: #4b2a8a; }
+.logo-card .initials { font: 700 64px var(--font); color: #1d4ed8; }
 .welcome { margin: 6px 0 0; color: var(--brand); font-size: clamp(28px, 7.8vw, 38px); font-weight: 700; letter-spacing: .09em; line-height: 1.18; text-wrap: balance; }
 .tagline { margin: 0; color: var(--text-2); font-size: 17px; max-width: 34ch; }
 .ig { color: var(--text-3); font-size: 14px; }
@@ -62,8 +62,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .step { display: inline-flex; align-items: center; height: 36px; border-radius: 10px; background: var(--brand); color: var(--brand-ink); }
 .step button { width: 34px; height: 36px; border: 0; background: none; color: inherit; font-weight: 800; font-size: 19px; cursor: pointer; }
 .step span { min-width: 22px; text-align: center; font-weight: 800; }
-.diet { width: 13px; height: 13px; border: 1.5px solid #a8d672; border-radius: 3px; display: inline-grid; place-items: center; vertical-align: -1px; margin-right: 6px; }
-.diet::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #a8d672; }
+.diet { width: 13px; height: 13px; border: 1.5px solid #4ade80; border-radius: 3px; display: inline-grid; place-items: center; vertical-align: -1px; margin-right: 6px; }
+.diet::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #4ade80; }
 .diet.egg { border-color: #f6c35b; } .diet.egg::after { background: #f6c35b; }
 .diet.nonveg { border-color: #ff8fa3; } .diet.nonveg::after { background: #ff8fa3; }
 .soldout { opacity: .5; }
@@ -84,7 +84,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .chip.ok { background: var(--ok-soft); color: var(--ok); } .chip.warn { background: var(--warn-soft); color: var(--warn); }
 .empty { text-align: center; color: var(--text-3); padding: 28px 0; }
 #toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 60; display: grid; gap: 8px; width: min(420px, calc(100vw - 32px)); }
-.toast { background: #f6f3fc; color: #2b1f47; padding: 10px 14px; border-radius: 10px; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
-.toast.bad { background: var(--bad); color: #2b1f47; }
+.toast { background: #f2f6fd; color: #0b1b33; padding: 10px 14px; border-radius: 10px; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+.toast.bad { background: var(--bad); color: #0b1b33; }
 .chip.bad { background: var(--bad-soft); color: var(--bad); }
 .pay-step { display: grid; gap: 8px; text-align: left; }

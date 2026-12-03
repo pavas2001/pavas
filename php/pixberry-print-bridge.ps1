@@ -1,18 +1,18 @@
-# Pixberry print bridge for Windows
-# Collects tickets from your Pixberry website and sends them to Wi-Fi (network) printers in the cafe.
+# PIXBN print bridge for Windows
+# Collects tickets from your PIXBN website and sends them to Wi-Fi (network) printers in the cafe.
 # Keep this window open (minimised is fine) on a PC that stays on and is on the cafe Wi-Fi.
 # To change the website or key later, delete bridge-config.txt next to this file.
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$Host.UI.RawUI.WindowTitle = 'Pixberry print bridge'
+$Host.UI.RawUI.WindowTitle = 'PIXBN print bridge'
 $cfgPath = Join-Path $PSScriptRoot 'bridge-config.txt'
 
 if (-not (Test-Path $cfgPath)) {
-    Write-Host 'Pixberry print bridge - first-time setup' -ForegroundColor Magenta
-    $site = (Read-Host 'Your Pixberry website (for example https://budcafe.pixberry.in)').Trim().TrimEnd('/')
+    Write-Host 'PIXBN print bridge - first-time setup' -ForegroundColor Magenta
+    $site = (Read-Host 'Your PIXBN website (for example https://budcafe.pixberry.in)').Trim().TrimEnd('/')
     if ($site -notmatch '^https?://') { $site = 'https://' + $site }
-    $key = (Read-Host 'Print key (Pixberry > Printer setup > Wi-Fi print agent)').Trim()
+    $key = (Read-Host 'Print key (PIXBN > Printer setup > Wi-Fi print agent)').Trim()
     Set-Content -Path $cfgPath -Value @($site, $key) -Encoding ASCII
 }
 $lines = Get-Content $cfgPath

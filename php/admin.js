@@ -1,4 +1,4 @@
-// Pixberry back office (PHP edition) — dashboard, POS billing, live tables, kitchen, bills, menu, stock, customers, reports, QR, setup.
+// PIXBN back office (PHP edition) — dashboard, POS billing, live tables, kitchen, bills, menu, stock, customers, reports, QR, setup.
 (() => {
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
@@ -114,7 +114,7 @@
   let installEvt = null;
   const isApp = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view === 'apps') apps(); });
-  addEventListener('appinstalled', () => { installEvt = null; toast('Pixberry app installed ✓', 'ok'); if (view === 'apps') apps(); });
+  addEventListener('appinstalled', () => { installEvt = null; toast('PIXBN app installed ✓', 'ok'); if (view === 'apps') apps(); });
 
   // ---------- login & boot ----------
   function showLogin() { ME = null; $('#app').hidden = true; $('#login').hidden = false; $('#lu').focus(); }
@@ -144,7 +144,7 @@
     const l = ME.license, box = $('#licBanner');
     if (!l || l.status === 'active') { box.innerHTML = ''; return; }
     const cls = l.status === 'trial' ? 'info' : l.status === 'expiring' ? 'warn' : 'bad';
-    box.innerHTML = `<div class="banner ${l.error ? 'bad' : cls}"><span><b>${esc(licText(l))}.</b> ${l.error ? `<b>Your licence key is saved but can't be checked:</b> ${esc(l.error)}` : l.status === 'trial' ? 'Activate a licence key to keep using Pixberry after the trial.' : 'Renew to keep billing and QR ordering running.'}</span>${ME.areas.includes('setup') ? '<a class="btn sm" href="#subscription">Enter licence key</a>' : ''}</div>`;
+    box.innerHTML = `<div class="banner ${l.error ? 'bad' : cls}"><span><b>${esc(licText(l))}.</b> ${l.error ? `<b>Your licence key is saved but can't be checked:</b> ${esc(l.error)}` : l.status === 'trial' ? 'Activate a licence key to keep using PIXBN after the trial.' : 'Renew to keep billing and QR ordering running.'}</span>${ME.areas.includes('setup') ? '<a class="btn sm" href="#subscription">Enter licence key</a>' : ''}</div>`;
   }
   async function activate(key) {
     await api('license_activate', { key });
@@ -154,7 +154,7 @@
   function showLicense() {
     const l = ME?.license || {}, admin = ME?.areas.includes('setup');
     $('#app').hidden = true; const box = $('#login'); box.hidden = false;
-    box.innerHTML = `<div class="card narrow" style="width:min(520px,100%)"><div class="row"><div class="mark">P</div><div><h1>${esc(ME?.cafe || 'Pixberry')}</h1><div class="muted">Subscription</div></div></div>
+    box.innerHTML = `<div class="card narrow" style="width:min(520px,100%)"><div class="row"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 22V11a6 6 0 0 1 6-6h11" fill="none" stroke="#2563eb" stroke-width="5.2" stroke-linecap="butt"/></svg></div><div><h1>${esc(ME?.cafe || 'PIXBN')}</h1><div class="muted">Subscription</div></div></div>
       <p class="banner bad" style="margin:0"><b>${esc(licText(l))}.</b> Billing, the kitchen screen and guest QR ordering are paused until the subscription is renewed.</p>
       ${l.error ? `<p class="banner warn" style="margin:0">${esc(l.error)}</p>` : ''}
       ${admin ? `<label>Licence key from your provider<textarea id="lkey" class="lic-key" placeholder="PBX1.…" spellcheck="false"></textarea></label><p class="hint" id="lerr" role="alert" style="color:var(--bad);margin:0"></p>
@@ -314,7 +314,7 @@
       .kot li { font-size: ${Number(c.item_size) || 15}px; font-weight: 700; margin: ${tight ? 1 : 3}px 0; } ul { padding-left: 14px; margin: 4px 0; } .where { font-size: ${sz + 4}px; font-weight: 700; text-align: center; }
     </style></head><body>${body}</body></html>`;
   }
-  // print what is in the hidden print frame: browser dialog, or Android's printing inside the Pixberry app
+  // print what is in the hidden print frame: browser dialog, or Android's printing inside the PIXBN app
   function framePrint(f) {
     if (window.PixberryApp && window.PixberryApp.print) { try { window.PixberryApp.print('<!doctype html>' + f.contentDocument.documentElement.outerHTML); return; } catch { /* fall back */ } }
     f.contentWindow.focus(); f.contentWindow.print();
@@ -441,14 +441,14 @@
   const devKey = d => d ? `${d.vendorId}:${d.productId}:${d.serialNumber || ''}` : '';
   async function usbFind(sel) { if (!navigator.usb) throw new Error('Direct USB printing needs Chrome or Edge (on Windows, Mac, ChromeOS or Android).'); const ds = await navigator.usb.getDevices();
     return ds.find(d => d.vendorId === sel.vendorId && d.productId === sel.productId && (!sel.serialNumber || d.serialNumber === sel.serialNumber)); }
-  // inside the Pixberry Android app: USB printing through Android itself (browsers' WebUSB isn't available there)
+  // inside the PIXBN Android app: USB printing through Android itself (browsers' WebUSB isn't available there)
   const appUsb = () => !!(window.PixberryApp && window.PixberryApp.usbPrint);
   let usbSeq = 0; const usbWait = {};
   window.__pbUsbDone = (id, ok, err) => { const w = usbWait[id]; if (!w) return; delete usbWait[id]; ok ? w.res() : w.rej(new Error(err || 'The USB printer did not print.')); };
   const appUsbSend = (sel, bytes) => new Promise((res, rej) => {
     const id = ++usbSeq; usbWait[id] = { res, rej };
     window.PixberryApp.usbPrint(id, b64(bytes), sel.vendorId, sel.productId);
-    setTimeout(() => { if (usbWait[id]) { delete usbWait[id]; rej(new Error('The USB printer did not answer. If Android asks, tap OK to let Pixberry use it, then print again.')); } }, 30000);
+    setTimeout(() => { if (usbWait[id]) { delete usbWait[id]; rej(new Error('The USB printer did not answer. If Android asks, tap OK to let PIXBN use it, then print again.')); } }, 30000);
   });
   async function sendUsb(sel, bytes) {
     if (appUsb()) { if (!sel) throw new Error('No USB printer chosen. Open Printer setup and press Connect printer.'); return appUsbSend(sel, bytes); }
@@ -484,7 +484,7 @@
       const st = await api('print_status', null, { query: '&ids=' + id }); const j = st.jobs[0];
       if (j?.status === 'done') return;
       if (j?.status === 'failed') throw new Error('Wi-Fi printer: ' + (j.error || 'did not answer') + '. Check it is on and the address is right.');
-      if (i === 5 && (st.agent_seen === null || st.agent_seen > 30)) throw new Error('No print agent is running in the café (Pixberry hub or the Windows print bridge), so the Wi-Fi printer can\'t be reached. The ticket will print if one starts within 10 minutes.');
+      if (i === 5 && (st.agent_seen === null || st.agent_seen > 30)) throw new Error('No print agent is running in the café (PIXBN hub or the Windows print bridge), so the Wi-Fi printer can\'t be reached. The ticket will print if one starts within 10 minutes.');
     }
     throw new Error('The Wi-Fi printer is slow to answer. The ticket is still queued.');
   }
@@ -578,7 +578,7 @@
       return ok.has(k) && k !== 'dashboard' && { key: k, label: viewLabel(k).replace(' / POS', ''), href: '#' + k, icon: k, color: APP_COLORS[k] || 'violet', badge: ['tableorders', 'kitchen', 'floor'].includes(k) };
     }).filter(Boolean);
   }
-  const PIE = ['#7a4cc4', '#94c75a', '#f06a6a', '#22a99b', '#f0a33a'];
+  const PIE = ['#2563eb', '#0b1b33', '#f06a6a', '#22a99b', '#f0a33a'];
   function donut(entries) {
     const total = entries.reduce((a, e) => a + e[1], 0);
     if (!total) return '<p class="faint">No sales yet today.</p>';
@@ -1174,7 +1174,7 @@
       if (hn) { if (hn.textContent.includes('New') && karm !== 'hub') { karm = 'hub'; hn.textContent = 'Tap again: the old hub stops'; return; } karm = null; await api('hub_key', {}); toast('Hub key ready. Enter it in the hub setup page', 'ok'); drawCubes(); }
     });
     drawCubes(); every(drawCubes, 4000);
-    const printQrs = list => { const f = $('#printFrame'), d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}.q{border:2px solid #5b2d9e;border-radius:6mm;padding:5mm;text-align:center;break-inside:avoid}.q svg{width:45mm;height:45mm}b{font-size:18px;display:block}i{font-style:normal;color:#5b2d9e;font-weight:700;display:block}small{color:#555}</style></head><body><div class="g">${list.map(r => `<div class="q"><div>${esc(ME.cafe)}</div>${qrSvg(`${base}menu.php?t=${r.token}`)}<b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b>${r.kind === 'table' && fname(r.floor_id) ? `<i>${esc(fname(r.floor_id))}</i>` : ''}<small>Scan to view menu & order</small></div>`).join('')}</div></body></html>`); d.close(); setTimeout(() => framePrint(f), 300); };
+    const printQrs = list => { const f = $('#printFrame'), d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}.q{border:2px solid #2563eb;border-radius:6mm;padding:5mm;text-align:center;break-inside:avoid}.q svg{width:45mm;height:45mm}b{font-size:18px;display:block}i{font-style:normal;color:#2563eb;font-weight:700;display:block}small{color:#555}</style></head><body><div class="g">${list.map(r => `<div class="q"><div>${esc(ME.cafe)}</div>${qrSvg(`${base}menu.php?t=${r.token}`)}<b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b>${r.kind === 'table' && fname(r.floor_id) ? `<i>${esc(fname(r.floor_id))}</i>` : ''}<small>Scan to view menu & order</small></div>`).join('')}</div></body></html>`); d.close(); setTimeout(() => framePrint(f), 300); };
     $('#qprint').onclick = () => printQrs([...floors.flatMap(fl => rows.filter(r => r.kind === 'table' && r.floor_id === fl.id)), ...rows.filter(r => r.kind === 'counter')]);
     draw();
   }
@@ -1202,7 +1202,7 @@
             <p class="hint">UPI payments go straight to your bank: no payment-gateway fees. The guest scans the QR with any UPI app, and you confirm when it arrives.</p></div>
         </div>
         <div class="grid">
-          <a class="card" href="#apps" style="text-decoration:none;color:inherit"><div class="card-h"><h2>Download app</h2><span class="chip new">Windows · Android</span></div><div class="row between"><span class="hint">Install Pixberry on counter PCs and waiter phones as an app.</span><span class="btn sm">Open →</span></div></a>
+          <a class="card" href="#apps" style="text-decoration:none;color:inherit"><div class="card-h"><h2>Download app</h2><span class="chip new">Windows · Android</span></div><div class="row between"><span class="hint">Install PIXBN on counter PCs and waiter phones as an app.</span><span class="btn sm">Open →</span></div></a>
           <a class="card" href="#subscription" style="text-decoration:none;color:inherit"><div class="card-h"><h2>Subscription</h2><span class="chip ${['active'].includes(ME.license.status) ? 'ok' : ME.license.status === 'trial' ? 'new' : 'alert'}">${esc(ME.license.plan)}</span></div><div class="row between"><span>${esc(licText(ME.license))}</span><span class="btn sm">Manage →</span></div></a>
           <div class="card"><h2>Guest QR menu page</h2>
             <div class="row"><span class="pic lg" style="background:#fff">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="Logo" style="object-fit:contain">` : '<span class="faint" style="display:grid;place-items:center;height:100%;font-size:12px">No logo</span>'}</span><label class="grow">Café logo<input type="file" id="slogo" accept="image/jpeg,image/png,image/webp"></label></div>
@@ -1255,7 +1255,7 @@
           ${c.mode === 'wifi' ? `<label>Printer's Wi-Fi address<input data-pf="ip" value="${esc(c.ip || '')}" placeholder="192.168.1.50:9100" inputmode="decimal" autocomplete="off"></label>
             <p class="hint" style="margin:0">Hold the printer's FEED button while switching it on to print its self-test page: it shows the IP address. Port is usually 9100. A print agent in the café sends the tickets (see below).</p>`
           : (c.mode === 'usb' ? canUsb : canSerial) ? `<div class="row"><span class="grow"><b>${cdev(c) ? esc(devName(c.dev)) : 'No printer chosen'}</b>${cdev(c) ? (devs.some(d => devKey(d) === devKey(c.dev)) ? ' <span class="chip ok">Allowed</span>' : ' <span class="chip alert">Not plugged in / not allowed</span>') : ''}</span>
-            <button class="btn sm violet" data-pconn="1">${cdev(c) ? 'Change printer' : 'Connect printer'}</button></div>` : `<p class="banner warn" style="margin:0">${c.mode === 'usb' ? 'Direct USB needs Chrome or Edge, or the Pixberry Android app (update it from Setup → Download app).' : 'USB serial needs Chrome or Edge on a computer.'}</p>`}
+            <button class="btn sm violet" data-pconn="1">${cdev(c) ? 'Change printer' : 'Connect printer'}</button></div>` : `<p class="banner warn" style="margin:0">${c.mode === 'usb' ? 'Direct USB needs Chrome or Edge, or the PIXBN Android app (update it from Setup → Download app).' : 'USB serial needs Chrome or Edge on a computer.'}</p>`}
           ${c.mode === 'serial' ? `<label>Speed (baud)<select data-pf="baud">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${Number(c.baud) === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>` : ''}
           <div class="g2"><label>Paper<select data-pf="cols"><option value="32" ${Number(c.cols) === 32 ? 'selected' : ''}>58 mm (32 letters a line)</option><option value="42" ${Number(c.cols) === 42 ? 'selected' : ''}>80 mm small font (42)</option><option value="48" ${Number(c.cols) === 48 ? 'selected' : ''}>80 mm (48 letters a line)</option></select></label>
             <label>Copies<select data-pf="copies">${[1, 2, 3].map(n => `<option ${Number(c.copies) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -1279,7 +1279,7 @@
           <div><b>USB direct (fastest, no dialog):</b> for ESC/POS thermal printers (most 58/80 mm receipt printers). Plug the printer in, press <b>Connect printer</b> and pick it. Works on Android tablets with a USB-OTG cable. Needs the site on https.</div>
           <div><b>Windows says the printer is busy / can't be claimed?</b> Windows' own driver is holding it. Either use Browser print, or switch that printer to the WinUSB driver with the free tool Zadig (then only the browser uses it).</div>
           <div><b>USB serial (COM):</b> for printers that appear as a COM port (CH340 / Prolific cables). Pick the port and the speed printed on the printer's self-test page (often 9600 or 115200).</div>
-          <div><b>Wi-Fi printer:</b> works from any phone, tablet or PC. A browser can't reach a network printer by itself, so one small helper in the café sends the tickets: the <b>Pixberry hub</b> (if you use table cubes) or the free <b>Windows print bridge</b> on the counter PC. Both need your Pixberry site on normal paid hosting.</div>
+          <div><b>Wi-Fi printer:</b> works from any phone, tablet or PC. A browser can't reach a network printer by itself, so one small helper in the café sends the tickets: the <b>PIXBN hub</b> (if you use table cubes) or the free <b>Windows print bridge</b> on the counter PC. Both need your PIXBN site on normal paid hosting.</div>
           <div><b>Bluetooth printers:</b> use Browser print with the printer's driver or app.</div></div></div></div>`;
       if ($('#agentCard')) drawAgent();
     };
@@ -1288,8 +1288,8 @@
       const key = admin ? await api('print_key') : null, el = $('#agentCard'); if (!el) return;
       const on = st.agent_seen !== null && st.agent_seen < 30;
       el.innerHTML = `<div class="card-h"><h2>Wi-Fi print agent</h2>${on ? '<span class="chip ok">Agent online</span>' : `<span class="chip alert">${st.agent_seen === null ? 'No agent yet' : 'Agent offline'}</span>`}</div>
-        <p class="hint" style="margin:0">The agent runs inside the café, collects tickets from Pixberry and sends them to the Wi-Fi printer. Use one of these:</p>
-        <div class="g2"><div class="card flat" style="gap:6px"><b>Pixberry hub (ESP32 or ESP8266)</b><span class="hint">If you have the table-cube hub, update it with the latest hub program. It prints automatically using its hub key${key?.hub_key_set ? ' (set ✓)' : ''}.</span></div>
+        <p class="hint" style="margin:0">The agent runs inside the café, collects tickets from PIXBN and sends them to the Wi-Fi printer. Use one of these:</p>
+        <div class="g2"><div class="card flat" style="gap:6px"><b>PIXBN hub (ESP32 or ESP8266)</b><span class="hint">If you have the table-cube hub, update it with the latest hub program. It prints automatically using its hub key${key?.hub_key_set ? ' (set ✓)' : ''}.</span></div>
           <div class="card flat" style="gap:6px"><b>Windows print bridge</b><span class="hint">On a PC that stays on in the café: download both files into one folder and double-click <b>pixberry-print-bridge.bat</b>. Enter the website address and the print key once.</span>
             <div class="row"><a class="btn sm" href="pixberry-print-bridge.bat" download>${icon('import')} .bat</a><a class="btn sm" href="pixberry-print-bridge.ps1" download>${icon('import')} .ps1</a></div></div></div>
         ${admin ? `<div class="row"><span class="hint">Print key:</span>${key.key ? `<code style="user-select:all">${esc(key.key)}</code><button class="btn sm" data-copykey="${esc(key.key)}">Copy</button><button class="btn sm ghost" id="pkNew">New key</button>` : '<button class="btn sm violet" id="pkNew">Make a print key</button>'}</div>`
@@ -1521,24 +1521,24 @@
       const a = await api('app_info');
       const connect = 'pixberry://connect?c=' + a.code;
       $('#view').innerHTML = `<div class="grid">
-        ${inApp ? '<p class="banner ok" style="margin:0">✓ You are using the Pixberry app on this device.</p>' : ''}
-        <p class="banner info" style="margin:0">The apps open straight into <b>${esc(ME.cafe)}</b>'s Pixberry, full screen with their own icon. There's no browser and no address bar, and the website address is never shown or typed.</p>
+        ${inApp ? '<p class="banner ok" style="margin:0">✓ You are using the PIXBN app on this device.</p>' : ''}
+        <p class="banner info" style="margin:0">The apps open straight into <b>${esc(ME.cafe)}</b>'s PIXBN, full screen with their own icon. There's no browser and no address bar, and the website address is never shown or typed.</p>
         <div class="g2">
           <div class="card"><div class="card-h"><h2>🪟 Windows app (.exe)</h2><img src="app-icon-192.png" alt="" width="40" height="40" style="border-radius:10px"></div>
-            ${a.exe ? `<a class="btn violet lg" href="api.php?a=app_exe" download style="justify-self:start">${icon('import')} Download Pixberry for Windows</a><span class="hint">${mb(a.exe_size)} · Windows 10 or 11 · this café is already set inside it</span>
-              <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Open the downloaded <b>Pixberry-….exe</b>. You can move it to the desktop first.</li><li>If Windows shows <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>. This happens because the app isn't code-signed.</li><li>Sign in once. Right-click its taskbar icon → <b>Pin to taskbar</b>.</li></ol>`
-              : `<p class="banner warn" style="margin:0">The Windows app file isn't on this website yet. Upload the full Pixberry zip again.</p><a class="btn lg" href="api.php?a=app_windows" download style="justify-self:start">${icon('import')} Download desktop shortcut instead</a>`}</div>
+            ${a.exe ? `<a class="btn violet lg" href="api.php?a=app_exe" download style="justify-self:start">${icon('import')} Download PIXBN for Windows</a><span class="hint">${mb(a.exe_size)} · Windows 10 or 11 · this café is already set inside it</span>
+              <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Open the downloaded <b>PIXBN-….exe</b>. You can move it to the desktop first.</li><li>If Windows shows <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>. This happens because the app isn't code-signed.</li><li>Sign in once. Right-click its taskbar icon → <b>Pin to taskbar</b>.</li></ol>`
+              : `<p class="banner warn" style="margin:0">The Windows app file isn't on this website yet. Upload the full PIXBN zip again.</p><a class="btn lg" href="api.php?a=app_windows" download style="justify-self:start">${icon('import')} Download desktop shortcut instead</a>`}</div>
           <div class="card"><div class="card-h"><h2>🤖 Android app (.apk)</h2><img src="app-icon-192.png" alt="" width="40" height="40" style="border-radius:10px"></div>
             ${a.apk ? `<div class="row" style="gap:16px;align-items:flex-start">
-                <div style="display:grid;gap:6px;justify-items:center"><div class="app-qr">${qrSvg(base + 'Pixberry.apk')}</div><b class="hint">① Scan to download</b></div>
+                <div style="display:grid;gap:6px;justify-items:center"><div class="app-qr">${qrSvg(base + 'PIXBN.apk')}</div><b class="hint">① Scan to download</b></div>
                 <div style="display:grid;gap:6px;justify-items:center"><div class="app-qr">${qrSvg(connect)}</div><b class="hint">② Scan to connect</b></div></div>
-              <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Scan code ① with the phone camera. It downloads <b>Pixberry.apk</b> (${mb(a.apk_size)}). Open it and allow <b>Install unknown apps</b> for Chrome when asked.</li>
-                <li>Scan code ② with the phone camera and choose <b>Open with Pixberry</b>. The app connects to ${esc(ME.cafe)}.</li><li>Sign in once.</li></ol>
-              ${android ? `<div class="row"><a class="btn violet" href="Pixberry.apk" download>${icon('import')} Download .apk</a><a class="btn primary" href="${esc(connect)}">Connect the Android app</a></div>` : ''}`
-              : `<p class="banner warn" style="margin:0">The Android app file isn't on this website yet. Upload the full Pixberry zip again.</p>`}</div>
+              <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Scan code ① with the phone camera. It downloads <b>PIXBN.apk</b> (${mb(a.apk_size)}). Open it and allow <b>Install unknown apps</b> for Chrome when asked.</li>
+                <li>Scan code ② with the phone camera and choose <b>Open with PIXBN</b>. The app connects to ${esc(ME.cafe)}.</li><li>Sign in once.</li></ol>
+              ${android ? `<div class="row"><a class="btn violet" href="PIXBN.apk" download>${icon('import')} Download .apk</a><a class="btn primary" href="${esc(connect)}">Connect the Android app</a></div>` : ''}`
+              : `<p class="banner warn" style="margin:0">The Android app file isn't on this website yet. Upload the full PIXBN zip again.</p>`}</div>
         </div>
         <details class="card"><summary style="cursor:pointer"><b>Connect code</b> <span class="hint">(if an app asks for it)</span></summary>
-          <p class="hint">Paste this into the Pixberry app's <b>Connect</b> screen. It holds this café's address in a form people can't read.</p>
+          <p class="hint">Paste this into the PIXBN app's <b>Connect</b> screen. It holds this café's address in a form people can't read.</p>
           <div class="row"><code style="user-select:all;word-break:break-all;font-size:12px;flex:1">${esc(a.code)}</code><button class="btn sm" id="copyCode">Copy</button></div></details>
         <details class="card"><summary style="cursor:pointer"><b>Other ways to install</b> <span class="hint">(no download)</span></summary>
           <p class="hint">${installEvt ? '' : ''}Chrome or Edge on Windows: click the <b>install icon</b> in the address bar. Android Chrome: <b>⋮ → Install app</b>. iPhone Safari: <b>Share → Add to Home Screen</b>.</p>
@@ -1583,7 +1583,7 @@
             <textarea id="lkey2" class="lic-key" placeholder="PBX1.…" spellcheck="false"></textarea>
             <button class="btn primary lg" id="lact2">Activate key</button></div>
           <div class="card" style="border-color:color-mix(in srgb, var(--bad) 45%, var(--line))"><h2 style="color:var(--bad)">End subscription</h2>
-            ${keyed || l.status === 'trial' ? `<p class="hint">Stops Pixberry on this website now: billing, the kitchen screen and guest QR ordering pause, and only the activation screen remains. Use this if the café is closing or moving to another website. Your menu, bills and reports are kept, and everything comes back when a licence key is activated again.</p>
+            ${keyed || l.status === 'trial' ? `<p class="hint">Stops PIXBN on this website now: billing, the kitchen screen and guest QR ordering pause, and only the activation screen remains. Use this if the café is closing or moving to another website. Your menu, bills and reports are kept, and everything comes back when a licence key is activated again.</p>
             <label><span>Type <b>END</b> to confirm</span><input id="endConfirm" autocomplete="off" placeholder="END"></label>
             <button class="btn danger" id="endBtn" disabled>End subscription now</button>` : '<p class="hint">The subscription is not running on this website.</p>'}</div>
         </div></div>`;

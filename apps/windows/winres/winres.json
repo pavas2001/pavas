@@ -1,15 +1,15 @@
 {
   "RT_GROUP_ICON": { "#1": { "0000": "icon.png" } },
   "RT_MANIFEST": { "#1": { "0409": {
-      "identity": { "name": "Pixberry", "version": "3.6.0.0" },
-      "description": "Pixberry café ERP",
+      "identity": { "name": "PIXBN", "version": "3.8.0.0" },
+      "description": "PIXBN café ERP",
       "minimum-os": "win10",
       "execution-level": "as invoker",
       "dpi-awareness": "per monitor v2",
       "use-common-controls-v6": true
   } } },
   "RT_VERSION": { "#1": { "0000": {
-      "fixed": { "file_version": "3.6.0.0", "product_version": "3.6.0.0" },
-      "info": { "0409": { "CompanyName": "Pixberry", "FileDescription": "Pixberry café ERP", "ProductName": "Pixberry", "FileVersion": "3.6", "ProductVersion": "3.6", "OriginalFilename": "Pixberry.exe" } }
+      "fixed": { "file_version": "3.8.0.0", "product_version": "3.8.0.0" },
+      "info": { "0409": { "CompanyName": "Pixberry", "FileDescription": "PIXBN café ERP", "ProductName": "PIXBN", "FileVersion": "3.8", "ProductVersion": "3.8", "OriginalFilename": "PIXBN.exe" } }
   } } }
 }

@@ -1,4 +1,4 @@
-# Pixberry table cubes + hub (ESP32)
+# PIXBN table cubes + hub (ESP32)
 
 ```
  [cube T1]  [cube T2]  [cube T3] ...        no Wi-Fi, no internet: radio only (ESP-NOW)
@@ -80,7 +80,7 @@ ERP → **QR codes** → **Table cubes** → **Set up hub**, then **Copy hub key
 1. **ESP8266 hub:** open `pixberry-hub-esp8266/pixberry-hub-esp8266.ino` and choose **Tools → Board → NodeMCU 1.0 (ESP-12E Module)** (or **LOLIN(WEMOS) D1 mini**).
    **ESP32 hub:** open `pixberry-hub/pixberry-hub.ino` and choose **ESP32 Dev Module**.
    Pick the USB port, then press **Upload**.
-2. Its blue LED blinks fast: setup mode. On your phone, join the Wi-Fi **Pixberry-Hub-xxxx**. The setup page opens; if it doesn't, open `http://192.168.4.1`.
+2. Its blue LED blinks fast: setup mode. On your phone, join the Wi-Fi **PIXBN-Hub-xxxx**. The setup page opens; if it doesn't, open `http://192.168.4.1`.
 3. Pick your café Wi-Fi. It must be **2.4 GHz**, because ESP32s can't use 5 GHz. Then enter:
    - the Wi-Fi password
    - the website address
@@ -116,7 +116,7 @@ Put a sticker with the table number on each cube.
 
 ## Wi-Fi printers
 
-The hub (ESP32 or ESP8266) also prints tickets that Pixberry queues for Wi-Fi printers (Printer setup → Wi-Fi printer): it collects them with its hub key and sends them to the printer's IP on port 9100. Nothing else to set up.
+The hub (ESP32 or ESP8266) also prints tickets that PIXBN queues for Wi-Fi printers (Printer setup → Wi-Fi printer): it collects them with its hub key and sends them to the printer's IP on port 9100. Nothing else to set up.
 
 ## How it works (for developers)
 

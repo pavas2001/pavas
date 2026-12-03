@@ -10,8 +10,8 @@
   const view = $('#view');
   if (!D) {
     view.innerHTML = `<div class="card empty" style="max-width:640px;margin:30px auto"><h2>No backup on this device yet</h2>
-      <p>Pixberry saves today's orders here while the Kitchen, Tables or POS screens are open. Once the server is back, open Pixberry and the backup refills itself.</p>
-      <a class="btn primary" href="admin.php">Open Pixberry</a></div>`;
+      <p>PIXBN saves today's orders here while the Kitchen, Tables or POS screens are open. Once the server is back, open PIXBN and the backup refills itself.</p>
+      <a class="btn primary" href="admin.php">Open PIXBN</a></div>`;
     return;
   }
   const cur = D.currency || '₹';

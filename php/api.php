@@ -16,7 +16,7 @@ if (is_file(__DIR__ . '/config.php')) migrate();
 $lic = license_state();
 if ($lic['locked'] && !in_array($a, ['login', 'logout', 'me', 'license', 'license_activate'], true)) {
     $guest = in_array($a, ['menu', 'locate', 'order', 'status', 'request', 'hub_sync', 'print_jobs', 'print_done'], true);
-    fail($guest ? 'Online ordering for this café is paused right now. Please order with the staff.' : 'Your Pixberry subscription has ended. Ask the owner to renew it.', 402, $guest ? [] : ['license' => $lic]);
+    fail($guest ? 'Online ordering for this café is paused right now. Please order with the staff.' : 'Your PIXBN subscription has ended. Ask the owner to renew it.', 402, $guest ? [] : ['license' => $lic]);
 }
 
 function table_by_token(): array {
@@ -311,7 +311,7 @@ case 'request':   // guest taps "Call waiter" / "Ask for bill"
 // The hub proves itself with the café's secret hub key (?k=); one request carries every cube's news.
 // ================= Wi-Fi printers: print queue =================
 // A browser can't talk to a network printer itself, so it queues the ready-made ticket (ESC/POS bytes) here and a print agent
-// inside the café (the Pixberry hub, or the Windows print bridge) collects it and sends it to the printer's IP on port 9100.
+// inside the café (the PIXBN hub, or the Windows print bridge) collects it and sends it to the printer's IP on port 9100.
 case 'print_jobs':   // agent: collect waiting jobs
 case 'print_done':   // agent: report a job printed / failed
     if ($method !== 'POST') fail('POST only', 405);
@@ -905,7 +905,7 @@ case 'settings_save':
     foreach (['cafe_name' => 80, 'title' => 40, 'welcome' => 120, 'tagline' => 200, 'instagram' => 60, 'address' => 200, 'phone' => 20, 'gstin' => 20, 'bill_footer' => 120] as $k => $len)
         if (isset($b[$k])) $p[$k] = mb_substr(trim((string)$b[$k]), 0, $len);
     if (isset($b['upi_id'])) { $v = trim((string)$b['upi_id']); if ($v !== '' && !preg_match('/^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,64}$/', $v)) fail('UPI ID should look like cafename@okaxis'); $p['upi_id'] = $v; }
-    if (isset($b['accent'])) { if (!preg_match('/^#[0-9a-fA-F]{6}$/', (string)$b['accent'])) fail('Accent colour must look like #a8d672'); $p['accent'] = $b['accent']; }
+    if (isset($b['accent'])) { if (!preg_match('/^#[0-9a-fA-F]{6}$/', (string)$b['accent'])) fail('Accent colour must look like #2563eb'); $p['accent'] = $b['accent']; }
     if (array_key_exists('lat', $b) || array_key_exists('lng', $b)) {
         $lat = $b['lat'] ?? null; $lng = $b['lng'] ?? null;
         if ($lat === null || $lat === '' || $lng === null || $lng === '') { $p['lat'] = null; $p['lng'] = null; }
@@ -972,41 +972,41 @@ case 'staff_save':
     }
     out(['ok' => true]);
 
-// ================= Pixberry apps (Windows .exe, Android .apk) =================
+// ================= PIXBN apps (Windows .exe, Android .apk) =================
 // The apps are the same for every café. This café's address goes to them as a "connect code"
 // (scrambled, not readable): sealed inside the .exe at download, or handed to the Android app by its Connect button.
 case 'app_info':   // what the Download app page offers
     if (!staff()) fail('Please sign in.', 401);
-    out(['code' => app_code(), 'exe' => is_file(__DIR__ . '/Pixberry.exe'), 'apk' => is_file(__DIR__ . '/Pixberry.apk'),
-         'apk_size' => is_file(__DIR__ . '/Pixberry.apk') ? filesize(__DIR__ . '/Pixberry.apk') : 0, 'exe_size' => is_file(__DIR__ . '/Pixberry.exe') ? filesize(__DIR__ . '/Pixberry.exe') : 0]);
+    out(['code' => app_code(), 'exe' => is_file(__DIR__ . '/PIXBN.exe'), 'apk' => is_file(__DIR__ . '/PIXBN.apk'),
+         'apk_size' => is_file(__DIR__ . '/PIXBN.apk') ? filesize(__DIR__ . '/PIXBN.apk') : 0, 'exe_size' => is_file(__DIR__ . '/PIXBN.exe') ? filesize(__DIR__ . '/PIXBN.exe') : 0]);
 
-case 'app_exe':   // Pixberry.exe with this café sealed inside: opens straight into this café, nothing to type
+case 'app_exe':   // PIXBN.exe with this café sealed inside: opens straight into this café, nothing to type
     if (!staff()) fail('Please sign in.', 401);
-    $f = __DIR__ . '/Pixberry.exe';
-    if (!is_file($f)) fail('Pixberry.exe is not on this website yet. Upload the full Pixberry zip again.', 404);
+    $f = __DIR__ . '/PIXBN.exe';
+    if (!is_file($f)) fail('PIXBN.exe is not on this website yet. Upload the full PIXBN zip again.', 404);
     $plain = function_exists('iconv') ? (@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', (string)settings()['cafe_name']) ?: '') : (string)settings()['cafe_name'];
     $name = trim(preg_replace('/[^A-Za-z0-9]+/', '-', $plain), '-') ?: 'Cafe';
     $tail = "\n--PIXBERRY-CONFIG--" . app_code() . "\n";
     header('Content-Type: application/vnd.microsoft.portable-executable');
-    header('Content-Disposition: attachment; filename="Pixberry-' . $name . '.exe"');
+    header('Content-Disposition: attachment; filename="PIXBN-' . $name . '.exe"');
     header('Content-Length: ' . (filesize($f) + strlen($tail)));
     header('Cache-Control: no-store');
     readfile($f); echo $tail; exit;
 
 // ================= Windows app installer =================
-// A small installer made for THIS café: it puts a "Pixberry" icon on the desktop and Start menu that opens this
+// A small installer made for THIS café: it puts a "PIXBN" icon on the desktop and Start menu that opens this
 // website as an app window (Edge or Chrome app mode: no address bar). Only signed-in staff can download it.
 case 'app_windows':
     if (!staff()) fail('Please sign in.', 401);
     $st = settings();
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
     $base = ($https ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'] . rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
-    $name = 'Pixberry - ' . trim(preg_replace('/[<>:"\/\\\\|?*\x00-\x1f]+/', ' ', (string)$st['cafe_name']));
+    $name = 'PIXBN - ' . trim(preg_replace('/[<>:"\/\\\\|?*\x00-\x1f]+/', ' ', (string)$st['cafe_name']));
     $ps = <<<'PS'
 $ErrorActionPreference = 'Continue'
 $name = '__NAME__'; $url = '__URL__admin.php?app=1'; $icoUrl = '__URL__app-icon.ico'
 Write-Host "Installing $name ..." -ForegroundColor Magenta
-$dir = Join-Path $env:LOCALAPPDATA 'Pixberry'; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$dir = Join-Path $env:LOCALAPPDATA 'PIXBN'; New-Item -ItemType Directory -Force -Path $dir | Out-Null
 $ico = Join-Path $dir ('pixberry-' + ([uri]$url).Host + '.ico')
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri $icoUrl -OutFile $ico -UseBasicParsing } catch { }
 $browser = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
@@ -1028,7 +1028,7 @@ PS;
     $enc = base64_encode(mb_convert_encoding($ps, 'UTF-16LE', 'UTF-8'));   // keeps the script (and the address) out of plain sight
     $cmd = "@echo off\r\ntitle Install $name\r\necho Installing $name ...\r\npowershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc\r\n";
     header('Content-Type: application/octet-stream');
-    header('Content-Disposition: attachment; filename="Install-Pixberry.cmd"');
+    header('Content-Disposition: attachment; filename="Install-PIXBN.cmd"');
     header('Cache-Control: no-store');
     echo $cmd; exit;
 

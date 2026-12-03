@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-// Friendly checks before anything else: Pixberry needs PHP 8.1+ with a few standard extensions.
-if (PHP_VERSION_ID < 80100) { http_response_code(500); exit('<h2 style="font-family:sans-serif">Pixberry needs PHP 8.1 or newer (this server has ' . PHP_VERSION . ').</h2><p style="font-family:sans-serif">Hostinger: hPanel → Websites → Manage → Advanced → <b>PHP Configuration</b> → choose PHP 8.2 or 8.3 → Update. Then reload this page.</p>'); }
+// Friendly checks before anything else: PIXBN needs PHP 8.1+ with a few standard extensions.
+if (PHP_VERSION_ID < 80100) { http_response_code(500); exit('<h2 style="font-family:sans-serif">PIXBN needs PHP 8.1 or newer (this server has ' . PHP_VERSION . ').</h2><p style="font-family:sans-serif">Hostinger: hPanel → Websites → Manage → Advanced → <b>PHP Configuration</b> → choose PHP 8.2 or 8.3 → Update. Then reload this page.</p>'); }
 $missing = array_values(array_filter(['pdo_mysql', 'openssl', 'mbstring', 'gd'], fn($e) => !extension_loaded($e)));
 require __DIR__ . '/lib.php';
 
@@ -46,12 +46,12 @@ if (!$installed && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $err = $e->getMessage(); }
 }
 ?><!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install Pixberry Café</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install PIXBN Café</title>
 <link rel="stylesheet" href="admin.css?v=<?= @filemtime(__DIR__ . '/admin.css') ?>"></head>
 <body class="center"><main class="card narrow">
-<h1>Pixberry Café setup</h1>
+<h1>PIXBN Café setup</h1>
 <?php if ($installed && !$done): ?>
-  <p>Pixberry is already installed. <a href="admin.php">Open the back office</a>.</p>
+  <p>PIXBN is already installed. <a href="admin.php">Open the back office</a>.</p>
   <p class="hint">To reinstall, delete <code>config.php</code> in File Manager first. Your data in the database is kept.</p>
 <?php elseif ($done): ?>
   <p class="banner ok">Installed! Your database is ready.</p>
@@ -60,7 +60,7 @@ if (!$installed && $_SERVER['REQUEST_METHOD'] === 'POST') {
   <li>For safety, delete <code>install.php</code> in File Manager.</li></ol>
 <?php else: ?>
   <p class="muted">Enter the MySQL details from your hosting panel (Hostinger: <b>hPanel → Websites → Manage → Databases → Management</b>).</p>
-  <?php $files = pb_missing_files(); if ($files): ?><p class="banner bad">Some Pixberry files didn't upload: <b><?= h(implode(', ', $files)) ?></b>. Upload the zip again and <b>Extract</b> it into this folder before installing.</p><?php endif; ?>
+  <?php $files = pb_missing_files(); if ($files): ?><p class="banner bad">Some PIXBN files didn't upload: <b><?= h(implode(', ', $files)) ?></b>. Upload the zip again and <b>Extract</b> it into this folder before installing.</p><?php endif; ?>
   <?php if (!is_file(__DIR__ . '/.htaccess')): ?><p class="banner warn">The hidden file <b>.htaccess</b> is missing (it adds https and extra security). Extract the zip in File Manager to include it, or turn on <b>Force HTTPS</b> in hPanel → Security → SSL.</p><?php endif; ?>
   <?php if ($missing): ?><p class="banner bad">This server is missing the PHP extension(s): <b><?= h(implode(', ', $missing)) ?></b>. Hostinger: hPanel → Advanced → PHP Configuration → <b>PHP Extensions</b>, tick them and save.<?= in_array('gd', $missing, true) && count($missing) === 1 ? ' (Only dish photo resizing needs gd; you can continue without it.)' : '' ?></p><?php endif; ?>
   <?php if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off'): ?><p class="banner warn">This page is not on https yet. Turn on the free SSL first (hPanel → Security → SSL) and open <b>https://</b> your-domain/install.php, so guest location and printers work.</p><?php endif; ?>

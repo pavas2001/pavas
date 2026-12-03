@@ -3,25 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pixberry License Manager</title>
+<title>PIXBN License Manager</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
 <style>
 /* Private vendor tool: keep this file on your own computer. Never upload it to a café's website. */
 :root {
-  --bg: #f5f2fb; --surface: #fff; --surface-2: #f2edfa; --line: #e4dcf1; --line-2: #cdc1e2;
-  --fg: #1f1535; --muted: #5d5275; --faint: #8b80a3; --violet: #5b2d9e; --side: #241a3d;
-  --pista: #a8d672; --pista-2: #94c75a; --pista-ink: #1d2c0f;
+  --bg: #f4f7fc; --surface: #fff; --surface-2: #f2edfa; --line: #e4dcf1; --line-2: #c4d1e2;
+  --fg: #0b1b33; --muted: #4a5a77; --faint: #7a88a2; --violet: #2563eb; --side: #0b1b33;
+  --pista: #2563eb; --pista-2: #1d4ed8; --pista-ink: #ffffff;
   --ok: #3f7d1e; --ok-soft: #e8f4dc; --warn: #a76400; --warn-soft: #fff1d6; --bad: #c62a3a; --bad-soft: #fde7e9;
   --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14.5px/1.5 var(--font); }
 [hidden] { display: none !important; }
-header { background: var(--side); color: #ece6f8; border-bottom: 3px solid var(--pista); }
+header { background: var(--side); color: #e8eef8; border-bottom: 3px solid var(--pista); }
 header .in, main { max-width: 1100px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 header .in { display: flex; gap: 12px; align-items: center; padding-block: 14px; }
-.mark { width: 38px; height: 38px; border-radius: 10px; background: var(--pista); color: var(--pista-ink); display: grid; place-items: center; font-weight: 800; }
+.mark { width: 38px; height: 38px; border-radius: 10px; background: #fff; color: var(--pista); display: grid; place-items: center; font-weight: 800; }
 header h1 { margin: 0; font-size: 19px; } header small { color: #b9add6; }
 main { padding-block: 20px 60px; display: grid; gap: 16px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
@@ -50,7 +50,7 @@ th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line);
 </style>
 </head>
 <body>
-<header><div class="in"><div class="mark">P</div><div><h1>Pixberry License Manager</h1><small>Private: keep this file and your key backup on your own computer only.</small></div></div></header>
+<header><div class="in"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M5 22V11a6 6 0 0 1 6-6h11" fill="none" stroke="#2563eb" stroke-width="5.2"/></svg></div><div><h1>PIXBN License Manager</h1><small>Private: keep this file and your key backup on your own computer only.</small></div></div></header>
 <main>
   <section class="card" id="keysCard">
     <h2>1. Your signing key</h2>
@@ -124,7 +124,7 @@ th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line);
     save(); drawKeys();
     toast('Signing key created. Download license_key.php and a backup now.');
   }
-  const pubPhp = () => `<?php\n// Pixberry licence public key, created by your License Manager on ${state.keys.created}.\n// It can only CHECK licence keys, not create them. Upload this file into the café's htdocs folder.\nconst PB_LICENSE_PUBKEY = <<<'PEM'\n${state.keys.pem}\nPEM;\n`;
+  const pubPhp = () => `<?php\n// PIXBN licence public key, created by your License Manager on ${state.keys.created}.\n// It can only CHECK licence keys, not create them. Upload this file into the café's htdocs folder.\nconst PB_LICENSE_PUBKEY = <<<'PEM'\n${state.keys.pem}\nPEM;\n`;
   function drawKeys() {
     const k = state.keys;
     $('#keysBody').innerHTML = k ? `<p class="banner ok">Signing key ready (created ${esc(k.created)}). ${state.licences.length} licence(s) issued.</p>
@@ -166,7 +166,7 @@ th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line);
     if (old) { rec.history = [...(old.history || []), { exp: old.exp, iat: old.iat, amount: old.amount }]; Object.assign(old, rec, { amount: Number($('#famount').value) || 0 }); }
     else state.licences.push({ ...rec, amount: Number($('#famount').value) || 0 });
     save(); drawList(); drawKeys();
-    const msg = `Hello ${payload.cafe}! Your Pixberry ${payload.plan} subscription is active until ${payload.exp}.\n\nOpen your admin page → Setup → Subscription, paste this licence key and press Activate:\n\n${key}`;
+    const msg = `Hello ${payload.cafe}! Your PIXBN ${payload.plan} subscription is active until ${payload.exp}.\n\nOpen your admin page → Setup → Subscription, paste this licence key and press Activate:\n\n${key}`;
     $('#issueOut').hidden = false;
     $('#issueOut').innerHTML = `<p class="banner ok">${old ? 'Renewal' : 'Licence'} key for <b>${esc(payload.cafe)}</b> · ${esc(payload.domain)} · valid until <b>${esc(payload.exp)}</b></p><div class="out" id="keyOut">${esc(key)}</div>
       <div class="row"><button class="btn violet" type="button" id="cpKey">Copy key</button><button class="btn" type="button" id="cpMsg">Copy message for WhatsApp</button>${rec.phone ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/91${esc(rec.phone.replace(/\D/g, '').slice(-10))}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>` : ''}<button class="btn" type="button" id="newOne">New café</button></div>`;

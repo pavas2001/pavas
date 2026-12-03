@@ -1,8 +1,8 @@
-// Pixberry offline helper: if the server can't be reached when the back office is opened,
+// PIXBN offline helper: if the server can't be reached when the back office is opened,
 // show "Today's backup" (orders saved on this device) instead of a browser error page.
-// It never hides a real Pixberry message: only "no connection" or "server down" (502/503/504/52x)
+// It never hides a real PIXBN message: only "no connection" or "server down" (502/503/504/52x)
 // opens the backup, and only for the back-office page itself.
-const CACHE = 'pb-offline-v2';
+const CACHE = 'pb-offline-v3';
 const FILES = ['offline.html', 'offline.js', 'admin.css'];
 const DOWN = [502, 503, 504, 520, 521, 522, 523, 524];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

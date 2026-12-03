@@ -46,7 +46,7 @@ import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Pixberry for Android: the café's Pixberry in a full-screen app (no browser, no address bar).
+ * PIXBN for Android: the café's PIXBN in a full-screen app (no browser, no address bar).
  * The café address arrives as a scrambled "connect code" from the café's own Download app page
  * (pixberry://connect?c=CODE), so staff never type it and it is never shown.
  */
@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Color.parseColor("#241a3d"));
+        getWindow().setStatusBarColor(Color.parseColor("#0b1b33"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // counter / kitchen tablets stay awake
         web = new WebView(this);
         setContentView(web);
@@ -145,11 +145,11 @@ public class MainActivity extends Activity {
     private void showSetup() {
         home = null;
         String html = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><style>"
-            + "body{margin:0;font-family:sans-serif;background:#241a3d;color:#fff;display:grid;place-items:center;min-height:100vh}"
-            + ".c{background:#fff;color:#241a3d;border-radius:18px;padding:24px;width:86vw;max-width:420px}h1{margin:0 0 6px;color:#5b2d9e}p{color:#5d5275;line-height:1.45}"
-            + "input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cdc1e2;border-radius:10px;font-size:16px}"
-            + "button{margin-top:14px;width:100%;padding:14px;border:0;border-radius:12px;background:#a8d672;color:#1d2c0f;font-size:17px;font-weight:700}</style>"
-            + "<div class=c><h1>Connect Pixberry</h1><p>On this phone, open your café's Pixberry in Chrome, sign in, go to <b>Setup → Download app</b> and tap <b>Connect the Android app</b>.</p>"
+            + "body{margin:0;font-family:sans-serif;background:#0b1b33;color:#fff;display:grid;place-items:center;min-height:100vh}"
+            + ".c{background:#fff;color:#0b1b33;border-radius:18px;padding:24px;width:86vw;max-width:420px}h1{margin:0 0 6px;color:#2563eb}p{color:#4a5a77;line-height:1.45}"
+            + "input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #c4d1e2;border-radius:10px;font-size:16px}"
+            + "button{margin-top:14px;width:100%;padding:14px;border:0;border-radius:12px;background:#2563eb;color:#ffffff;font-size:17px;font-weight:700}</style>"
+            + "<div class=c><h1>Connect PIXBN</h1><p>On this phone, open your café's PIXBN in Chrome, sign in, go to <b>Setup → Download app</b> and tap <b>Connect the Android app</b>.</p>"
             + "<p>Or paste the <b>connect code</b> from that page:</p><input id=k placeholder='Connect code'><button onclick=\"PixberryApp.connectCode(document.getElementById('k').value)\">Connect</button></div>";
         web.loadDataWithBaseURL("https://pixberry.app/", html, "text/html", "utf-8", null);
     }
@@ -218,7 +218,7 @@ public class MainActivity extends Activity {
                     @Override public void onReceive(Context ctx, Intent i) {
                         try { unregisterReceiver(this); } catch (Exception ignored) { }
                         if (i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) usbSend(id, d, data);
-                        else usbDone(id, false, "Pixberry was not allowed to use the USB printer. Print again and tap OK.");
+                        else usbDone(id, false, "PIXBN was not allowed to use the USB printer. Print again and tap OK.");
                     }
                 };
                 IntentFilter f = new IntentFilter(USB_PERMISSION);
@@ -238,8 +238,8 @@ public class MainActivity extends Activity {
                 pv.setWebViewClient(new WebViewClient() {
                     @Override public void onPageFinished(WebView v, String url) {
                         PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-                        PrintDocumentAdapter ad = v.createPrintDocumentAdapter("Pixberry");
-                        pm.print("Pixberry bill", ad, new PrintAttributes.Builder().build());
+                        PrintDocumentAdapter ad = v.createPrintDocumentAdapter("PIXBN");
+                        pm.print("PIXBN bill", ad, new PrintAttributes.Builder().build());
                     }
                 });
                 pv.loadDataWithBaseURL(home != null ? home : "https://pixberry.app/", html, "text/html", "utf-8", null);

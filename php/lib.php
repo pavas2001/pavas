@@ -1,5 +1,5 @@
 <?php
-// Pixberry Café — PHP + MySQL edition (runs on standard PHP hosting such as Hostinger: PHP 8.1+, MySQL / MariaDB).
+// PIXBN Café — PHP + MySQL edition (runs on standard PHP hosting such as Hostinger: PHP 8.1+, MySQL / MariaDB).
 declare(strict_types=1);
 
 if (!is_file(__DIR__ . '/config.php')) {
@@ -12,7 +12,7 @@ if (is_file(__DIR__ . '/license_key.php')) require_once __DIR__ . '/license_key.
 
 const PB_DEFAULTS = [
     'cafe_name' => 'My Café', 'logo' => '', 'title' => 'MENU', 'welcome' => 'Welcome to {cafe}',
-    'tagline' => 'Tap an item, place your order, and enjoy every bite with comfort & happiness ✨', 'accent' => '#a8d672', 'instagram' => '',
+    'tagline' => 'Tap an item, place your order, and enjoy every bite with comfort & happiness ✨', 'accent' => '#60a5fa', 'instagram' => '',
     'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
     'gst' => 5, 'gst_mode' => 'exclusive', 'gst_on' => true, 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
@@ -22,19 +22,19 @@ const PB_DEFAULTS = [
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '3.7.1';  // shown in the back office sidebar
-// every file Pixberry needs, all side by side in one folder (no sub-folders to forget)
+const PB_VERSION = '3.8.0';  // shown in the back office sidebar
+// every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
 /** A clear message instead of a blank page when files didn't upload. */
 function pb_files_page(array $missing): never {
     http_response_code(500);
-    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pixberry: files missing</title>'
-       . '<body style="font-family:system-ui,sans-serif;background:#f5f2fb;color:#1f1535;padding:24px"><div style="max-width:620px;margin:auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 6px 24px #5b2d9e22">'
-       . '<h1 style="color:#5b2d9e;margin-top:0">Some Pixberry files are missing</h1><p>These files are not in this website\'s folder on the server:</p><ul>'
+    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PIXBN: files missing</title>'
+       . '<body style="font-family:system-ui,sans-serif;background:#f4f7fc;color:#0b1b33;padding:24px"><div style="max-width:620px;margin:auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 6px 24px #2563eb22">'
+       . '<h1 style="color:#2563eb;margin-top:0">Some PIXBN files are missing</h1><p>These files are not in this website\'s folder on the server:</p><ul>'
        . implode('', array_map(fn($f) => '<li><b>' . htmlspecialchars($f) . '</b></li>', $missing))
        . '</ul><p><b>Fix:</b> in your hosting File Manager, open this website\'s folder, upload <b>pixberry-hostinger.zip</b> again, right-click it and choose <b>Extract</b> into the same folder (overwrite when asked). Your settings and data are kept.</p>'
-       . '<p style="color:#5d5275">Uploading files one by one? Select <b>all</b> the files from the zip together. Every file goes directly in the website\'s folder.</p></div></body>';
+       . '<p style="color:#4a5a77">Uploading files one by one? Select <b>all</b> the files from the zip together. Every file goes directly in the website\'s folder.</p></div></body>';
     exit;
 }
 const PB_TRIAL_DAYS = 14;   // days a new install runs before it needs a licence key
@@ -77,7 +77,7 @@ function schema(): array {
         // floors / areas of the café (Ground floor, First floor, Rooftop …); each table belongs to one
         "CREATE TABLE IF NOT EXISTS pb_floors (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(30) NOT NULL, prefix VARCHAR(4) NOT NULL, sort INT NOT NULL DEFAULT 0,
            active TINYINT NOT NULL DEFAULT 1) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-        // jobs for Wi-Fi (network) printers: a print agent in the café (Pixberry hub or the Windows print bridge) collects and prints them
+        // jobs for Wi-Fi (network) printers: a print agent in the café (PIXBN hub or the Windows print bridge) collects and prints them
         "CREATE TABLE IF NOT EXISTS pb_print_jobs (id INT AUTO_INCREMENT PRIMARY KEY, printer VARCHAR(30) NOT NULL, label VARCHAR(60) NOT NULL DEFAULT '', data MEDIUMTEXT NOT NULL,
            status VARCHAR(10) NOT NULL DEFAULT 'pending', error VARCHAR(160) NOT NULL DEFAULT '', created_at INT NOT NULL, picked_at INT NULL, done_at INT NULL, INDEX (status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // guest QR orders wait here until a waiter confirms them; only then do they reach the kitchen and the bill
@@ -91,7 +91,10 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 10) return;
+    $v = (int)(settings()['schema_v'] ?? 1);
+    if ($v >= 11) return;
+    // PIXBN rebrand: cafés still on the old default green menu accent move to the new blue
+    if ($v >= 10) { if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']); save_settings(['schema_v' => 11]); return; }
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
@@ -103,7 +106,8 @@ function migrate(): void {
     if (!q('SELECT COUNT(*) FROM pb_floors WHERE active = 1')->fetchColumn()) q("INSERT INTO pb_floors (name, prefix, sort) VALUES ('Ground floor', 'T', 1)");
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
-    save_settings(['schema_v' => 10]);
+    if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
+    save_settings(['schema_v' => 11]);
 }
 
 // ---------- settings ----------
@@ -326,7 +330,7 @@ function license_decode(string $key): array {
     if (!$keys) return [null, 'This site is missing license_key.php from your software provider.'];
     if (!function_exists('openssl_verify')) return [null, 'This server has no OpenSSL, so licences cannot be checked. Ask your host to enable it.'];
     $p = explode('.', $key);
-    if (count($p) !== 3 || $p[0] !== 'PBX1') return [null, 'That is not a Pixberry licence key. Copy the whole key, starting with PBX1.'];
+    if (count($p) !== 3 || $p[0] !== 'PBX1') return [null, 'That is not a PIXBN licence key. Copy the whole key, starting with PBX1.'];
     $raw = b64u_dec($p[2]); $json = b64u_dec($p[1]);
     if ($raw === false || strlen($raw) !== 64 || $json === false) return [null, 'The licence key is incomplete. Copy it again.'];
     $good = null;

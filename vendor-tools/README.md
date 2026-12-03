@@ -1,6 +1,6 @@
-# Pixberry License Manager (for you, the software provider)
+# PIXBN License Manager (for you, the software provider)
 
-`license-manager.html` is your private tool for selling Pixberry as a yearly subscription.
+`license-manager.html` is your private tool for selling PIXBN as a yearly subscription.
 Keep it, and the backup it creates, on **your own computer**. Never upload them to a café's website.
 
 ## One-time setup

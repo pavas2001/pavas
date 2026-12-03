@@ -1,18 +1,18 @@
 /*
-  Pixberry hub for ESP8266 (NodeMCU, Wemos D1 mini, ESP-12 boards)
+  PIXBN hub for ESP8266 (NodeMCU, Wemos D1 mini, ESP-12 boards)
   ------------------------------------------------------------------
-     cubes  ──(ESP-NOW radio, no Wi-Fi needed)──▶  HUB  ──(café Wi-Fi + internet)──▶  Pixberry website
+     cubes  ──(ESP-NOW radio, no Wi-Fi needed)──▶  HUB  ──(café Wi-Fi + internet)──▶  PIXBN website
 
-  • Listens to every table cube by radio, sends button presses to Pixberry and tells each cube
+  • Listens to every table cube by radio, sends button presses to PIXBN and tells each cube
     which light to show.
-  • Prints tickets that Pixberry queues for Wi-Fi printers (Printer setup → Wi-Fi printer).
+  • Prints tickets that PIXBN queues for Wi-Fi printers (Printer setup → Wi-Fi printer).
 
   First start (or hold the FLASH button 10 s = forget settings): the hub makes a Wi-Fi called
-  "Pixberry-Hub-XXXX". Join it with your phone; the setup page opens (or go to 192.168.4.1).
-  Enter café Wi-Fi (2.4 GHz), the Pixberry website address and the hub key
-  (Pixberry → QR codes → Table cubes → Copy hub key).
+  "PIXBN-Hub-XXXX". Join it with your phone; the setup page opens (or go to 192.168.4.1).
+  Enter café Wi-Fi (2.4 GHz), the PIXBN website address and the hub key
+  (PIXBN → QR codes → Table cubes → Copy hub key).
 
-  Blue LED: on = connected to Pixberry · slow blink = no Wi-Fi / website · fast blink = setup mode
+  Blue LED: on = connected to PIXBN · slow blink = no Wi-Fi / website · fast blink = setup mode
 
   Arduino IDE:
     Boards Manager URL: https://arduino.esp8266.com/stable/package_esp8266com_index.json
@@ -210,14 +210,14 @@ void printJobs() {
 // ---------------- setup page ----------------
 String esc(String s) { s.replace("&", "&amp;"); s.replace("\"", "&quot;"); s.replace("'", "&#39;"); s.replace("<", "&lt;"); return s; }
 void pageSetup() {
-  String h = F("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><title>Pixberry hub</title>"
-    "<style>body{font-family:system-ui;background:#f5f2ff;margin:0;padding:18px;color:#241a3d}form{background:#fff;border-radius:16px;padding:18px;max-width:420px;margin:auto;box-shadow:0 6px 24px #6d3bd122}"
-    "h1{color:#6d3bd1;margin:0 0 4px}label{display:block;margin:12px 0 4px;font-weight:600}input,select{width:100%;padding:11px;border:1px solid #d9d0f5;border-radius:10px;font-size:16px;box-sizing:border-box}"
+  String h = F("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><title>PIXBN hub</title>"
+    "<style>body{font-family:system-ui;background:#f4f7fc;margin:0;padding:18px;color:#0b1b33}form{background:#fff;border-radius:16px;padding:18px;max-width:420px;margin:auto;box-shadow:0 6px 24px #2563eb22}"
+    "h1{color:#2563eb;margin:0 0 4px}label{display:block;margin:12px 0 4px;font-weight:600}input,select{width:100%;padding:11px;border:1px solid #d9d0f5;border-radius:10px;font-size:16px;box-sizing:border-box}"
     "button{margin-top:16px;width:100%;padding:13px;border:0;border-radius:12px;background:#8fd14f;color:#1d2a10;font-size:17px;font-weight:700}small{color:#666}</style>"
-    "<form method=post action=/save><h1>Pixberry hub</h1><small>Connect the hub to your café Wi-Fi and Pixberry. The cubes connect to the hub by themselves.</small><label>Café Wi-Fi (2.4 GHz)</label><select name=s>");
+    "<form method=post action=/save><h1>PIXBN hub</h1><small>Connect the hub to your café Wi-Fi and PIXBN. The cubes connect to the hub by themselves.</small><label>Café Wi-Fi (2.4 GHz)</label><select name=s>");
   int n = WiFi.scanNetworks();
   for (int i = 0; i < n; i++) { String s = esc(WiFi.SSID(i)); h += "<option" + String(WiFi.SSID(i) == String(cfg.ssid) ? " selected" : "") + ">" + s + "</option>"; }
-  h += F("</select><label>Wi-Fi password</label><input name=p type=password placeholder='leave empty to keep the saved one'><label>Pixberry website address</label><input name=u placeholder='https://budcafe.pixberry.in' value='");
+  h += F("</select><label>Wi-Fi password</label><input name=p type=password placeholder='leave empty to keep the saved one'><label>PIXBN website address</label><input name=u placeholder='https://budcafe.pixberry.in' value='");
   h += esc(String(cfg.url));
   h += F("'><label>Hub key (QR codes → Table cubes)</label><input name=k autocapitalize=off autocomplete=off value='");
   h += esc(String(cfg.key));
@@ -231,12 +231,12 @@ void pageSave() {
   strncpy(cfg.url, u.c_str(), sizeof(cfg.url) - 1);
   String k = web.arg("k"); k.trim(); strncpy(cfg.key, k.c_str(), sizeof(cfg.key) - 1);
   cfgSave();
-  web.send(200, "text/html", "<meta name=viewport content='width=device-width'><body style='font-family:system-ui;padding:24px'><h2>Saved ✔</h2>The hub restarts and joins your Wi-Fi. In Pixberry, Table cubes should say <b>Hub online</b> within 10 seconds.");
+  web.send(200, "text/html", "<meta name=viewport content='width=device-width'><body style='font-family:system-ui;padding:24px'><h2>Saved ✔</h2>The hub restarts and joins your Wi-Fi. In PIXBN, Table cubes should say <b>Hub online</b> within 10 seconds.");
   delay(1500); ESP.restart();
 }
 void runPortal() {
   uint8_t m[6]; WiFi.macAddress(m);
-  String name = "Pixberry-Hub-" + macHex(m).substring(8);
+  String name = "PIXBN-Hub-" + macHex(m).substring(8);
   WiFi.mode(WIFI_AP_STA); WiFi.softAP(name.c_str());
   dns.start(53, "*", WiFi.softAPIP());
   web.on("/", pageSetup); web.on("/save", HTTP_POST, pageSave); web.onNotFound(pageSetup);

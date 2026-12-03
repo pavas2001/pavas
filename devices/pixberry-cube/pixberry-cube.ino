@@ -1,8 +1,8 @@
 /*
-  Pixberry table cube  ·  call button for Pixberry Café ERP
+  PIXBN table cube  ·  call button for PIXBN Café ERP
   ------------------------------------------------------------------
   The cube does NOT use Wi-Fi or the internet. It talks by ESP-NOW radio to the
-  Pixberry hub, and the hub talks to the ERP website. No setup on the cube: switch
+  PIXBN hub, and the hub talks to the ERP website. No setup on the cube: switch
   it on near the hub, then choose its table in ERP → QR codes → Table cubes.
 
   Short press  = call the waiter        (blue blinking until staff tap the table)

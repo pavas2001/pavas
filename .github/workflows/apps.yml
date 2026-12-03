@@ -1,8 +1,8 @@
-# Builds the Pixberry apps: Android (.apk) and Windows (.exe).
-# Runs when anything under apps/ changes, or by hand (Actions → Build Pixberry apps → Run workflow).
+# Builds the PIXBN apps: Android (.apk) and Windows (.exe).
+# Runs when anything under apps/ changes, or by hand (Actions → Build PIXBN apps → Run workflow).
 # Signing: add the repository secrets PIXBERRY_KEYSTORE (base64 of the .jks file) and PIXBERRY_KEYSTORE_PASS
 # so every build has the same signature and phones can update the app without uninstalling it.
-name: Build Pixberry apps
+name: Build PIXBN apps
 on:
   push:
     paths: ['apps/**', '.github/workflows/apps.yml']
@@ -29,15 +29,15 @@ jobs:
           else
             echo "::warning::No PIXBERRY_KEYSTORE secret yet: signed with a temporary key (to update, uninstall the old app first)."
             keytool -genkeypair -keystore "$RUNNER_TEMP/pb.jks" -storepass temp-pass -keypass temp-pass -alias pixberry \
-              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Pixberry"
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=PIXBN"
             echo "PB_KEYSTORE_PASS=temp-pass" >> "$GITHUB_ENV"
           fi
           echo "PB_KEYSTORE=$RUNNER_TEMP/pb.jks" >> "$GITHUB_ENV"
       - name: Build APK
         run: gradle -p apps/android assembleRelease --no-daemon --stacktrace
-      - run: cp apps/android/app/build/outputs/apk/release/app-release.apk Pixberry.apk
+      - run: cp apps/android/app/build/outputs/apk/release/app-release.apk PIXBN.apk
       - uses: actions/upload-artifact@v4
-        with: { name: Pixberry-android, path: Pixberry.apk }
+        with: { name: PIXBN-android, path: PIXBN.apk }
   windows:
     runs-on: ubuntu-latest
     steps:
@@ -46,10 +46,10 @@ jobs:
         with: { go-version-file: apps/windows/go.mod, cache-dependency-path: apps/windows/go.sum }
       - name: Build EXE
         working-directory: apps/windows
-        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../../Pixberry.exe .
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../../PIXBN.exe .
       - uses: actions/upload-artifact@v4
-        with: { name: Pixberry-windows, path: Pixberry.exe }
-  # keeps the latest Pixberry.apk in the project (apps/builds/) so the website zip can include it
+        with: { name: PIXBN-windows, path: PIXBN.exe }
+  # keeps the latest PIXBN.apk in the project (apps/builds/) so the website zip can include it
   publish:
     needs: [android]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
@@ -59,11 +59,11 @@ jobs:
       - uses: actions/checkout@v4
         with: { ref: '${{ github.ref_name }}' }
       - uses: actions/download-artifact@v4
-        with: { name: Pixberry-android, path: apps/builds }
+        with: { name: PIXBN-android, path: apps/builds }
       - name: Save the APK in the project
         run: |
           git config user.name "pixberry-build"
           git config user.email "pixberry-build@users.noreply.github.com"
-          git add -f apps/builds/Pixberry.apk
-          git commit -m "Build Pixberry.apk" || exit 0
+          git add -f apps/builds/PIXBN.apk
+          git commit -m "Build PIXBN.apk" || exit 0
           git push

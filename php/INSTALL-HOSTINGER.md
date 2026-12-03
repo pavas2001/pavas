@@ -1,6 +1,6 @@
-# Pixberry Café ERP on Hostinger
+# PIXBN Café ERP on Hostinger
 
-Pixberry is a normal PHP + MySQL website. On Hostinger, every café runs its own copy with its own database. Use **Premium or Business web hosting** (or higher); it includes free SSL, MySQL and PHP 8.
+PIXBN is a normal PHP + MySQL website. On Hostinger, every café runs its own copy with its own database. Use **Premium or Business web hosting** (or higher); it includes free SSL, MySQL and PHP 8.
 
 You need:
 - **pixberry-hostinger.zip** (this package)
@@ -23,7 +23,7 @@ You need:
 ## 2. Turn on SSL (https)
 
 hPanel → Websites → Manage → **Security → SSL**. Install the free SSL for the domain (or subdomain) if it isn't already, and switch on **Force HTTPS**.
-Pixberry needs https for guest location, printers and the offline backup. Its `.htaccess` also sends every visitor to https.
+PIXBN needs https for guest location, printers and the offline backup. Its `.htaccess` also sends every visitor to https.
 > If the site shows a security warning right after setup, the SSL is still being issued: wait 15–30 minutes.
 
 ## 3. PHP version
@@ -41,9 +41,9 @@ hPanel → Websites → Manage → **Databases → Management** (MySQL Databases
 
 One database per café.
 
-## 5. Upload Pixberry
+## 5. Upload PIXBN
 
-All Pixberry files sit together in **one folder**: there are no sub-folders to get wrong.
+All PIXBN files sit together in **one folder**: there are no sub-folders to get wrong.
 
 1. hPanel → Websites → Manage → **Files → File Manager**. Open the website's folder: **public_html** for `pixberry.in`, or the subdomain's folder (for example `public_html/laberry` or `domains/pixberry.in/public_html/laberry`).
 2. Delete everything already in that folder (Hostinger's `default.php`, old files).
@@ -52,7 +52,7 @@ All Pixberry files sit together in **one folder**: there are no sub-folders to g
 4. Check the folder now holds files like `admin.php`, `admin.js`, `admin.css`, `api.php`, `install.php`, `menu.php`, `sw.js` side by side.
 5. Upload **license_key.php** into the same folder.
 
-If a file is missing, Pixberry shows a page listing exactly which one, instead of a blank screen.
+If a file is missing, PIXBN shows a page listing exactly which one, instead of a blank screen.
 
 ## 6. Run the installer
 
@@ -94,21 +94,21 @@ const PB_TZ = 'Asia/Kolkata';
 
 ---
 
-## Updating to a newer Pixberry version
+## Updating to a newer PIXBN version
 
 File Manager → public_html → **Upload** the new zip → **Extract** → overwrite when asked → delete the zip and `install.php`.
-Your `config.php`, `license_key.php`, database, photos and settings are kept. The database upgrades itself when you next open Pixberry.
+Your `config.php`, `license_key.php`, database, photos and settings are kept. The database upgrades itself when you next open PIXBN.
 
 ### New in 3.7.1
-- **An activated licence stays activated after updates.** Pixberry remembers the licence-checking key in the database the first time a licence is activated, so a missing or replaced `license_key.php` can no longer send the café back to the trial. Fake keys are still refused.
+- **An activated licence stays activated after updates.** PIXBN remembers the licence-checking key in the database the first time a licence is activated, so a missing or replaced `license_key.php` can no longer send the café back to the trial. Fake keys are still refused.
 - If a saved licence key can't be checked, the banner now says why instead of just showing "Free trial".
 
 ### New in 3.6
-- **Real apps:** **Pixberry.exe** for Windows 10/11 and **Pixberry.apk** for Android, under Setup → **Download app**.
-  - Both open the café's Pixberry full screen with their own icon. There's no browser, no address bar, and the address is never shown or typed.
+- **Real apps:** **PIXBN.exe** for Windows 10/11 and **PIXBN.apk** for Android, under Setup → **Download app**.
+  - Both open the café's PIXBN full screen with their own icon. There's no browser, no address bar, and the address is never shown or typed.
   - The Windows download already has the café set inside it.
   - On Android, scan code ① to download, then code ② to connect the app to the café.
-- The website zip now includes `Pixberry.exe` and `Pixberry.apk`. Upload the whole zip so the Download app page can offer them.
+- The website zip now includes `PIXBN.exe` and `PIXBN.apk`. Upload the whole zip so the Download app page can offer them.
 
 ### New in 3.5
 - **GST your way:**
@@ -116,9 +116,9 @@ Your `config.php`, `license_key.php`, database, photos and settings are kept. Th
   - **Different rates:** Menu → Edit dish → **GST for this dish** (for example 18% for packaged drinks). Bills show CGST and SGST for each rate.
   - **One bill:** in POS, **GST for this bill** sets No GST, 5%, 12%, 18% or 28% for that bill only.
 - **Download app** (Setup → Download app):
-  - **Windows:** a one-click installer that adds a Pixberry desktop and Start-menu icon, opening in its own window.
+  - **Windows:** a one-click installer that adds a PIXBN desktop and Start-menu icon, opening in its own window.
   - **Android:** scan the code and tap **Install** in Chrome to get a real app.
-  - The app opens straight into the café's own Pixberry without an address bar, and the address isn't printed anywhere.
+  - The app opens straight into the café's own PIXBN without an address bar, and the address isn't printed anywhere.
 - **Pop-ups close** when you move to another screen.
 
 ### New in 3.4
@@ -134,21 +134,21 @@ Your `config.php`, `license_key.php`, database, photos and settings are kept. Th
   - **Waiter devices** ring like a phone (with vibration) for every new QR order, repeating every 15 seconds until it's confirmed.
   - **Kitchen screens** play a ding-dong bell for every new KOT, repeating every 20 seconds until someone presses Start.
   - On/off, repeat and volume can be set on each device, with a **Test** button.
-  - Tap the screen once after opening Pixberry; browsers only allow sound after a tap.
+  - Tap the screen once after opening PIXBN; browsers only allow sound after a tap.
 
 ### New in 3.3
-- **One folder, no sub-folders:** every Pixberry file now sits next to `admin.php`. Before, if the `assets` folder didn't upload, the screen stayed blank.
+- **One folder, no sub-folders:** every PIXBN file now sits next to `admin.php`. Before, if the `assets` folder didn't upload, the screen stayed blank.
 - **Missing-file check:** if a file is missing, the back office, guest menu and installer show a page listing exactly which one.
 - **Updating from 3.2 or older:** extract the new zip over the old files. The old `assets` folder is no longer used, so you can delete it.
 
 ### New in 3.1
 - **Remove staff:** Setup → Staff logins has a **Remove** button. That person is signed out at once and their past bills are kept. You can't remove your own login or the last admin.
 - **Wi-Fi printers:** Printer setup → **Wi-Fi printer**; enter the printer's address, for example `192.168.1.50:9100`. Tickets are queued, and a print agent in the café sends them to the printer. The agent is either:
-  - the **Pixberry hub** (update it with the new hub program), or
+  - the **PIXBN hub** (update it with the new hub program), or
   - the **Windows print bridge**: download the two files from Printer setup and double-click the `.bat`.
 
   Both need normal paid hosting. Tickets nobody prints within 10 minutes are dropped.
-- **Today's backup:** each device keeps a copy of today's orders: tables, customers, dishes, totals and paid / not paid. If the server or internet goes down, Pixberry opens **Today's backup** instead of an error, and you can print bills from it. The copy clears itself the next day. Your full history stays safe on the server for reports and GST.
+- **Today's backup:** each device keeps a copy of today's orders: tables, customers, dishes, totals and paid / not paid. If the server or internet goes down, PIXBN opens **Today's backup** instead of an error, and you can print bills from it. The copy clears itself the next day. Your full history stays safe on the server for reports and GST.
 - New files: `offline.html`, `sw.js`, `offline.js`, the print bridge files.
 
 ### New in 3.0: Printer setup
@@ -209,7 +209,7 @@ Your `config.php`, `license_key.php`, database, photos and settings are kept. Th
 - **Guests:** can pay by UPI from their phone and leave their number for WhatsApp bills and points.
 
 ## Subscription (licence key)
-Pixberry runs a **14-day free trial**, then needs a licence key from your software provider:
+PIXBN runs a **14-day free trial**, then needs a licence key from your software provider:
 1. Make sure **`license_key.php`** (from your provider) is in `htdocs`, next to `admin.php`.
 2. Open `admin.php` → **Setup → Subscription**, paste the licence key → **Activate key**.
 3. Renewal: you get a reminder 30 days before the end date. Paste the renewal key in the same place.
@@ -218,6 +218,6 @@ Pixberry runs a **14-day free trial**, then needs a licence key from your softwa
 ## Good to know on Hostinger
 
 - **Email:** hPanel → Emails lets you make `support@pixberry.in` for customers.
-- **Backups:** Hostinger keeps automatic backups (hPanel → Files → Backups). Pixberry's developer **Customize → Download full backup** gives you your own copy too.
+- **Backups:** Hostinger keeps automatic backups (hPanel → Files → Backups). PIXBN's developer **Customize → Download full backup** gives you your own copy too.
 - **Table-cube hub and Wi-Fi print bridge** work on Hostinger (they don't on free hosts).
-- **Caching:** Pixberry tells the server never to cache its pages, so LiteSpeed / CDN settings can stay as they are. If staff ever see old screens after an update, press Ctrl + F5 once.
+- **Caching:** PIXBN tells the server never to cache its pages, so LiteSpeed / CDN settings can stay as they are. If staff ever see old screens after an update, press Ctrl + F5 once.
