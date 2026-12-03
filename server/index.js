@@ -91,6 +91,9 @@ function createApp() {
 }
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Software name printed at the bottom of every customer bill.
+const SOFTWARE_NAME = 'bixbn';
+
 function receiptHtml(o, autoPrint) {
   const cafe = U.getSetting('cafe'), rc = U.getSetting('receipt'), m = U.money;
   const tz = U.getSetting('timezone');
@@ -102,7 +105,7 @@ function receiptHtml(o, autoPrint) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(o.invoice_no || `Order #${o.number}`)} — ${esc(cafe.name)}</title>
 <style>body{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;margin:0;padding:16px;background:#fff;color:#000}.rc{max-width:${width};margin:0 auto}
 h1{font-size:16px;margin:4px 0;text-align:center}.c{text-align:center}.mut{color:#444}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}.r{text-align:right;white-space:nowrap}
-.mod{font-size:11px;color:#444}hr{border:0;border-top:1px dashed #000;margin:8px 0}.tot td{font-weight:700;font-size:15px}img{max-height:48px;display:block;margin:0 auto}
+.mod{font-size:11px;color:#444}.pw{font-size:10px;color:#666;margin:6px 0 0}hr{border:0;border-top:1px dashed #000;margin:8px 0}.tot td{font-weight:700;font-size:15px}img{max-height:48px;display:block;margin:0 auto}
 @media print{.np{display:none}body{padding:0}}</style></head><body><div class="rc">
 ${rc.show_logo && cafe.logo_url ? `<img src="${esc(cafe.logo_url)}" alt="">` : ''}<h1>${esc(cafe.name)}</h1>
 <div class="c mut">${esc(o.branch_name)}${cafe.address ? `<br>${esc(cafe.address)}` : ''}${cafe.phone ? `<br>${esc(cafe.phone)}` : ''}${rc.show_gstin && cafe.gstin ? `<br>GSTIN: ${esc(cafe.gstin)}` : ''}</div>
@@ -111,7 +114,7 @@ ${rc.header ? `<p class="c">${esc(rc.header)}</p>` : ''}<hr>
 <table>${lines}</table><hr><table>${row('Subtotal', m(o.subtotal))}${o.discount ? row(`Discount${o.coupon_code ? ` (${esc(o.coupon_code)})` : ''}`, `−${m(o.discount)}`) : ''}${o.service_charge ? row('Service charge', m(o.service_charge)) : ''}
 ${o.tax_breakdown.map(t => row(`${esc(t.label)}${o.tax_mode === 'inclusive' ? ' (incl.)' : ''}`, m(t.amount))).join('')}${o.round_off ? row('Round off', m(o.round_off)) : ''}${row('TOTAL', m(o.total), 'tot')}</table>
 ${pays ? `<hr><table>${pays}</table>` : ''}${o.status === 'paid' ? '<p class="c"><b>PAID</b></p>' : o.status === 'cancelled' ? '<p class="c"><b>CANCELLED</b></p>' : `<p class="c">Balance due: <b>${m(o.balance)}</b></p>`}
-${rc.footer ? `<hr><p class="c">${esc(rc.footer)}</p>` : ''}<p class="c np"><button onclick="print()">Print</button></p></div>${autoPrint ? '<script>addEventListener("load",()=>setTimeout(print,200))</script>' : ''}</body></html>`;
+${rc.footer ? `<hr><p class="c">${esc(rc.footer)}</p>` : ''}<p class="c pw">Powered by ${esc(SOFTWARE_NAME)}</p><p class="c np"><button onclick="print()">Print</button></p></div>${autoPrint ? '<script>addEventListener("load",()=>setTimeout(print,200))</script>' : ''}</body></html>`;
 }
 
 // ---------- Background jobs ----------
