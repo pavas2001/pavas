@@ -16,13 +16,13 @@ const PB_DEFAULTS = [
     'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
     'gst' => 5, 'gst_mode' => 'exclusive', 'gst_on' => true, 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
-    'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
+    'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'license_pub' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '3.7';  // shown in the back office sidebar
+const PB_VERSION = '3.7.1';  // shown in the back office sidebar
 // every file Pixberry needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -320,13 +320,19 @@ function site_host(): string { return strtolower(preg_replace('/:\d+$/', '', (st
 /** Returns [payload|null, error|null]. */
 function license_decode(string $key): array {
     $key = preg_replace('/\s+/', '', $key);
-    if (!defined('PB_LICENSE_PUBKEY')) return [null, 'This site is missing license_key.php from your software provider.'];
+    // the checking key: license_key.php, or the copy remembered once it verified a real licence
+    // (so re-uploading or updating the files can never knock an activated café back to the trial)
+    $keys = array_values(array_unique(array_filter([defined('PB_LICENSE_PUBKEY') ? (string)PB_LICENSE_PUBKEY : '', (string)(settings()['license_pub'] ?? '')])));
+    if (!$keys) return [null, 'This site is missing license_key.php from your software provider.'];
     if (!function_exists('openssl_verify')) return [null, 'This server has no OpenSSL, so licences cannot be checked. Ask your host to enable it.'];
     $p = explode('.', $key);
     if (count($p) !== 3 || $p[0] !== 'PBX1') return [null, 'That is not a Pixberry licence key. Copy the whole key, starting with PBX1.'];
     $raw = b64u_dec($p[2]); $json = b64u_dec($p[1]);
     if ($raw === false || strlen($raw) !== 64 || $json === false) return [null, 'The licence key is incomplete. Copy it again.'];
-    if (openssl_verify($p[0] . '.' . $p[1], ecdsa_raw_to_der($raw), PB_LICENSE_PUBKEY, OPENSSL_ALGO_SHA256) !== 1) return [null, 'This licence key is not valid (signature check failed).'];
+    $good = null;
+    foreach ($keys as $pub) if (@openssl_verify($p[0] . '.' . $p[1], ecdsa_raw_to_der($raw), $pub, OPENSSL_ALGO_SHA256) === 1) { $good = $pub; break; }
+    if ($good !== null && $good !== (string)(settings()['license_pub'] ?? '')) save_settings(['license_pub' => $good]);
+    if ($good === null) return [null, 'This licence key is not valid (signature check failed).'];
     $d = json_decode($json, true);
     if (!is_array($d) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($d['exp'] ?? ''))) return [null, 'This licence key is damaged.'];
     $dom = strtolower(trim((string)($d['domain'] ?? '*')));

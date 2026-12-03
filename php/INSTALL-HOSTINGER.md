@@ -99,6 +99,10 @@ const PB_TZ = 'Asia/Kolkata';
 File Manager → public_html → **Upload** the new zip → **Extract** → overwrite when asked → delete the zip and `install.php`.
 Your `config.php`, `license_key.php`, database, photos and settings are kept. The database upgrades itself when you next open Pixberry.
 
+### New in 3.7.1
+- **An activated licence stays activated after updates.** Pixberry remembers the licence-checking key in the database the first time a licence is activated, so a missing or replaced `license_key.php` can no longer send the café back to the trial. Fake keys are still refused.
+- If a saved licence key can't be checked, the banner now says why instead of just showing "Free trial".
+
 ### New in 3.6
 - **Real apps:** **Pixberry.exe** for Windows 10/11 and **Pixberry.apk** for Android, under Setup → **Download app**.
   - Both open the café's Pixberry full screen with their own icon. There's no browser, no address bar, and the address is never shown or typed.

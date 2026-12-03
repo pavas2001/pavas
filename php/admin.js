@@ -144,7 +144,7 @@
     const l = ME.license, box = $('#licBanner');
     if (!l || l.status === 'active') { box.innerHTML = ''; return; }
     const cls = l.status === 'trial' ? 'info' : l.status === 'expiring' ? 'warn' : 'bad';
-    box.innerHTML = `<div class="banner ${cls}"><span><b>${esc(licText(l))}.</b> ${l.status === 'trial' ? 'Activate a licence key to keep using Pixberry after the trial.' : 'Renew to keep billing and QR ordering running.'}</span>${ME.areas.includes('setup') ? '<a class="btn sm" href="#subscription">Enter licence key</a>' : ''}</div>`;
+    box.innerHTML = `<div class="banner ${l.error ? 'bad' : cls}"><span><b>${esc(licText(l))}.</b> ${l.error ? `<b>Your licence key is saved but can't be checked:</b> ${esc(l.error)}` : l.status === 'trial' ? 'Activate a licence key to keep using Pixberry after the trial.' : 'Renew to keep billing and QR ordering running.'}</span>${ME.areas.includes('setup') ? '<a class="btn sm" href="#subscription">Enter licence key</a>' : ''}</div>`;
   }
   async function activate(key) {
     await api('license_activate', { key });
