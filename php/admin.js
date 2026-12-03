@@ -103,6 +103,7 @@
     view = list.some(v => v[0] === h) ? h : list[0][0];
     $$('#nav a, #tabbar a').forEach(a => a.classList.toggle('on', a.dataset.v === view));
     $('#title').textContent = viewLabel(view);
+    $('#tsub').textContent = `${new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} · ${ME.cafe}`;
     document.title = `${$('#title').textContent} · ${ME.cafe}`;
     $('#side').classList.remove('open');
     cleanup.forEach(f => f()); cleanup = []; routeGen++;
@@ -133,7 +134,7 @@
     try { ME = await api('me'); } catch { return showLogin(); }
     cur = ME.currency || '₹';
     $('#login').hidden = true; $('#app').hidden = false;
-    $('#cafeName').textContent = ME.cafe; $('#who').textContent = `${ME.user.name} · ${ME.user.role}`;
+    $('#cafeName').textContent = ME.cafe; $('#who').textContent = ME.user.name; $('#whoRole').textContent = ME.user.role; $('#whoAv').textContent = (ME.user.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
     if (ME.license?.locked) return showLicense();
     licBanner(); renderNav(); route(); dropOldDay(); watchOrders();
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -568,7 +569,7 @@
     const w = 600, pad = 26, max = Math.max(1, ...data.map(d => d.value)), bw = (w - pad) / data.length;
     const ticks = [0, .5, 1].map(f => ({ y: h - 18 - f * (h - 34), v: max * f }));
     return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Chart">${ticks.map(t => `<line class="grid-l" x1="${pad}" x2="${w}" y1="${t.y}" y2="${t.y}"/><text x="0" y="${t.y + 3}">${esc(String(fmt(Math.round(t.v))))}</text>`).join('')}
-      ${data.map((d, i) => { const bh = (d.value / max) * (h - 34); const x = pad + i * bw + bw * .18; return `<rect class="bar ${hlLast && i === data.length - 1 ? 'today' : ''}" x="${x}" y="${h - 18 - bh}" width="${bw * .64}" height="${Math.max(bh, d.value ? 2 : 0)}" rx="4"><title>${esc(d.label)}: ${esc(String(fmt(d.value)))}</title></rect>${data.length <= 14 || i % Math.ceil(data.length / 12) === 0 ? `<text x="${x + bw * .32}" y="${h - 4}" text-anchor="middle">${esc(d.label)}</text>` : ''}`; }).join('')}</svg>`;
+      ${data.map((d, i) => { const bh = (d.value / max) * (h - 34); const x = pad + i * bw + bw * .18; return `<rect class="bar ${hlLast && i === data.length - 1 ? 'today' : ''}" x="${x}" y="${h - 18 - bh}" width="${bw * .64}" height="${Math.max(bh, d.value ? 3 : 0)}" rx="${Math.min(7, bw * .2)}"><title>${esc(d.label)}: ${esc(String(fmt(d.value)))}</title></rect>${data.length <= 14 || i % Math.ceil(data.length / 12) === 0 ? `<text x="${x + bw * .32}" y="${h - 4}" text-anchor="middle">${esc(d.label)}</text>` : ''}`; }).join('')}</svg>`;
   }
   const hbars = (entries, fmt) => { const max = Math.max(1, ...entries.map(e => e[1])); return entries.map(([k, v]) => `<div class="hbar"><span>${esc(k)}</span><div class="t"><i style="width:${(v / max) * 100}%"></i></div><span class="num">${esc(fmt(v))}</span></div>`).join('') || '<p class="faint">Nothing yet.</p>'; };
 
@@ -593,40 +594,64 @@
       <ul>${entries.map(([k, v], i) => `<li><i style="background:${PIE[i]}"></i><span>${esc(k)}</span><b class="num">${v}</b></li>`).join('')}</ul></div>`;
   }
   function dashboard() {
+    const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+    const spark = (vals, w = 300, h = 74) => {   // smooth area line of the week's sales
+      if (!vals.length) return '';
+      const max = Math.max(1, ...vals), step = w / Math.max(1, vals.length - 1), pts = vals.map((v, i) => [i * step, h - 6 - (v / max) * (h - 16)]);
+      const line = pts.map((p, i) => i ? `C${pts[i - 1][0] + step / 2},${pts[i - 1][1]} ${p[0] - step / 2},${p[1]} ${p[0]},${p[1]}` : `M${p[0]},${p[1]}`).join(' ');
+      const last = pts[pts.length - 1];
+      return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${line} L${w},${h} L0,${h} Z" fill="url(#pbSpark)"/><path d="${line}" fill="none" stroke="#93c5fd" stroke-width="2.5" vector-effect="non-scaling-stroke"/><circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="#fff" stroke="#3b82f6" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
+    };
+    const stat = (ic, tone, l, v, d, href) => `<${href ? `a href="${href}"` : 'div'} class="mstat ${tone}"><span class="mi">${icon(ic)}</span><span class="ml">${l}</span><span class="mv num">${v}</span><span class="md">${d}</span></${href ? 'a' : 'div'}>`;
     const draw = guard(async () => {
       const d = await api('dashboard');
       const pct = d.yesterday.sales ? Math.round((d.today.sales - d.yesterday.sales) / d.yesterday.sales * 100) : null;
       const hrs = d.hours.map((v, i) => ({ label: i % 3 === 0 ? `${(i % 12) || 12}${i < 12 ? 'a' : 'p'}` : '', value: v })).slice(7, 24);
-      const T = d.tables;
-      $('#view').innerHTML = `<div class="grid">
-        <div class="apps">${appList().map(a => `<a class="app ${a.color}" href="${esc(a.href)}" ${a.ext ? 'target="_blank" rel="noopener"' : ''}><span class="ic">${icon(a.icon)}${a.badge ? `<span class="badge" data-b="${a.key}" hidden></span>` : ''}</span><span class="lb">${esc(a.label)}</span></a>`).join('')}</div>
-        <div class="tstats">
-          <a class="tstat free" href="#floor"><b>${T.free}</b><span>Tables available</span></a>
-          <a class="tstat occ" href="#floor"><b>${T.occupied}</b><span>Occupied</span></a>
-          ${UI().features.cleaning !== false ? `<a class="tstat dirty" href="#floor"><b>${T.cleaning}</b><span>Need cleaning</span></a>` : ''}
-          <a class="tstat wait" href="#tableorders"><b>${d.qr_pending}</b><span>QR orders to confirm</span></a>
+      const T = d.tables, clean = UI().features.cleaning !== false;
+      const tot = Math.max(1, T.free + T.occupied + (clean ? T.cleaning : 0)), seg = n => (n / tot * 100).toFixed(2) + '%';
+      const src = [d.source.qr || 0, d.source.pos || 0], srcT = Math.max(1, src[0] + src[1]);
+      $('#view').innerHTML = `<div class="dash grid">
+        <div class="dash-top">
+          <section class="hero-card">
+            <svg class="hc-corner" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 26V11a6 6 0 0 1 6-6h15" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            <div class="hc-head"><div><div class="hc-greet">${greet()}, ${esc((ME.user.name || '').split(' ')[0])}</div><div class="hc-date">Here's how ${esc(ME.cafe)} is doing today</div></div><span class="live"><i></i>Live</span></div>
+            <div class="hc-body"><div><div class="hc-l">Sales today</div><div class="hc-v num">${money(d.today.sales)}</div>
+              <div class="hc-d">${pct === null ? 'No sales yesterday to compare' : `<span class="delta ${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '↑' : '↓'} ${Math.abs(pct)}%</span> vs yesterday · ${money(d.yesterday.sales)}`}</div></div>
+              <div class="hc-spark">${spark(d.week.map(w => w.sales))}<div class="hc-sl">Last 7 days</div></div></div>
+            <div class="hc-actions">${ME.areas.includes('waiter') ? `<a class="hc-btn go" href="#pos">${icon('plus')} New order</a><a class="hc-btn" href="#floor">${icon('floor')} Tables</a>` : ''}${ME.areas.includes('sales') ? `<a class="hc-btn" href="#reports">${icon('reports')} Reports</a>` : ''}</div>
+          </section>
+          <div class="mstats">
+            ${stat('bills', 'blue', 'Bills paid', d.today.orders, `Yesterday ${d.yesterday.orders}`)}
+            ${stat('reports', 'teal', 'Average bill', money(d.today.avg), 'Per paid bill today')}
+            ${stat('pos', 'amber', 'Pending bills', d.open.orders, `${money(d.open.value)} to collect`, '#bills?open')}
+            ${stat('tableorders', 'rose', 'QR orders', d.qr_pending, d.qr_pending ? 'Waiting to confirm' : 'All confirmed', '#tableorders')}
+          </div>
         </div>
-        <div class="kpis">
-          <div class="kpi hero"><div class="l">Sales today</div><div class="v">${money(d.today.sales)}</div><div class="d">${pct === null ? 'No sales yesterday' : `<span class="${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '▲' : '▼'} ${Math.abs(pct)}%</span> vs yesterday (${money(d.yesterday.sales)})`}</div></div>
-          <div class="kpi"><div class="l">Bills paid</div><div class="v">${d.today.orders}</div><div class="d">Yesterday ${d.yesterday.orders}</div></div>
-          <div class="kpi"><div class="l">Average bill</div><div class="v">${money(d.today.avg)}</div><div class="d">Per paid bill today</div></div>
-          <a class="kpi" href="#bills?open" style="text-decoration:none;color:inherit"><div class="l">Pending bills</div><div class="v">${d.open.orders}</div><div class="d">${money(d.open.value)} still to collect</div></a>
-        </div>
-        <div class="split"><div class="card"><div class="card-h"><h2>Last 7 days</h2><span class="muted">Paid sales per day</span></div>${bars(d.week.map(w => ({ label: new Date(w.day + 'T12:00').toLocaleDateString([], { weekday: 'short' }), value: w.sales })), { fmt: money, hlLast: true })}</div>
-          <div class="card"><div class="card-h"><h2>Top 5 products</h2><span class="muted">Today</span></div>${donut(Object.entries(d.top).slice(0, 5))}</div></div>
+        ${d.flags ? `<a class="alert-strip bad" href="#audit"><b>⚑ ${d.flags}</b><span>thing${d.flags > 1 ? 's' : ''} in today's audit log need${d.flags > 1 ? '' : 's'} a look: cancelled bills, big discounts or a changed UPI ID.</span><em>Open audit log →</em></a>` : ''}
+        <section class="card launch"><div class="card-h"><h2>Quick launch</h2><span class="muted">Your most-used screens</span></div>
+          <div class="apps">${appList().map(a => `<a class="app ${a.color}" href="${esc(a.href)}" ${a.ext ? 'target="_blank" rel="noopener"' : ''}><span class="ic">${icon(a.icon)}${a.badge ? `<span class="badge" data-b="${a.key}" hidden></span>` : ''}</span><span class="lb">${esc(a.label)}</span></a>`).join('')}</div></section>
         <div class="split">
-          <div class="card"><div class="card-h"><h2>Orders by hour</h2><span class="muted">Today</span></div>${bars(hrs, { h: 140 })}</div>
-          <div class="card"><h2>Where orders came from</h2>${hbars([['Guest QR menu', d.source.qr || 0], ['Staff POS', d.source.pos || 0]], v => v + ' orders')}
-            <div class="muted">${d.customers} saved customer${d.customers === 1 ? '' : 's'}</div></div>
+          <div class="card"><div class="card-h"><div><h2>Sales this week</h2><div class="muted">Paid sales per day</div></div><span class="pill-n num">${money(d.week.reduce((s, w) => s + w.sales, 0))}</span></div>${bars(d.week.map(w => ({ label: new Date(w.day + 'T12:00').toLocaleDateString([], { weekday: 'short' }), value: w.sales })), { fmt: money, hlLast: true })}</div>
+          <div class="card floor-now"><div class="card-h"><h2>Floor right now</h2><a class="btn sm" href="#floor">Open tables</a></div>
+            <div class="occ-bar"><i class="f" style="width:${seg(T.free)}"></i><i class="o" style="width:${seg(T.occupied)}"></i>${clean ? `<i class="c" style="width:${seg(T.cleaning)}"></i>` : ''}</div>
+            <div class="occ-leg"><a href="#floor"><i class="f"></i><b class="num">${T.free}</b><span>Available</span></a><a href="#floor"><i class="o"></i><b class="num">${T.occupied}</b><span>Occupied</span></a>${clean ? `<a href="#floor"><i class="c"></i><b class="num">${T.cleaning}</b><span>Cleaning</span></a>` : ''}</div>
+            <div class="src"><div class="muted">Orders today by source</div>
+              <div class="src-row"><span>Guest QR menu</span><div class="t"><i style="width:${src[0] / srcT * 100}%"></i></div><b class="num">${src[0]}</b></div>
+              <div class="src-row"><span>Staff POS</span><div class="t"><i style="width:${src[1] / srcT * 100}%"></i></div><b class="num">${src[1]}</b></div>
+              <div class="faint" style="font-size:12.5px">${d.customers} saved customer${d.customers === 1 ? '' : 's'}</div></div></div>
         </div>
-        ${d.flags ? `<a class="banner bad" href="#audit" style="display:block;text-decoration:none">⚑ ${d.flags} thing${d.flags > 1 ? 's' : ''} in today's audit log need${d.flags > 1 ? '' : 's'} a look (cancelled bills, big discounts, changed UPI…). Open the audit log →</a>` : ''}
-        ${(d.low_ing || []).length ? `<div class="card"><div class="card-h"><h2>Ingredients running low</h2><a class="btn sm" href="#purchases">Record a purchase</a></div><div class="row">${d.low_ing.map(i => `<span class="chip alert">${esc(i.name)} · ${Number(i.stock).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${i.unit}</span>`).join('')}</div></div>` : ''}
-        ${d.low_stock.length ? `<div class="card"><div class="card-h"><h2>Running low</h2><a class="btn sm" href="#stock">Update stock</a></div><div class="row">${d.low_stock.map(i => `<span class="chip alert">${esc(i.name)} · ${i.stock} left</span>`).join('')}</div></div>` : ''}
+        <div class="split">
+          <div class="card"><div class="card-h"><div><h2>Orders by hour</h2><div class="muted">Today · plan staff around the peaks</div></div></div>${bars(hrs, { h: 150 })}</div>
+          <div class="card"><div class="card-h"><div><h2>Top products</h2><div class="muted">Today</div></div></div>${donut(Object.entries(d.top).slice(0, 5))}</div>
+        </div>
+        ${(d.low_ing || []).length || d.low_stock.length ? `<div class="card"><div class="card-h"><h2>Running low</h2><div class="row">${(d.low_ing || []).length ? '<a class="btn sm" href="#purchases">Record a purchase</a>' : ''}${d.low_stock.length ? '<a class="btn sm" href="#stock">Update stock</a>' : ''}</div></div>
+          <div class="row">${(d.low_ing || []).map(i => `<span class="chip alert">${esc(i.name)} · ${Number(i.stock).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${i.unit}</span>`).join('')}${d.low_stock.map(i => `<span class="chip alert">${esc(i.name)} · ${i.stock} left</span>`).join('')}</div></div>` : ''}
       </div>`;
       applyB();
     });
     draw(); every(draw, 30000);
   }
+
 
   // =========================================================== POS
   const posState = { kind: 'dine_in', table: '', order: null, cart: new Map(), cat: '', q: '', phone: '', customer: '', note: '', discType: 'pct', discVal: 0 };

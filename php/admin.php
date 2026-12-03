@@ -42,12 +42,13 @@ try { $s = settings(); } catch (Throwable $e) {   // database down: say so (and 
   <aside class="side" id="side">
     <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 22V11a6 6 0 0 1 6-6h11" fill="none" stroke="#2563eb" stroke-width="5.2" stroke-linecap="butt"/></svg></div><div><b id="cafeName"></b><small><span class="wordmark">PIXBN</span> v<?= h(PB_VERSION) ?><br>by Pixberry</small></div></div>
     <nav class="nav" id="nav"></nav>
-    <div class="foot"><span id="who"></span><button class="btn sm" id="logout" style="background:var(--side-2);color:var(--side-ink);border-color:var(--side-2)">Sign out</button></div>
+    <div class="foot"><div class="me"><span class="av" id="whoAv"></span><div class="me-t"><b id="who"></b><small id="whoRole"></small></div>
+      <button class="me-out" id="logout" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg></button></div></div>
   </aside>
   <div class="main">
     <header class="top"><div class="in">
       <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-      <h1 id="title"></h1>
+      <div class="ttl"><h1 id="title"></h1><div class="tsub" id="tsub"></div></div>
       <button class="kbd-btn" id="palBtn" aria-label="Search and jump (Ctrl+K)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search or jump to…</span><span class="kbd">Ctrl K</span></button>
       <button class="icon-btn" id="themeBtn" aria-label="Switch light / dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     </div></header>
@@ -57,6 +58,11 @@ try { $s = settings(); } catch (Throwable $e) {   // database down: say so (and 
   </div>
 </div>
 <div id="toasts" aria-live="polite"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="pbBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient>
+  <linearGradient id="pbBarSoft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bcd2fb"/><stop offset="1" stop-color="#dbe7fd"/></linearGradient>
+  <linearGradient id="pbSpark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#60a5fa" stop-opacity=".45"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/></linearGradient>
+</defs></svg>
 <iframe id="printFrame" title="Print" style="position:fixed;width:0;height:0;border:0;right:0;bottom:0"></iframe>
 <script src="qrcode.js?v=<?= @filemtime(__DIR__ . '/qrcode.js') ?>"></script>
 <script src="art.js?v=<?= @filemtime(__DIR__ . '/art.js') ?>"></script>
