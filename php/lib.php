@@ -22,7 +22,7 @@ const PB_DEFAULTS = [
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '3.8.0';  // shown in the back office sidebar
+const PB_VERSION = '3.9.0';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -86,15 +86,30 @@ function schema(): array {
            items TEXT NOT NULL, note VARCHAR(200) NOT NULL DEFAULT '', total DECIMAL(10,2) NOT NULL DEFAULT 0, utr VARCHAR(40) NULL UNIQUE, distance_m INT NULL, device VARCHAR(40) NULL,
            status VARCHAR(10) NOT NULL DEFAULT 'pending', reason VARCHAR(120) NOT NULL DEFAULT '', order_id INT NULL, kot INT NULL, decided_by INT NULL,
            created_at DATETIME NOT NULL, decided_at DATETIME NULL, INDEX (status), INDEX (table_label)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // audit log: who cancelled, discounted, changed prices or staff, and when (owners only can read it)
+        "CREATE TABLE IF NOT EXISTS pb_audit (id INT AUTO_INCREMENT PRIMARY KEY, at DATETIME NOT NULL, staff_id INT NULL, staff_name VARCHAR(100) NOT NULL DEFAULT '',
+           action VARCHAR(30) NOT NULL, ref VARCHAR(60) NOT NULL DEFAULT '', detail VARCHAR(300) NOT NULL DEFAULT '', amount DECIMAL(12,2) NULL, flag TINYINT NOT NULL DEFAULT 0,
+           INDEX (at), INDEX (action)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // raw materials (coffee beans, milk, buns …) with stock in their own unit, and the cost of one unit
+        "CREATE TABLE IF NOT EXISTS pb_ingredients (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(60) NOT NULL, unit VARCHAR(6) NOT NULL DEFAULT 'g',
+           stock DECIMAL(14,3) NOT NULL DEFAULT 0, low DECIMAL(14,3) NOT NULL DEFAULT 0, cost DECIMAL(12,4) NOT NULL DEFAULT 0, active TINYINT NOT NULL DEFAULT 1) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // recipe: how much of each ingredient one portion of a dish uses
+        "CREATE TABLE IF NOT EXISTS pb_recipes (item_id INT NOT NULL, ingredient_id INT NOT NULL, qty DECIMAL(12,3) NOT NULL, PRIMARY KEY (item_id, ingredient_id), INDEX (ingredient_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // every change to an ingredient's stock: sale, return, purchase, waste, count
+        "CREATE TABLE IF NOT EXISTS pb_stock_moves (id INT AUTO_INCREMENT PRIMARY KEY, at DATETIME NOT NULL, ingredient_id INT NOT NULL, qty DECIMAL(14,3) NOT NULL,
+           kind VARCHAR(10) NOT NULL, ref VARCHAR(60) NOT NULL DEFAULT '', note VARCHAR(120) NOT NULL DEFAULT '', cost DECIMAL(12,2) NOT NULL DEFAULT 0, staff_id INT NULL,
+           INDEX (ingredient_id, at), INDEX (kind, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS pb_suppliers (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, phone VARCHAR(20) NOT NULL DEFAULT '', gstin VARCHAR(20) NOT NULL DEFAULT '',
+           notes VARCHAR(200) NOT NULL DEFAULT '', active TINYINT NOT NULL DEFAULT 1) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS pb_purchases (id INT AUTO_INCREMENT PRIMARY KEY, supplier_id INT NULL, bill_no VARCHAR(40) NOT NULL DEFAULT '', day DATE NOT NULL, items TEXT NOT NULL,
+           total DECIMAL(12,2) NOT NULL DEFAULT 0, paid TINYINT NOT NULL DEFAULT 0, paid_at DATETIME NULL, note VARCHAR(200) NOT NULL DEFAULT '', staff_id INT NULL, created_at DATETIME NOT NULL,
+           INDEX (day), INDEX (supplier_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
 }
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    $v = (int)(settings()['schema_v'] ?? 1);
-    if ($v >= 11) return;
-    // PIXBN rebrand: cafés still on the old default green menu accent move to the new blue
-    if ($v >= 10) { if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']); save_settings(['schema_v' => 11]); return; }
+    if ((int)(settings()['schema_v'] ?? 1) >= 12) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
@@ -107,7 +122,7 @@ function migrate(): void {
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
-    save_settings(['schema_v' => 11]);
+    save_settings(['schema_v' => 12]);
 }
 
 // ---------- settings ----------
@@ -251,11 +266,40 @@ function price_lines(array $in, int $kot = 1): array {
 }
 /** Take sold quantities out of tracked stock; mark sold out at zero. */
 function deduct_stock(array $lines, int $dir = -1): void {
+    use_ingredients($lines, $dir);
     foreach ($lines as $l) {
         q('UPDATE pb_items SET stock = GREATEST(0, stock + ?) WHERE id = ? AND stock IS NOT NULL', [$dir * $l['qty'], $l['id']]);
         if ($dir < 0) q('UPDATE pb_items SET sold_out = 1 WHERE id = ? AND stock IS NOT NULL AND stock <= 0', [$l['id']]);
         else q('UPDATE pb_items SET sold_out = 0 WHERE id = ? AND stock IS NOT NULL AND stock > 0', [$l['id']]);
     }
+}
+/** Sales take each dish's recipe off ingredient stock (returns put it back). Stock may go below zero: that shows a count is wrong. */
+function use_ingredients(array $lines, int $dir = -1, string $ref = ''): void {
+    $need = [];
+    foreach ($lines as $l) {
+        foreach (q('SELECT ingredient_id, qty FROM pb_recipes WHERE item_id = ?', [(int)($l['id'] ?? 0)])->fetchAll() as $r)
+            $need[(int)$r['ingredient_id']] = ($need[(int)$r['ingredient_id']] ?? 0) + (float)$r['qty'] * (int)$l['qty'];
+    }
+    $uid = staff()['id'] ?? null;
+    foreach ($need as $ing => $qty) {
+        $chg = round($dir * $qty, 3);
+        q('UPDATE pb_ingredients SET stock = stock + ? WHERE id = ?', [$chg, $ing]);
+        q('INSERT INTO pb_stock_moves (at, ingredient_id, qty, kind, ref, staff_id) VALUES (?,?,?,?,?,?)', [now(), $ing, $chg, $dir < 0 ? 'sale' : 'return', $ref, $uid]);
+    }
+}
+/** Cost of one portion of each dish from its recipe (ingredient cost × qty). */
+function dish_costs(): array {
+    $c = [];
+    foreach (q('SELECT r.item_id, SUM(r.qty * i.cost) c FROM pb_recipes r JOIN pb_ingredients i ON i.id = r.ingredient_id GROUP BY r.item_id')->fetchAll() as $r) $c[(int)$r['item_id']] = round((float)$r['c'], 2);
+    return $c;
+}
+/** Write one line to the audit log. $flag = 1 marks something the owner should look at. */
+function audit(string $action, string $ref = '', string $detail = '', ?float $amount = null, int $flag = 0): void {
+    try {
+        $u = staff();
+        q('INSERT INTO pb_audit (at, staff_id, staff_name, action, ref, detail, amount, flag) VALUES (?,?,?,?,?,?,?,?)',
+          [now(), $u['id'] ?? null, $u ? ($u['name'] . ' (' . $u['role'] . ')') : 'Guest / device', mb_substr($action, 0, 30), mb_substr($ref, 0, 60), mb_substr($detail, 0, 300), $amount, $flag]);
+    } catch (Throwable $e) { error_log('[pixbn audit] ' . $e->getMessage()); }
 }
 function clean_phone(string $p): string { $d = preg_replace('/\D/', '', $p); return strlen($d) >= 10 ? substr($d, -10) : ''; }
 /** Update the customer's visits, spend and loyalty points when a bill is paid. */

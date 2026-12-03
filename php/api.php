@@ -221,6 +221,9 @@ function ui_public(): array {
             'pay_methods' => pay_methods(), 'dev_contact' => (string)($u['dev_contact'] ?? ''), 'links' => is_array($u['links'] ?? null) ? $u['links'] : [],
             'print' => is_array($u['print'] ?? null) ? $u['print'] : null];
 }
+function bill_ref(array $o): string { return 'Bill #' . $o['number'] . ' · ' . $o['day']; }
+/** Was any of this bill already sent to the kitchen (so a cancel or removal deserves a look)? */
+function kot_sent(array $o): bool { foreach (kot_map($o) as $k) if (in_array($k['s'] ?? 'new', ['preparing', 'ready', 'served'], true)) return true; return false; }
 function range_days(): array {
     $re = '/^\d{4}-\d{2}-\d{2}$/';
     $to = preg_match($re, (string)($_GET['to'] ?? '')) ? $_GET['to'] : date('Y-m-d');
@@ -412,10 +415,11 @@ case 'login':
     $kU = 'login:u:' . $uname; $kIp = 'login:ip:' . ($_SERVER['REMOTE_ADDR'] ?? '');
     if (attempts($kU, 900) >= 10 || attempts($kIp, 900) >= 40) fail('Too many failed sign-ins. Wait 15 minutes and try again.', 429);
     $u = q('SELECT * FROM pb_staff WHERE username = ? AND active = 1', [$uname])->fetch();
-    if (!$u || !password_verify((string)($b['password'] ?? ''), $u['pass_hash'])) { record_attempt($kU); record_attempt($kIp); fail('Incorrect username or password', 401); }
+    if (!$u || !password_verify((string)($b['password'] ?? ''), $u['pass_hash'])) { record_attempt($kU); record_attempt($kIp); audit('login_failed', $uname, 'Wrong username or password from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'), null, attempts($kU, 900) >= 3 ? 1 : 0); fail('Incorrect username or password', 401); }
     clear_attempts($kU);
     session_regenerate_id(true);
     $_SESSION['uid'] = (int)$u['id']; $_SESSION['csrf'] = token(24);
+    audit('login', $u['username'], 'Signed in from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'));
     out(['ok' => true]);
 
 case 'logout':
@@ -446,6 +450,7 @@ case 'license_end':   // the owner stops the subscription on this site (e.g. caf
     require_staff('setup');
     if (strtoupper(trim((string)($b['confirm'] ?? ''))) !== 'END') fail('Type END to confirm.');
     save_settings(['license_key' => '', 'license_ended' => true]);
+    audit('license_end', '', 'Subscription ended on this website', null, 1);
     out(['ok' => true]);
 
 // ================= Orders: kitchen, POS, counter =================
@@ -505,7 +510,7 @@ case 'order_lines':  // change quantities / remove lines on an unpaid bill
     require_staff('counter');
     $o = order_or_404((int)($b['id'] ?? 0));
     if ($o['paid'] || $o['status'] === 'cancelled') fail('This bill is already closed.', 409);
-    $lines = json_decode($o['items'], true); $qtys = (array)($b['qtys'] ?? []); $keep = [];
+    $lines = json_decode($o['items'], true); $qtys = (array)($b['qtys'] ?? []); $keep = []; $removed = [];
     foreach ($lines as $i => $l) {
         $nq = array_key_exists($i, $qtys) ? max(0, min(50, (int)$qtys[$i])) : $l['qty'];
         if ($nq > $l['qty']) {
@@ -513,12 +518,14 @@ case 'order_lines':  // change quantities / remove lines on an unpaid bill
             if ($it && $it['stock'] !== null && (int)$it['stock'] < $nq - $l['qty']) fail("Only {$it['stock']} more × {$it['name']} in stock.", 409);
         }
         if ($nq !== $l['qty']) deduct_stock([['id' => $l['id'], 'qty' => abs($nq - $l['qty'])]], $nq < $l['qty'] ? 1 : -1);
+        if ($nq < $l['qty']) $removed[] = ($l['qty'] - $nq) . '× ' . $l['name'];
         if ($nq > 0) { $l['qty'] = $nq; $keep[] = $l; }
     }
     if (!$keep) fail('A bill needs at least one item. Cancel the order instead.');
     [$sub, $tax, $total, $disc] = bill(0, (float)$o['discount'], $keep, $o['gst_rate']);
     q('UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, updated_at = ? WHERE id = ?', [json_encode($keep, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, now(), $o['id']]);
     retotal((int)$o['id']);
+    if ($removed) audit('items_removed', bill_ref($o), 'Removed ' . implode(', ', $removed) . ' from ' . $o['table_label'], round((float)$o['total'] - (float)order_or_404((int)$o['id'])['total'], 2), kot_sent($o) ? 1 : 0);
     out(staff_order(order_or_404((int)$o['id'])));
 
 case 'order_gst':   // GST for this one bill: null = normal (per dish), or a rate such as 0, 5, 12, 18
@@ -528,6 +535,7 @@ case 'order_gst':   // GST for this one bill: null = normal (per dish), or a rat
     if ($o['paid'] || $o['status'] === 'cancelled') fail('This bill is already closed.', 409);
     $r = $b['rate'] ?? null; $r = $r === null || $r === '' ? null : max(0, min(40, (float)$r));
     q('UPDATE pb_orders SET gst_rate = ?, updated_at = ? WHERE id = ?', [$r, now(), $o['id']]);
+    audit('gst_changed', bill_ref($o), 'GST for this bill set to ' . ($r === null ? 'normal (per dish)' : $r . '%'), null, $r === 0.0 ? 1 : 0);
     retotal((int)$o['id']);
     out(staff_order(order_or_404((int)$o['id'])));
 
@@ -566,6 +574,8 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, gst_info = ?, paid_at = ?, status = ?, kots = ?, bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
       [$methodLabel, json_encode($pays), $disc, $tax, $total, json_encode((object)$gstBy), now(), kot_status($map), json_encode($map), now(), $o['id']]);
     credit_customer($o['phone'] ?? '', $o['customer'] ?? '', $total);
+    if ($disc > 0) { $pct = (float)$o['sub'] > 0 ? round($disc / (float)$o['sub'] * 100) : 0;
+        audit('discount', bill_ref($o), "Discount of {$pct}% on {$o['table_label']}, bill " . number_format($total, 2), $disc, $pct >= (int)(settings()['audit_disc_pct'] ?? 20) ? 1 : 0); }
     // the guests have left: the table shows "needs cleaning" until a waiter marks it clean
     if ($o['kind'] === 'dine_in') {
         $others = count(open_orders_for($o['table_label']));   // another group still sitting there?
@@ -579,6 +589,7 @@ case 'cancel':
     if ($o['paid']) fail('Paid orders cannot be cancelled here.', 409);
     if ($o['status'] !== 'cancelled') deduct_stock(json_decode($o['items'], true), 1);
     q("UPDATE pb_orders SET status = 'cancelled', updated_at = ? WHERE id = ?", [now(), $o['id']]);
+    if ($o['status'] !== 'cancelled') audit('bill_cancelled', bill_ref($o), 'Cancelled ' . $o['table_label'] . ' · ' . implode(', ', array_map(fn($l) => $l['qty'] . '× ' . $l['name'], json_decode($o['items'], true) ?: [])), (float)$o['total'], kot_sent($o) ? 1 : 0);
     out(['ok' => true]);
 
 case 'waiter_done':
@@ -620,6 +631,8 @@ case 'qr_decide':   // waiter confirms (→ kitchen + bill) or rejects a guest Q
     $n = q("UPDATE pb_qr_orders SET status = 'rejected', reason = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
            [mb_substr(trim((string)($b['reason'] ?? '')), 0, 120), $u['id'], now(), $id])->rowCount();
     if (!$n) fail('This order was already handled.', 409);
+    $qo = q('SELECT table_label, total FROM pb_qr_orders WHERE id = ?', [$id])->fetch();
+    audit('qr_rejected', 'QR order #' . $id, 'Rejected on ' . ($qo['table_label'] ?? '') . (trim((string)($b['reason'] ?? '')) !== '' ? ': ' . trim((string)$b['reason']) : ''), (float)($qo['total'] ?? 0));
     out(['ok' => true]);
 
 case 'table_ack':   // staff saw a cube / phone request on this table: clear it and blink the cube blue
@@ -704,7 +717,10 @@ case 'dashboard':
              return ['total' => count($ts), 'occupied' => $occ, 'cleaning' => $dirty, 'free' => count($ts) - $occ - $dirty];
          })(),
          'qr_pending' => (int)q("SELECT COUNT(*) FROM pb_qr_orders WHERE status = 'pending'")->fetchColumn(),
-         'low_stock' => array_map('item_row', q('SELECT * FROM pb_items WHERE stock IS NOT NULL AND stock <= low_stock ORDER BY stock LIMIT 8')->fetchAll())]);
+         'low_stock' => array_map('item_row', q('SELECT * FROM pb_items WHERE stock IS NOT NULL AND stock <= low_stock ORDER BY stock LIMIT 8')->fetchAll()),
+         'low_ing' => in_array('menu', PB_ROLES[staff()['role']] ?? [], true) ? array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'unit' => $r['unit'], 'stock' => (float)$r['stock']],
+             q('SELECT id, name, unit, stock FROM pb_ingredients WHERE active = 1 AND stock <= low ORDER BY stock / GREATEST(low, 0.001) LIMIT 8')->fetchAll()) : [],
+         'flags' => in_array('setup', PB_ROLES[staff()['role']] ?? [], true) ? (int)q('SELECT COUNT(*) FROM pb_audit WHERE flag = 1 AND at >= ?', [gmdate('Y-m-d H:i:s', strtotime('today'))])->fetchColumn() : 0]);
 
 case 'report':
     require_staff('sales');
@@ -724,6 +740,7 @@ case 'report':
     }
     $paid = array_values(array_filter($rows, fn($o) => $o['paid']));
     $by = ['day' => [], 'item' => [], 'cat' => [], 'method' => [], 'hour' => array_fill(0, 24, 0), 'kind' => [], 'source' => []];
+    $dc = dish_costs(); $foodCost = 0.0; $costed = 0.0;
     foreach ($paid as $o) {
         $by['day'][$o['day']] = ($by['day'][$o['day']] ?? 0) + (float)$o['total'];
         $by['kind'][$o['kind']] = ($by['kind'][$o['kind']] ?? 0) + (float)$o['total'];
@@ -733,13 +750,206 @@ case 'report':
         foreach (json_decode($o['items'], true) as $l) {
             $k = $l['name']; $by['item'][$k] = ['qty' => ($by['item'][$k]['qty'] ?? 0) + $l['qty'], 'sales' => ($by['item'][$k]['sales'] ?? 0) + $l['qty'] * $l['price']];
             $c = $cats[$l['id']] ?? 'Other'; $by['cat'][$c] = ($by['cat'][$c] ?? 0) + $l['qty'] * $l['price'];
+            if (isset($dc[$l['id']])) { $foodCost += $dc[$l['id']] * $l['qty']; $costed += $l['qty'] * $l['price']; $by['item'][$k]['cost'] = round(($by['item'][$k]['cost'] ?? 0) + $dc[$l['id']] * $l['qty'], 2); }
         }
     }
     uasort($by['item'], fn($x, $y) => $y['sales'] <=> $x['sales']); arsort($by['cat']); arsort($by['method']); ksort($by['day']);
     $sumf = fn($k) => round(array_sum(array_map(fn($o) => (float)$o[$k], $paid)), 2);
     out(['from' => $from, 'to' => $to, 'orders' => count($paid), 'gross' => $sumf('total'), 'sub' => $sumf('sub'), 'discount' => $sumf('discount'), 'tax' => $sumf('tax'),
          'avg' => $paid ? round($sumf('total') / count($paid), 2) : 0, 'cancelled' => count(array_filter($rows, fn($o) => $o['status'] === 'cancelled')),
-         'cancelled_value' => round(array_sum(array_map(fn($o) => $o['status'] === 'cancelled' ? (float)$o['total'] : 0, $rows)), 2), 'by' => $by]);
+         'cancelled_value' => round(array_sum(array_map(fn($o) => $o['status'] === 'cancelled' ? (float)$o['total'] : 0, $rows)), 2), 'by' => $by,
+         // recipe costing: food cost of dishes that have a recipe, and the share of sales that is covered
+         'food_cost' => round($foodCost, 2), 'costed_sales' => round($costed, 2),
+         'purchases' => round((float)q('SELECT COALESCE(SUM(total), 0) FROM pb_purchases WHERE day BETWEEN ? AND ?', [$from, $to])->fetchColumn(), 2),
+         'waste' => round((float)q("SELECT COALESCE(SUM(cost), 0) FROM pb_stock_moves WHERE kind = 'waste' AND at >= ? AND at < ?", [gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"))])->fetchColumn(), 2)]);
+
+// ================= Audit log, ingredients & recipes, suppliers & purchases =================
+case 'audit':   // owners only: who did what
+    require_staff('setup');
+    [$from, $to] = range_days();
+    $w = ['at >= ?', 'at < ?']; $p = [gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"))];
+    if (!empty($_GET['action'])) { $w[] = 'action = ?'; $p[] = (string)$_GET['action']; }
+    if (!empty($_GET['staff'])) { $w[] = 'staff_id = ?'; $p[] = (int)$_GET['staff']; }
+    if (!empty($_GET['flag'])) $w[] = 'flag = 1';
+    $rows = q('SELECT * FROM pb_audit WHERE ' . implode(' AND ', $w) . ' ORDER BY id DESC LIMIT 1000', $p)->fetchAll();
+    $sum = [];
+    foreach ($rows as $r) { $k = $r['action']; $sum[$k] = ['n' => ($sum[$k]['n'] ?? 0) + 1, 'amount' => round(($sum[$k]['amount'] ?? 0) + (float)$r['amount'], 2)]; }
+    out(['from' => $from, 'to' => $to, 'rows' => array_map(fn($r) => ['id' => (int)$r['id'], 'at' => $r['at'] . 'Z', 'staff' => $r['staff_name'], 'staff_id' => $r['staff_id'] === null ? null : (int)$r['staff_id'],
+        'action' => $r['action'], 'ref' => $r['ref'], 'detail' => $r['detail'], 'amount' => $r['amount'] === null ? null : (float)$r['amount'], 'flag' => (bool)$r['flag']], $rows),
+        'summary' => $sum, 'staff' => q('SELECT id, name, role FROM pb_staff ORDER BY name')->fetchAll(), 'disc_pct' => (int)(settings()['audit_disc_pct'] ?? 20)]);
+
+case 'audit_settings':
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    save_settings(['audit_disc_pct' => max(1, min(100, (int)($b['disc_pct'] ?? 20)))]);
+    out(['ok' => true]);
+
+case 'ingredients':
+    require_staff('menu');
+    $used = array_column(q('SELECT ingredient_id, COUNT(*) n FROM pb_recipes GROUP BY ingredient_id')->fetchAll(), 'n', 'ingredient_id');
+    $since = gmdate('Y-m-d H:i:s', time() - 7 * 86400);
+    $week = array_column(q("SELECT ingredient_id, -SUM(qty) u FROM pb_stock_moves WHERE kind = 'sale' AND at >= ? GROUP BY ingredient_id", [$since])->fetchAll(), 'u', 'ingredient_id');
+    out(array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'unit' => $r['unit'], 'stock' => (float)$r['stock'], 'low' => (float)$r['low'], 'cost' => (float)$r['cost'],
+        'value' => round(max(0, (float)$r['stock']) * (float)$r['cost'], 2), 'dishes' => (int)($used[$r['id']] ?? 0), 'week_use' => round((float)($week[$r['id']] ?? 0), 3),
+        'days_left' => ($week[$r['id']] ?? 0) > 0 ? round((float)$r['stock'] / ((float)$week[$r['id']] / 7), 1) : null], q('SELECT * FROM pb_ingredients WHERE active = 1 ORDER BY name')->fetchAll()));
+
+case 'ingredient_save':
+    require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    $name = trim(mb_substr((string)($b['name'] ?? ''), 0, 60));
+    if ($name === '') fail('Enter the ingredient name.');
+    $unit = in_array($b['unit'] ?? '', ['g', 'kg', 'ml', 'L', 'pc'], true) ? $b['unit'] : 'g';
+    $low = max(0, (float)($b['low'] ?? 0)); $cost = max(0, round((float)($b['cost'] ?? 0), 4));
+    if (!empty($b['id'])) {
+        q('UPDATE pb_ingredients SET name = ?, unit = ?, low = ?, cost = ? WHERE id = ?', [$name, $unit, $low, $cost, (int)$b['id']]); $id = (int)$b['id'];
+    } else {
+        if (q('SELECT id FROM pb_ingredients WHERE name = ? AND active = 1', [$name])->fetchColumn()) fail('An ingredient with this name already exists.');
+        $st = (float)($b['stock'] ?? 0);
+        q('INSERT INTO pb_ingredients (name, unit, stock, low, cost) VALUES (?,?,?,?,?)', [$name, $unit, $st, $low, $cost]); $id = (int)db()->lastInsertId();
+        if ($st != 0) q("INSERT INTO pb_stock_moves (at, ingredient_id, qty, kind, note, staff_id) VALUES (?,?,?,'count','Opening stock',?)", [now(), $id, $st, staff()['id'] ?? null]);
+    }
+    out(['ok' => true, 'id' => $id]);
+
+case 'ingredient_delete':
+    require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    $id = (int)($b['id'] ?? 0);
+    $n = (int)q('SELECT COUNT(*) FROM pb_recipes WHERE ingredient_id = ?', [$id])->fetchColumn();
+    if ($n && empty($b['force'])) fail("$n dish recipe(s) use this ingredient. Remove it from those recipes first.", 409);
+    q('DELETE FROM pb_recipes WHERE ingredient_id = ?', [$id]);
+    q('UPDATE pb_ingredients SET active = 0 WHERE id = ?', [$id]);
+    out(['ok' => true]);
+
+case 'ingredient_move':   // waste, a stock count, or a manual correction
+    $u = require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    $ing = q('SELECT * FROM pb_ingredients WHERE id = ? AND active = 1', [(int)($b['id'] ?? 0)])->fetch();
+    if (!$ing) fail('Ingredient not found', 404);
+    $kind = in_array($b['kind'] ?? '', ['waste', 'count', 'adjust'], true) ? $b['kind'] : 'adjust';
+    $note = mb_substr(trim((string)($b['note'] ?? '')), 0, 120);
+    $q = (float)($b['qty'] ?? 0);
+    $chg = $kind === 'count' ? round($q - (float)$ing['stock'], 3) : ($kind === 'waste' ? -abs($q) : $q);
+    if ($kind !== 'count' && $q == 0) fail('Enter a quantity.');
+    q('UPDATE pb_ingredients SET stock = stock + ? WHERE id = ?', [$chg, $ing['id']]);
+    q('INSERT INTO pb_stock_moves (at, ingredient_id, qty, kind, note, cost, staff_id) VALUES (?,?,?,?,?,?,?)', [now(), $ing['id'], $chg, $kind, $note, round(abs($chg) * (float)$ing['cost'], 2), $u['id']]);
+    $val = round(abs($chg) * (float)$ing['cost'], 2);
+    if ($kind === 'waste') audit('waste', $ing['name'], 'Wasted ' . abs($chg) . ' ' . $ing['unit'] . ($note !== '' ? " · $note" : ''), $val, $val >= 500 ? 1 : 0);
+    elseif ($chg != 0) audit('stock_' . $kind, $ing['name'], ($kind === 'count' ? 'Counted ' . $q . ' ' . $ing['unit'] . ' (system had ' . (float)$ing['stock'] . ')' : 'Changed by ' . $chg . ' ' . $ing['unit']) . ($note !== '' ? " · $note" : ''), $val, $chg < 0 && $val >= 500 ? 1 : 0);
+    out(['ok' => true, 'change' => $chg]);
+
+case 'ingredient_history':
+    require_staff('menu');
+    $id = (int)($_GET['id'] ?? 0);
+    out(array_map(fn($r) => ['at' => $r['at'] . 'Z', 'qty' => (float)$r['qty'], 'kind' => $r['kind'], 'ref' => $r['ref'], 'note' => $r['note'], 'cost' => (float)$r['cost'], 'staff' => $r['sname']],
+        q('SELECT m.*, s.name sname FROM pb_stock_moves m LEFT JOIN pb_staff s ON s.id = m.staff_id WHERE m.ingredient_id = ? ORDER BY m.id DESC LIMIT 200', [$id])->fetchAll()));
+
+case 'recipes':   // every dish with its recipe, cost per portion and margin
+    require_staff('menu');
+    $rec = [];
+    foreach (q('SELECT r.item_id, r.ingredient_id, r.qty, i.name, i.unit, i.cost FROM pb_recipes r JOIN pb_ingredients i ON i.id = r.ingredient_id AND i.active = 1')->fetchAll() as $r)
+        $rec[(int)$r['item_id']][] = ['ing' => (int)$r['ingredient_id'], 'name' => $r['name'], 'unit' => $r['unit'], 'qty' => (float)$r['qty'], 'cost' => round((float)$r['qty'] * (float)$r['cost'], 2)];
+    out(array_map(function ($it) use ($rec) {
+        $rows = $rec[(int)$it['id']] ?? []; $cost = round(array_sum(array_column($rows, 'cost')), 2); $price = (float)$it['price'];
+        return ['id' => (int)$it['id'], 'name' => $it['name'], 'cat' => $it['cat'], 'price' => $price, 'rows' => $rows, 'cost' => $cost,
+                'margin' => $rows && $price > 0 ? round(($price - $cost) / $price * 100, 1) : null];
+    }, q('SELECT id, name, cat, price FROM pb_items ORDER BY cat, sort, name')->fetchAll()));
+
+case 'recipe_save':
+    require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    $item = (int)($b['item_id'] ?? 0);
+    $nm = q('SELECT name FROM pb_items WHERE id = ?', [$item])->fetchColumn(); if (!$nm) fail('Dish not found', 404);
+    $pdo = db(); $pdo->beginTransaction();
+    q('DELETE FROM pb_recipes WHERE item_id = ?', [$item]);
+    foreach ((array)($b['rows'] ?? []) as $r) {
+        $ing = (int)($r['ing'] ?? 0); $qty = round((float)($r['qty'] ?? 0), 3);
+        if ($qty <= 0 || !q('SELECT 1 FROM pb_ingredients WHERE id = ? AND active = 1', [$ing])->fetchColumn()) continue;
+        q('INSERT INTO pb_recipes (item_id, ingredient_id, qty) VALUES (?,?,?) ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty)', [$item, $ing, $qty]);
+    }
+    $pdo->commit();
+    out(['ok' => true, 'cost' => dish_costs()[$item] ?? 0]);
+
+case 'suppliers':
+    require_staff('menu');
+    $due = array_column(q('SELECT supplier_id, SUM(total) d FROM pb_purchases WHERE paid = 0 GROUP BY supplier_id')->fetchAll(), 'd', 'supplier_id');
+    out(array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'phone' => $r['phone'], 'gstin' => $r['gstin'], 'notes' => $r['notes'], 'due' => round((float)($due[$r['id']] ?? 0), 2)],
+        q('SELECT * FROM pb_suppliers WHERE active = 1 ORDER BY name')->fetchAll()));
+
+case 'supplier_save':
+    require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    $name = trim(mb_substr((string)($b['name'] ?? ''), 0, 80)); if ($name === '') fail('Enter the supplier name.');
+    $v = [$name, clean_phone((string)($b['phone'] ?? '')), strtoupper(mb_substr(trim((string)($b['gstin'] ?? '')), 0, 20)), mb_substr(trim((string)($b['notes'] ?? '')), 0, 200)];
+    if (!empty($b['id'])) { q('UPDATE pb_suppliers SET name = ?, phone = ?, gstin = ?, notes = ? WHERE id = ?', [...$v, (int)$b['id']]); $id = (int)$b['id']; }
+    else { q('INSERT INTO pb_suppliers (name, phone, gstin, notes) VALUES (?,?,?,?)', $v); $id = (int)db()->lastInsertId(); }
+    out(['ok' => true, 'id' => $id]);
+
+case 'supplier_delete':
+    require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    q('UPDATE pb_suppliers SET active = 0 WHERE id = ?', [(int)($b['id'] ?? 0)]);
+    out(['ok' => true]);
+
+case 'purchases':
+    require_staff('menu');
+    [$from, $to] = range_days();
+    $sup = array_column(q('SELECT id, name FROM pb_suppliers')->fetchAll(), 'name', 'id');
+    $rows = q('SELECT p.*, s.name staff FROM pb_purchases p LEFT JOIN pb_staff s ON s.id = p.staff_id WHERE p.day BETWEEN ? AND ? OR p.paid = 0 ORDER BY p.day DESC, p.id DESC LIMIT 500', [$from, $to])->fetchAll();
+    out(['from' => $from, 'to' => $to, 'rows' => array_map(fn($r) => ['id' => (int)$r['id'], 'day' => $r['day'], 'supplier_id' => $r['supplier_id'] === null ? null : (int)$r['supplier_id'],
+        'supplier' => $sup[$r['supplier_id']] ?? 'No supplier', 'bill_no' => $r['bill_no'], 'items' => json_decode($r['items'], true) ?: [], 'total' => (float)$r['total'], 'paid' => (bool)$r['paid'],
+        'note' => $r['note'], 'by' => $r['staff']], $rows),
+        'spent' => round((float)q('SELECT COALESCE(SUM(total), 0) FROM pb_purchases WHERE day BETWEEN ? AND ?', [$from, $to])->fetchColumn(), 2),
+        'due' => round((float)q('SELECT COALESCE(SUM(total), 0) FROM pb_purchases WHERE paid = 0')->fetchColumn(), 2)]);
+
+case 'purchase_save':   // goods received: adds to ingredient stock and updates the average cost
+    $u = require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($b['day'] ?? '')) ? $b['day'] : date('Y-m-d');
+    $sid = !empty($b['supplier_id']) ? (int)$b['supplier_id'] : null;
+    if ($sid && !q('SELECT 1 FROM pb_suppliers WHERE id = ?', [$sid])->fetchColumn()) fail('Supplier not found', 404);
+    $lines = []; $total = 0;
+    $pdo = db(); $pdo->beginTransaction();
+    foreach ((array)($b['items'] ?? []) as $l) {
+        $ing = q('SELECT * FROM pb_ingredients WHERE id = ? AND active = 1', [(int)($l['ing'] ?? 0)])->fetch();
+        $qty = round((float)($l['qty'] ?? 0), 3); $amt = round((float)($l['amount'] ?? 0), 2);
+        if (!$ing || $qty <= 0 || $amt < 0) continue;
+        $old = max(0, (float)$ing['stock']);
+        $avg = $old + $qty > 0 ? (($old * (float)$ing['cost']) + $amt) / ($old + $qty) : $amt / $qty;   // weighted average cost per unit
+        q('UPDATE pb_ingredients SET stock = stock + ?, cost = ? WHERE id = ?', [$qty, round($avg, 4), $ing['id']]);
+        $lines[] = ['ing' => (int)$ing['id'], 'name' => $ing['name'], 'unit' => $ing['unit'], 'qty' => $qty, 'amount' => $amt];
+        $total += $amt;
+    }
+    if (!$lines) fail('Add at least one item with a quantity.');
+    q('INSERT INTO pb_purchases (supplier_id, bill_no, day, items, total, paid, paid_at, note, staff_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [$sid, mb_substr(trim((string)($b['bill_no'] ?? '')), 0, 40), $day, json_encode($lines, JSON_UNESCAPED_UNICODE), round($total, 2), !empty($b['paid']) ? 1 : 0, !empty($b['paid']) ? now() : null,
+       mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $u['id'], now()]);
+    $pid = (int)$pdo->lastInsertId();
+    foreach ($lines as $l) q("INSERT INTO pb_stock_moves (at, ingredient_id, qty, kind, ref, cost, staff_id) VALUES (?,?,?,'purchase',?,?,?)", [now(), $l['ing'], $l['qty'], 'Purchase #' . $pid, $l['amount'], $u['id']]);
+    $pdo->commit();
+    audit('purchase', 'Purchase #' . $pid, count($lines) . ' item(s)' . ($sid ? ' from ' . q('SELECT name FROM pb_suppliers WHERE id = ?', [$sid])->fetchColumn() : '') . (!empty($b['paid']) ? ' · paid' : ' · on credit'), round($total, 2));
+    out(['ok' => true, 'id' => $pid]);
+
+case 'purchase_pay':
+    require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    $pp = q('SELECT * FROM pb_purchases WHERE id = ?', [(int)($b['id'] ?? 0)])->fetch(); if (!$pp) fail('Purchase not found', 404);
+    q('UPDATE pb_purchases SET paid = 1, paid_at = ? WHERE id = ?', [now(), $pp['id']]);
+    audit('supplier_paid', 'Purchase #' . $pp['id'], 'Marked as paid', (float)$pp['total']);
+    out(['ok' => true]);
+
+case 'purchase_delete':   // a wrong entry: takes the stock back off
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $pp = q('SELECT * FROM pb_purchases WHERE id = ?', [(int)($b['id'] ?? 0)])->fetch(); if (!$pp) fail('Purchase not found', 404);
+    $pdo = db(); $pdo->beginTransaction();
+    foreach (json_decode($pp['items'], true) ?: [] as $l) {
+        q('UPDATE pb_ingredients SET stock = stock - ? WHERE id = ?', [$l['qty'], $l['ing']]);
+        q("INSERT INTO pb_stock_moves (at, ingredient_id, qty, kind, ref, note, staff_id) VALUES (?,?,?,'adjust',?,'Purchase deleted',?)", [now(), $l['ing'], -$l['qty'], 'Purchase #' . $pp['id'], staff()['id'] ?? null]);
+    }
+    q('DELETE FROM pb_purchases WHERE id = ?', [$pp['id']]);
+    $pdo->commit();
+    audit('purchase_deleted', 'Purchase #' . $pp['id'], 'Purchase entry deleted; stock taken back off', (float)$pp['total'], 1);
+    out(['ok' => true]);
 
 // ================= Menu & stock =================
 case 'items':
@@ -755,8 +965,11 @@ case 'item_save':
     $igst = ($b['gst'] ?? '') === '' || $b['gst'] === null ? null : max(0, min(40, (float)$b['gst']));   // empty = the shop's normal rate
     $vals = [$name, mb_substr(trim((string)($b['desc'] ?? '')), 0, 200), round($price, 2), mb_substr(trim((string)($b['cat'] ?? '')), 0, 40) ?: 'Menu', $diet,
              $stock === 0 ? 1 : ($stock !== null && $stock > 0 ? 0 : (!empty($b['sold_out']) ? 1 : 0)), $stock, max(0, (int)($b['low_stock'] ?? 5)), $igst];
-    if (!empty($b['id'])) { q('UPDATE pb_items SET name=?, descr=?, price=?, cat=?, diet=?, sold_out=?, stock=?, low_stock=?, gst=? WHERE id=?', [...$vals, (int)$b['id']]); $id = (int)$b['id']; }
-    else { q('INSERT INTO pb_items (name, descr, price, cat, diet, sold_out, stock, low_stock, gst) VALUES (?,?,?,?,?,?,?,?,?)', $vals); $id = (int)db()->lastInsertId(); }
+    if (!empty($b['id'])) {
+        $old = q('SELECT name, price FROM pb_items WHERE id = ?', [(int)$b['id']])->fetch();
+        q('UPDATE pb_items SET name=?, descr=?, price=?, cat=?, diet=?, sold_out=?, stock=?, low_stock=?, gst=? WHERE id=?', [...$vals, (int)$b['id']]); $id = (int)$b['id'];
+        if ($old && abs((float)$old['price'] - round($price, 2)) > 0.001) audit('price_changed', $name, 'Price ₹' . (float)$old['price'] . ' → ₹' . round($price, 2), round($price, 2));
+    } else { q('INSERT INTO pb_items (name, descr, price, cat, diet, sold_out, stock, low_stock, gst) VALUES (?,?,?,?,?,?,?,?,?)', $vals); $id = (int)db()->lastInsertId(); audit('dish_added', $name, 'New dish at ₹' . round($price, 2)); }
     out(item_row(q('SELECT * FROM pb_items WHERE id = ?', [$id])->fetch()));
 
 case 'items_import':  // paste a menu: name, price, category, diet, description — one item per line
@@ -786,13 +999,15 @@ case 'item_soldout':
 case 'stock_set':
     require_staff('menu');
     $st = ($b['stock'] ?? '') === '' || $b['stock'] === null ? null : max(0, (int)$b['stock']);
+    $was = q('SELECT name, stock FROM pb_items WHERE id = ?', [(int)($b['id'] ?? 0)])->fetch();
+    if ($was && $was['stock'] !== null && $st !== null && $st != (int)$was['stock']) audit('dish_stock', $was['name'], "Stock changed {$was['stock']} → $st");
     q('UPDATE pb_items SET stock = ?, sold_out = IF(? IS NOT NULL AND ? <= 0, 1, IF(? IS NOT NULL, 0, sold_out)) WHERE id = ?', [$st, $st, $st, $st, (int)($b['id'] ?? 0)]);
     out(['ok' => true]);
 
 case 'item_delete':
     require_staff('menu');
     $it = q('SELECT photo FROM pb_items WHERE id = ?', [(int)($b['id'] ?? 0)])->fetch();
-    if ($it) { remove_upload($it['photo']); q('DELETE FROM pb_items WHERE id = ?', [(int)$b['id']]); }
+    if ($it) { $nm = q('SELECT name FROM pb_items WHERE id = ?', [(int)$b['id']])->fetchColumn(); remove_upload($it['photo']); q('DELETE FROM pb_items WHERE id = ?', [(int)$b['id']]); q('DELETE FROM pb_recipes WHERE item_id = ?', [(int)$b['id']]); audit('dish_deleted', (string)$nm, 'Dish removed from the menu'); }
     out(['ok' => true]);
 
 case 'item_photo':
@@ -891,6 +1106,7 @@ case 'table_regen':   // a new QR code stops the printed one working, so it need
         if (!password_verify((string)($b['passcode'] ?? ''), $hash)) { record_attempt('devpass'); fail('Wrong developer passcode.', 403); }
     }
     q('UPDATE pb_tables SET token = ? WHERE id = ?', [token(), (int)($b['id'] ?? 0)]);
+    audit('qr_regenerated', (string)q('SELECT label FROM pb_tables WHERE id = ?', [(int)($b['id'] ?? 0)])->fetchColumn(), 'New QR code made; the printed one stops working');
     out(['ok' => true]);
 
 // ================= Setup =================
@@ -918,7 +1134,11 @@ case 'settings_save':
     if (isset($b['geofence'])) $p['geofence'] = (bool)$b['geofence'];
     if (isset($b['gst_on'])) $p['gst_on'] = (bool)$b['gst_on'];
     if (isset($b['gst_mode'])) $p['gst_mode'] = $b['gst_mode'] === 'inclusive' ? 'inclusive' : 'exclusive';
+    $before = settings(); $ch = [];
+    foreach (['upi_id' => 'UPI ID', 'gstin' => 'GSTIN', 'gst' => 'GST %', 'gst_on' => 'GST on bills', 'gst_mode' => 'GST mode', 'cafe_name' => 'Café name'] as $k => $lbl)
+        if (array_key_exists($k, $p) && (string)json_encode($p[$k]) !== (string)json_encode($before[$k] ?? null)) $ch[$k] = "$lbl: " . var_export($before[$k] ?? '', true) . ' → ' . var_export($p[$k], true);
     save_settings($p);
+    if ($ch) audit('settings_changed', 'Setup', implode(' · ', $ch), null, isset($ch['upi_id']) ? 1 : 0);   // a changed UPI ID sends guests' money elsewhere
     out(['ok' => true]);
 
 case 'geofence_test':
@@ -940,12 +1160,13 @@ case 'staff':
 case 'staff_delete':   // remove a staff login for good (their past bills stay)
     $me = require_staff('setup');
     if ($method !== 'POST') fail('POST only', 405);
-    $u = q('SELECT id, role, active FROM pb_staff WHERE id = ?', [(int)($b['id'] ?? 0)])->fetch();
+    $u = q('SELECT id, name, username, role, active FROM pb_staff WHERE id = ?', [(int)($b['id'] ?? 0)])->fetch();
     if (!$u) fail('Staff login not found', 404);
     if ((int)$u['id'] === (int)$me['id']) fail("You can't remove your own login.");
     if ($u['role'] === 'developer' && $me['role'] !== 'developer') fail('Developer logins can only be removed by the developer.', 403);
     if ($u['role'] === 'admin' && $u['active'] && (int)q("SELECT COUNT(*) FROM pb_staff WHERE role = 'admin' AND active = 1")->fetchColumn() <= 1) fail('Keep at least one admin login.');
     q('DELETE FROM pb_staff WHERE id = ?', [$u['id']]);   // they are signed out on their next click
+    audit('staff_removed', $u['username'], $u['name'] . ' (' . $u['role'] . ') removed', null, 1);
     out(['ok' => true]);
 
 case 'staff_save':
@@ -961,14 +1182,21 @@ case 'staff_save':
     if (!empty($b['id'])) {
         $id = (int)$b['id']; $active = !empty($b['active']) ? 1 : 0;
         if ($id === (int)$me['id'] && ($active === 0 || $role !== $me['role'])) fail("You can't remove your own access.");
+        $was = q('SELECT username, role, active FROM pb_staff WHERE id = ?', [$id])->fetch();
         q('UPDATE pb_staff SET name = ?, role = ?, active = ? WHERE id = ?', [$name, $role, $active, $id]);
         if ($pw !== '') { if (strlen($pw) < 8) fail('Password must be at least 8 characters'); q('UPDATE pb_staff SET pass_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $id]); }
+        $ch = [];
+        if ($was && $was['role'] !== $role) $ch[] = "role {$was['role']} → $role";
+        if ($was && (int)$was['active'] !== $active) $ch[] = $active ? 'switched on' : 'switched off';
+        if ($pw !== '') $ch[] = 'password reset';
+        if ($ch) audit('staff_changed', (string)($was['username'] ?? ''), $name . ': ' . implode(', ', $ch), null, $was && $was['role'] !== $role ? 1 : 0);
     } else {
         $user = trim((string)($b['username'] ?? ''));
         if (!preg_match('/^[A-Za-z0-9_.-]{3,40}$/', $user)) fail('Username: 3–40 letters, numbers, dots, dashes or underscores');
         if (strlen($pw) < 8) fail('Password must be at least 8 characters');
         if (q('SELECT id FROM pb_staff WHERE username = ?', [$user])->fetch()) fail('That username is taken');
         q('INSERT INTO pb_staff (username, name, pass_hash, role) VALUES (?,?,?,?)', [$user, $name, password_hash($pw, PASSWORD_DEFAULT), $role]);
+        audit('staff_added', $user, "$name added as $role");
     }
     out(['ok' => true]);
 
@@ -1036,7 +1264,7 @@ PS;
 case 'ui_save':
     require_staff('dev');
     if ($method !== 'POST') fail('POST only', 405);
-    $views = ['dashboard', 'pos', 'tableorders', 'floor', 'kitchen', 'bills', 'menu', 'stock', 'customers', 'qr', 'printers', 'reports', 'import', 'setup', 'apps', 'subscription'];
+    $views = ['dashboard', 'pos', 'tableorders', 'floor', 'kitchen', 'bills', 'menu', 'stock', 'inventory', 'purchases', 'customers', 'qr', 'printers', 'reports', 'audit', 'import', 'setup', 'apps', 'subscription'];
     $roles = array_keys(PB_ROLES);
     $nav = [];
     foreach ((array)($b['nav'] ?? []) as $k => $v) {

@@ -14,8 +14,9 @@
   const ago = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
   const kindLabel = k => ({ dine_in: 'Dine-in', takeaway: 'Takeaway', delivery: 'Delivery' }[k] || k);
 
+  let routeGen = 0;   // bumps on every screen change: data that arrives for an earlier screen is dropped
   async function api(a, body, { form, query = '' } = {}) {
-    const opt = { credentials: 'same-origin', headers: {} };
+    const opt = { credentials: 'same-origin', headers: {} }, gen = routeGen;
     if (body || form) { opt.method = 'POST'; opt.headers['X-CSRF'] = ME?.csrf || ''; if (form) opt.body = form; else { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); } }
     let r;
     try { r = await fetch(`api.php?a=${a}${query}`, opt); } catch { throw new Error("Can't reach the server. Check your internet connection."); }
@@ -23,9 +24,10 @@
     if (r.status === 401 && a !== 'login' && a !== 'me') { showLogin(); throw new Error('Please sign in again.'); }
     if (r.status === 402 && d.license) { if (ME) ME.license = d.license; showLicense(); throw new Error(d.error); }
     if (!r.ok) throw Object.assign(new Error(d.error || 'Request failed'), { status: r.status });
+    if (!body && !form && a !== 'me' && gen !== routeGen) throw Object.assign(new Error('stale'), { stale: true });   // only reads; saves always finish
     return d;
   }
-  const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, 'bad'); } };
+  const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { if (!e.stale) toast(e.message, 'bad'); } };
 
   // ---------- icons ----------
   const P = {
@@ -36,6 +38,9 @@
     bills: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h10"/>',
     stock: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    inventory: '<path d="M9 3h6M10 3v5L5 19a1.5 1.5 0 0 0 1.4 2h11.2a1.5 1.5 0 0 0 1.4-2L14 8V3"/><path d="M7.5 14h9"/>',
+    purchases: '<path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 8H6"/><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/>',
+    audit: '<path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
     customers: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3"/>',
     reports: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
@@ -65,11 +70,11 @@
   const VIEWS = [
     ['dashboard', 'Home', 'sales', 'Run'], ['tableorders', 'Table orders', 'waiter', 'Run'], ['pos', 'Take order / POS', 'waiter', 'Run'], ['floor', 'Tables', 'waiter', 'Run'],
     ['kitchen', 'Kitchen', 'kitchen', 'Run'], ['bills', 'Bills & history', 'counter', 'Run'],
-    ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'], ['printers', 'Printer setup', 'kitchen', 'Manage'],
-    ['reports', 'Reports', 'sales', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['apps', 'Download app', 'kitchen', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
+    ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['inventory', 'Ingredients & recipes', 'menu', 'Manage'], ['purchases', 'Purchases', 'menu', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'], ['printers', 'Printer setup', 'kitchen', 'Manage'],
+    ['reports', 'Reports', 'sales', 'Grow'], ['audit', 'Audit log', 'setup', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['apps', 'Download app', 'kitchen', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
     ['customize', 'Customize', 'dev', 'Developer'],
   ];
-  const APP_COLORS = { pos: 'coral', tableorders: 'teal', floor: 'violet', kitchen: 'amber', bills: 'pink', reports: 'rose', menu: 'green', customers: 'sky', qr: 'indigo', stock: 'olive', import: 'teal', setup: 'slate', dashboard: 'violet', subscription: 'slate', customize: 'slate' };
+  const APP_COLORS = { pos: 'coral', tableorders: 'teal', floor: 'violet', kitchen: 'amber', bills: 'pink', reports: 'rose', menu: 'green', customers: 'sky', qr: 'indigo', stock: 'olive', inventory: 'green', purchases: 'amber', audit: 'slate', import: 'teal', setup: 'slate', dashboard: 'violet', subscription: 'slate', customize: 'slate' };
   let view = null, cleanup = [];
   const UI = () => ME.ui || { nav: {}, features: {}, pay_methods: ['Cash', 'UPI', 'Card'], links: [] };
   const isDev = () => ME.user.role === 'developer';
@@ -100,10 +105,10 @@
     $('#title').textContent = viewLabel(view);
     document.title = `${$('#title').textContent} · ${ME.cafe}`;
     $('#side').classList.remove('open');
-    cleanup.forEach(f => f()); cleanup = [];
+    cleanup.forEach(f => f()); cleanup = []; routeGen++;
     $$('.overlay').forEach(o => o.remove());   // a pop-up from the last screen never stays over the new one
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
-    ({ dashboard, tableorders, pos, floor, kitchen, bills, menu, stock, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
+    ({ dashboard, tableorders, pos, floor, kitchen, bills, menu, stock, inventory, purchases, audit, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
@@ -614,6 +619,8 @@
           <div class="card"><h2>Where orders came from</h2>${hbars([['Guest QR menu', d.source.qr || 0], ['Staff POS', d.source.pos || 0]], v => v + ' orders')}
             <div class="muted">${d.customers} saved customer${d.customers === 1 ? '' : 's'}</div></div>
         </div>
+        ${d.flags ? `<a class="banner bad" href="#audit" style="display:block;text-decoration:none">⚑ ${d.flags} thing${d.flags > 1 ? 's' : ''} in today's audit log need${d.flags > 1 ? '' : 's'} a look (cancelled bills, big discounts, changed UPI…). Open the audit log →</a>` : ''}
+        ${(d.low_ing || []).length ? `<div class="card"><div class="card-h"><h2>Ingredients running low</h2><a class="btn sm" href="#purchases">Record a purchase</a></div><div class="row">${d.low_ing.map(i => `<span class="chip alert">${esc(i.name)} · ${Number(i.stock).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${i.unit}</span>`).join('')}</div></div>` : ''}
         ${d.low_stock.length ? `<div class="card"><div class="card-h"><h2>Running low</h2><a class="btn sm" href="#stock">Update stock</a></div><div class="row">${d.low_stock.map(i => `<span class="chip alert">${esc(i.name)} · ${i.stock} left</span>`).join('')}</div></div>` : ''}
       </div>`;
       applyB();
@@ -1038,6 +1045,199 @@
     draw();
   }
 
+  // =========================================================== INGREDIENTS & RECIPES
+  // cost is stored per base unit (1 g, 1 ml, 1 pc …) but typed per kg / litre / piece, which is how suppliers quote it
+  const BIG = { g: ['kg', 1000], ml: ['L', 1000], kg: ['kg', 1], L: ['L', 1], pc: ['piece', 1] };
+  const perBig = i => (i.cost || 0) * BIG[i.unit][1];
+  const qtyTxt = (q, u) => `${Number(q).toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${u}`;
+  function inventory() {
+    const tab = new URLSearchParams(location.hash.split('?')[1] || '').get('t') || 'ing';
+    $('#view').innerHTML = `<div class="grid"><div class="card"><div class="row"><div class="seg" id="invTab"><button data-t="ing" class="${tab === 'ing' ? 'on' : ''}">Ingredients</button><button data-t="rec" class="${tab === 'rec' ? 'on' : ''}">Recipes & food cost</button></div>
+      <span class="grow"></span><button class="btn violet" id="ingNew">${icon('plus')} Add ingredient</button></div></div><div id="iv" class="grid"></div></div>`;
+    $$('#invTab button').forEach(b => b.onclick = () => { location.hash = 'inventory?t=' + b.dataset.t; });
+    let ING = [];
+    const ingForm = (i = null) => {
+      const m = modal(`<h2>${i ? 'Edit ingredient' : 'Add ingredient'}</h2><div class="grid">
+        <label>Name<input id="inN" maxlength="60" placeholder="e.g. Milk, Coffee beans, Burger bun" value="${esc(i?.name || '')}"></label>
+        <div class="g2"><label>Unit<select id="inU">${['g', 'ml', 'pc', 'kg', 'L'].map(u => `<option value="${u}" ${i?.unit === u ? 'selected' : ''}>${{ g: 'grams (g)', ml: 'millilitres (ml)', pc: 'pieces', kg: 'kilograms (kg)', L: 'litres (L)' }[u]}</option>`).join('')}</select></label>
+          <label><span id="inCl">Cost per kg (₹)</span><input id="inC" type="number" min="0" step="0.01" value="${i ? +perBig(i).toFixed(2) : ''}" placeholder="what you pay"></label></div>
+        <div class="g2">${i ? '' : `<label>Stock now<input id="inS" type="number" step="any" placeholder="0"></label>`}<label>Warn me below<input id="inL" type="number" min="0" step="any" value="${i ? i.low : ''}" placeholder="e.g. 2000"></label></div>
+        <p class="hint">Use small units (g, ml) for things measured in recipes. A cappuccino might use 18 g coffee and 150 ml milk.</p>
+        <div class="row"><button class="btn primary" id="inSave">Save</button>${i ? `<button class="btn ghost danger" id="inDel">Remove</button>` : ''}<span class="grow"></span><button class="btn" data-close>Close</button></div></div>`);
+      const lbl = () => { const u = $('#inU', m.el).value; $('#inCl', m.el).textContent = `Cost per ${BIG[u][0]} (₹)`; $$('#inS, #inL', m.el).forEach(x => x.placeholder = u === 'pc' ? 'pieces' : u); };
+      $('#inU', m.el).onchange = lbl; lbl();
+      $('#inSave', m.el).onclick = guard(async () => {
+        const u = $('#inU', m.el).value;
+        await api('ingredient_save', { id: i?.id || null, name: $('#inN', m.el).value, unit: u, cost: (Number($('#inC', m.el).value) || 0) / BIG[u][1], low: Number($('#inL', m.el).value) || 0, stock: Number($('#inS', m.el)?.value) || 0 });
+        m.close(); toast('Saved'); draw();
+      });
+      if (i) $('#inDel', m.el).onclick = guard(async () => { if (!confirm(`Remove ${i.name}?`)) return; await api('ingredient_delete', { id: i.id }); m.close(); draw(); });
+    };
+    const moveForm = (i, kind) => {
+      const t = { waste: ['Record waste', 'How much was thrown away?', 'e.g. milk spoiled, dropped tray'], count: ['Stock count', 'How much is there now (counted)?', 'e.g. weekly count'], adjust: ['Add or remove', 'Change (+ or −)', 'reason'] }[kind];
+      const m = modal(`<h2>${t[0]}: ${esc(i.name)}</h2><div class="grid"><p class="muted">The system has <b>${qtyTxt(i.stock, i.unit)}</b>.</p>
+        <label>${t[1]} (${i.unit})<input id="mvQ" type="number" step="any" ${kind === 'count' ? `value="${i.stock}"` : ''}></label><label>Note<input id="mvN" maxlength="120" placeholder="${t[2]}"></label>
+        <div class="row"><button class="btn primary" id="mvSave">Save</button><span class="grow"></span><button class="btn" data-close>Close</button></div></div>`);
+      $('#mvQ', m.el).focus();
+      $('#mvSave', m.el).onclick = guard(async () => { const r = await api('ingredient_move', { id: i.id, kind, qty: Number($('#mvQ', m.el).value), note: $('#mvN', m.el).value }); m.close(); toast(kind === 'count' ? `Stock set · difference ${qtyTxt(r.change, i.unit)}` : 'Saved'); draw(); });
+    };
+    const history = guard(async i => {
+      const h = await api('ingredient_history', null, { query: '&id=' + i.id });
+      const K = { sale: 'Sold', return: 'Returned', purchase: 'Purchase', waste: 'Waste', count: 'Count', adjust: 'Change' };
+      modal(`<div class="card-h"><h2>${esc(i.name)} · history</h2><button class="btn" data-close>Close</button></div><div class="tbl"><table><thead><tr><th>When</th><th>What</th><th class="r">Change</th><th>By</th><th>Note</th></tr></thead><tbody>
+        ${h.map(r => `<tr><td>${fmtDate(r.at)}</td><td>${K[r.kind] || r.kind}${r.ref ? ` <span class="faint">${esc(r.ref)}</span>` : ''}</td><td class="r num" style="color:${r.qty < 0 ? 'var(--bad)' : 'var(--ok)'}">${r.qty > 0 ? '+' : ''}${qtyTxt(r.qty, i.unit)}</td><td>${esc(r.staff || '')}</td><td>${esc(r.note)}</td></tr>`).join('') || '<tr><td colspan="5" class="faint">Nothing yet.</td></tr>'}</tbody></table></div>`, { wide: true });
+    });
+    const recipeForm = (d) => {
+      let rows = d.rows.map(r => ({ ing: r.ing, qty: r.qty }));
+      const m = modal(`<h2>Recipe: ${esc(d.name)}</h2><p class="muted">What one portion uses. Each sale takes this off ingredient stock.</p><div id="rcR" class="grid"></div>
+        <div class="row"><button class="btn sm" id="rcAdd">${icon('plus')} Add ingredient</button><span class="grow"></span><span id="rcT"></span></div>
+        <div class="row" style="margin-top:12px"><button class="btn primary" id="rcSave">Save recipe</button><span class="grow"></span><button class="btn" data-close>Close</button></div>`, { wide: true });
+      const paint = () => {
+        $('#rcR', m.el).innerHTML = rows.map((r, k) => { const i = ING.find(x => x.id === r.ing);
+          return `<div class="row" style="flex-wrap:nowrap"><select data-ri="${k}" style="flex:2">${ING.map(x => `<option value="${x.id}" ${x.id === r.ing ? 'selected' : ''}>${esc(x.name)} (${x.unit})</option>`).join('')}</select>
+            <input data-rq="${k}" type="number" min="0" step="any" value="${r.qty || ''}" placeholder="qty" style="width:110px"><span class="muted" style="width:90px">${i ? i.unit + ' · ' + money2((r.qty || 0) * i.cost) : ''}</span><button class="btn sm ghost" data-rx="${k}" aria-label="Remove">✕</button></div>`; }).join('') || '<p class="faint">No ingredients yet.</p>';
+        const cost = rows.reduce((s, r) => s + (r.qty || 0) * (ING.find(x => x.id === r.ing)?.cost || 0), 0);
+        $('#rcT', m.el).innerHTML = `Cost <b>${money2(cost)}</b> · price ${money(d.price)} · margin <b>${d.price ? Math.round((d.price - cost) / d.price * 100) : 0}%</b>`;
+        $$('[data-ri]', m.el).forEach(s => s.onchange = () => { rows[s.dataset.ri].ing = Number(s.value); paint(); });
+        $$('[data-rq]', m.el).forEach(s => s.oninput = () => { rows[s.dataset.rq].qty = Number(s.value); const c = rows.reduce((t, r) => t + (r.qty || 0) * (ING.find(x => x.id === r.ing)?.cost || 0), 0); $('#rcT', m.el).innerHTML = `Cost <b>${money2(c)}</b> · price ${money(d.price)} · margin <b>${d.price ? Math.round((d.price - c) / d.price * 100) : 0}%</b>`; });
+        $$('[data-rx]', m.el).forEach(s => s.onclick = () => { rows.splice(Number(s.dataset.rx), 1); paint(); });
+      };
+      $('#rcAdd', m.el).onclick = () => { if (!ING.length) return toast('Add ingredients first (Ingredients tab).', 'bad'); rows.push({ ing: ING[0].id, qty: 0 }); paint(); $$('[data-rq]', m.el).at(-1)?.focus(); };
+      $('#rcSave', m.el).onclick = guard(async () => { await api('recipe_save', { item_id: d.id, rows }); m.close(); toast('Recipe saved'); draw(); });
+      paint();
+    };
+    const draw = guard(async () => {
+      ING = await api('ingredients');
+      if (tab === 'ing') {
+        const low = ING.filter(i => i.stock <= i.low), value = ING.reduce((s, i) => s + i.value, 0);
+        $('#iv').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Ingredients</div><div class="v">${ING.length}</div></div><div class="kpi"><div class="l">Stock value</div><div class="v">${money(value)}</div></div>
+          <div class="kpi"><div class="l">Running low</div><div class="v" style="color:${low.length ? 'var(--bad)' : 'inherit'}">${low.length}</div></div></div>
+          <div class="card">${ING.length ? `<div class="tbl"><table><thead><tr><th>Ingredient</th><th class="r">In stock</th><th class="r">Cost</th><th class="r">Value</th><th class="r">Lasts</th><th></th></tr></thead><tbody>${ING.map(i => `<tr>
+            <td><b>${esc(i.name)}</b> ${i.stock <= i.low ? '<span class="chip alert">Low</span>' : ''} ${i.dishes ? `<span class="faint">· in ${i.dishes} dish${i.dishes > 1 ? 'es' : ''}</span>` : '<span class="faint">· no recipe uses it</span>'}</td>
+            <td class="r num" style="${i.stock < 0 ? 'color:var(--bad)' : ''}">${qtyTxt(i.stock, i.unit)}</td><td class="r num">${money2(perBig(i))}/${BIG[i.unit][0]}</td><td class="r num">${money(i.value)}</td>
+            <td class="r">${i.days_left === null ? '<span class="faint">–</span>' : i.days_left <= 2 ? `<span class="chip alert">${i.days_left} days</span>` : i.days_left + ' days'}</td>
+            <td class="r"><div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><button class="btn sm" data-w="${i.id}">Waste</button><button class="btn sm" data-c="${i.id}">Count</button><button class="btn sm ghost" data-h="${i.id}">History</button><button class="btn sm ghost" data-e="${i.id}">Edit</button></div></td></tr>`).join('')}</tbody></table></div>
+            <p class="hint">"Lasts" is worked out from the last 7 days of sales. Purchases add stock (Purchases screen); sales take it off by recipe.</p>`
+            : `<div class="empty">No ingredients yet. Add what you buy (milk, coffee, buns, cheese…), then give each dish a recipe in <b>Recipes & food cost</b>.</div>`}</div>`;
+        const by = id => ING.find(i => i.id === Number(id));
+        $$('[data-w]').forEach(b => b.onclick = () => moveForm(by(b.dataset.w), 'waste'));
+        $$('[data-c]').forEach(b => b.onclick = () => moveForm(by(b.dataset.c), 'count'));
+        $$('[data-h]').forEach(b => b.onclick = () => history(by(b.dataset.h)));
+        $$('[data-e]').forEach(b => b.onclick = () => ingForm(by(b.dataset.e)));
+      } else {
+        const R = await api('recipes'), withR = R.filter(d => d.rows.length);
+        const tot = withR.reduce((a, d) => [a[0] + d.cost, a[1] + d.price], [0, 0]);
+        const mchip = m => m === null ? '<span class="faint">no recipe</span>' : `<span class="chip ${m >= 65 ? 'ok' : m >= 50 ? 'warn' : 'alert'}">${m}%</span>`;
+        $('#iv').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Dishes with a recipe</div><div class="v">${withR.length} / ${R.length}</div></div>
+          <div class="kpi"><div class="l">Average food cost</div><div class="v">${tot[1] ? Math.round(tot[0] / tot[1] * 100) : 0}%</div><div class="d">Cafés usually aim for 25–35%</div></div>
+          <div class="kpi"><div class="l">Low-margin dishes</div><div class="v">${withR.filter(d => d.margin < 50).length}</div><div class="d">margin under 50%</div></div></div>
+          <div class="card"><div class="tbl"><table><thead><tr><th>Dish</th><th>Recipe</th><th class="r">Price</th><th class="r">Cost</th><th class="r">Margin</th><th></th></tr></thead><tbody>${R.map(d => `<tr>
+            <td><b>${esc(d.name)}</b> <span class="faint">${esc(d.cat)}</span></td><td class="muted" style="max-width:340px">${d.rows.map(r => `${esc(r.name)} ${qtyTxt(r.qty, r.unit)}`).join(', ') || '–'}</td>
+            <td class="r num">${money(d.price)}</td><td class="r num">${d.rows.length ? money2(d.cost) : ''}</td><td class="r">${mchip(d.margin)}</td><td class="r"><button class="btn sm" data-r="${d.id}">${d.rows.length ? 'Edit' : 'Add'} recipe</button></td></tr>`).join('')}</tbody></table></div></div>`;
+        $$('[data-r]').forEach(b => b.onclick = () => recipeForm(R.find(d => d.id === Number(b.dataset.r))));
+      }
+    });
+    $('#ingNew').onclick = () => ingForm();
+    draw();
+  }
+
+  // =========================================================== PURCHASES & SUPPLIERS
+  function purchases() {
+    const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const td = new Date(ME.today + 'T12:00');
+    $('#view').innerHTML = `<div class="grid"><div class="card"><div class="row"><div class="seg" id="puR"><button data-d="7">7 days</button><button data-d="30" class="on">30 days</button><button data-d="90">90 days</button></div>
+      <span class="grow"></span><button class="btn" id="puSup">${icon('customers')} Suppliers</button><button class="btn violet" id="puNew">${icon('plus')} New purchase</button></div></div><div id="pv" class="grid"></div></div>`;
+    let days = 30, SUP = [], ING = [];
+    const supForm = () => {
+      const m = modal(`<div class="card-h"><h2>Suppliers</h2><button class="btn" data-close>Close</button></div><div id="spL"></div>
+        <h3>Add / edit</h3><input type="hidden" id="spI"><div class="g2"><label>Name<input id="spN" maxlength="80"></label><label>Phone<input id="spP" inputmode="tel"></label></div>
+        <div class="g2"><label>GSTIN<input id="spG" maxlength="20"></label><label>Notes<input id="spO" maxlength="200" placeholder="what they supply, credit days"></label></div>
+        <div class="row"><button class="btn primary" id="spS">Save supplier</button><button class="btn ghost" id="spC">Clear</button></div>`, { wide: true });
+      const list = () => { $('#spL', m.el).innerHTML = SUP.length ? `<div class="tbl"><table><thead><tr><th>Supplier</th><th>Phone</th><th class="r">Due</th><th></th></tr></thead><tbody>${SUP.map(s => `<tr><td><b>${esc(s.name)}</b> <span class="faint">${esc(s.notes)}</span></td><td>${esc(s.phone)}</td>
+          <td class="r num" style="${s.due ? 'color:var(--bad);font-weight:700' : ''}">${s.due ? money(s.due) : '–'}</td><td class="r"><button class="btn sm ghost" data-se="${s.id}">Edit</button><button class="btn sm ghost" data-sd="${s.id}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="faint">No suppliers yet.</p>';
+        $$('[data-se]', m.el).forEach(b => b.onclick = () => { const s = SUP.find(x => x.id === Number(b.dataset.se)); $('#spI', m.el).value = s.id; $('#spN', m.el).value = s.name; $('#spP', m.el).value = s.phone; $('#spG', m.el).value = s.gstin; $('#spO', m.el).value = s.notes; });
+        $$('[data-sd]', m.el).forEach(b => b.onclick = guard(async () => { if (!confirm('Remove this supplier? Their past purchases stay.')) return; await api('supplier_delete', { id: Number(b.dataset.sd) }); SUP = await api('suppliers'); list(); })); };
+      const clear = () => $$('#spI, #spN, #spP, #spG, #spO', m.el).forEach(x => x.value = '');
+      $('#spC', m.el).onclick = clear;
+      $('#spS', m.el).onclick = guard(async () => { await api('supplier_save', { id: Number($('#spI', m.el).value) || null, name: $('#spN', m.el).value, phone: $('#spP', m.el).value, gstin: $('#spG', m.el).value, notes: $('#spO', m.el).value }); clear(); SUP = await api('suppliers'); list(); toast('Supplier saved'); });
+      list();
+    };
+    const buyForm = () => {
+      if (!ING.length) return toast('Add your ingredients first (Ingredients & recipes).', 'bad');
+      let rows = [{ ing: ING[0].id, qty: '', amount: '' }];
+      const m = modal(`<h2>New purchase</h2><div class="g3"><label>Supplier<select id="buS"><option value="">No supplier</option>${SUP.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
+        <label>Bill no.<input id="buB" maxlength="40"></label><label>Date<input id="buD" type="date" max="${ME.today}" value="${ME.today}"></label></div>
+        <div id="buR" class="grid" style="margin-top:10px"></div><div class="row"><button class="btn sm" id="buA">${icon('plus')} Add line</button><span class="grow"></span><b id="buT"></b></div>
+        <label class="row" style="margin-top:8px"><input type="checkbox" id="buP" checked style="width:auto"> Paid now (untick if on credit)</label><label>Note<input id="buN" maxlength="200"></label>
+        <div class="row" style="margin-top:12px"><button class="btn primary" id="buSave">Save purchase</button><span class="grow"></span><button class="btn" data-close>Close</button></div>`, { wide: true });
+      const total = () => { $('#buT', m.el).textContent = 'Total ' + money2(rows.reduce((s, r) => s + (Number(r.amount) || 0), 0)); };
+      const paint = () => {
+        $('#buR', m.el).innerHTML = rows.map((r, k) => `<div class="row" style="flex-wrap:nowrap"><select data-bi="${k}" style="flex:2">${ING.map(x => `<option value="${x.id}" ${x.id === r.ing ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+          <input data-bq="${k}" type="number" min="0" step="any" placeholder="qty (${ING.find(x => x.id === r.ing)?.unit})" value="${r.qty}" style="width:130px"><input data-ba="${k}" type="number" min="0" step="0.01" placeholder="amount ₹" value="${r.amount}" style="width:120px"><button class="btn sm ghost" data-bx="${k}" aria-label="Remove">✕</button></div>`).join('');
+        $$('[data-bi]', m.el).forEach(s => s.onchange = () => { rows[s.dataset.bi].ing = Number(s.value); paint(); });
+        $$('[data-bq]', m.el).forEach(s => s.oninput = () => { rows[s.dataset.bq].qty = s.value; });
+        $$('[data-ba]', m.el).forEach(s => s.oninput = () => { rows[s.dataset.ba].amount = s.value; total(); });
+        $$('[data-bx]', m.el).forEach(s => s.onclick = () => { rows.splice(Number(s.dataset.bx), 1); paint(); });
+        total();
+      };
+      $('#buA', m.el).onclick = () => { rows.push({ ing: ING[0].id, qty: '', amount: '' }); paint(); };
+      $('#buSave', m.el).onclick = guard(async () => {
+        await api('purchase_save', { supplier_id: Number($('#buS', m.el).value) || null, bill_no: $('#buB', m.el).value, day: $('#buD', m.el).value, paid: $('#buP', m.el).checked, note: $('#buN', m.el).value,
+          items: rows.map(r => ({ ing: r.ing, qty: Number(r.qty), amount: Number(r.amount) || 0 })) });
+        m.close(); toast('Purchase saved · stock added'); draw();
+      });
+      paint();
+    };
+    const draw = guard(async () => {
+      [SUP, ING] = await Promise.all([api('suppliers'), api('ingredients')]);
+      const r = await api('purchases', null, { query: `&from=${iso(new Date(td - (days - 1) * 864e5))}&to=${ME.today}` });
+      $('#pv').innerHTML = `<div class="kpis"><div class="kpi hero"><div class="l">Bought in ${days} days</div><div class="v">${money(r.spent)}</div></div><div class="kpi"><div class="l">Owed to suppliers</div><div class="v" style="color:${r.due ? 'var(--bad)' : 'inherit'}">${money(r.due)}</div></div><div class="kpi"><div class="l">Suppliers</div><div class="v">${SUP.length}</div></div></div>
+        <div class="card">${r.rows.length ? `<div class="tbl"><table><thead><tr><th>Date</th><th>Supplier</th><th>Items</th><th class="r">Amount</th><th>Status</th><th></th></tr></thead><tbody>${r.rows.map(p => `<tr>
+          <td>${new Date(p.day + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' })}</td><td><b>${esc(p.supplier)}</b>${p.bill_no ? ` <span class="faint">#${esc(p.bill_no)}</span>` : ''}</td>
+          <td class="muted" style="max-width:340px">${p.items.map(l => `${esc(l.name)} ${qtyTxt(l.qty, l.unit)}`).join(', ')}</td><td class="r num">${money2(p.total)}</td>
+          <td>${p.paid ? '<span class="chip ok">Paid</span>' : `<span class="chip alert">Due</span> <button class="btn sm" data-pp="${p.id}">Mark paid</button>`}</td>
+          <td class="r">${ME.areas.includes('setup') ? `<button class="btn sm ghost" data-pd="${p.id}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+          : '<div class="empty">No purchases yet. Record goods as they arrive: stock goes up and ingredient costs stay current.</div>'}</div>`;
+      $$('[data-pp]').forEach(b => b.onclick = guard(async () => { await api('purchase_pay', { id: Number(b.dataset.pp) }); draw(); }));
+      $$('[data-pd]').forEach(b => b.onclick = guard(async () => { if (!confirm('Delete this purchase? Its stock is taken back off.')) return; await api('purchase_delete', { id: Number(b.dataset.pd) }); draw(); }));
+    });
+    $$('#puR button').forEach(b => b.onclick = () => { $$('#puR button').forEach(x => x.classList.toggle('on', x === b)); days = Number(b.dataset.d); draw(); });
+    $('#puNew').onclick = buyForm; $('#puSup').onclick = supForm;
+    draw();
+  }
+
+  // =========================================================== AUDIT LOG
+  const AUDIT = { login: 'Signed in', login_failed: 'Failed sign-in', bill_cancelled: 'Bill cancelled', items_removed: 'Items removed', discount: 'Discount', gst_changed: 'GST changed', qr_rejected: 'QR order rejected',
+    price_changed: 'Price changed', dish_added: 'Dish added', dish_deleted: 'Dish deleted', dish_stock: 'Dish stock', staff_added: 'Staff added', staff_changed: 'Staff changed', staff_removed: 'Staff removed',
+    settings_changed: 'Settings changed', qr_regenerated: 'New QR code', waste: 'Waste', stock_count: 'Stock count', stock_adjust: 'Stock change', purchase: 'Purchase', purchase_deleted: 'Purchase deleted',
+    supplier_paid: 'Supplier paid', license_end: 'Subscription ended' };
+  function audit() {
+    const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const td = new Date(ME.today + 'T12:00');
+    $('#view').innerHTML = `<div class="grid"><div class="card"><div class="row"><div class="seg" id="auR"><button data-d="1" class="on">Today</button><button data-d="7">7 days</button><button data-d="30">30 days</button></div>
+      <select id="auA" style="max-width:200px"><option value="">All actions</option>${Object.entries(AUDIT).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><select id="auS" style="max-width:180px"><option value="">All staff</option></select>
+      <label class="row" style="gap:6px"><input type="checkbox" id="auF" style="width:auto"> Only ⚑ flagged</label><span class="grow"></span><button class="btn ghost sm" id="auSet">Flag rules</button></div></div><div id="av" class="grid"></div></div>`;
+    let days = 1, first = true;
+    const draw = guard(async () => {
+      const qs = `&from=${iso(new Date(td - (days - 1) * 864e5))}&to=${ME.today}&action=${$('#auA').value}&staff=${$('#auS').value}${$('#auF').checked ? '&flag=1' : ''}`;
+      const r = await api('audit', null, { query: qs });
+      if (first) { $('#auS').innerHTML += r.staff.map(s => `<option value="${s.id}">${esc(s.name)} (${s.role})</option>`).join(''); first = false; }
+      $('#auSet').onclick = () => { const m = modal(`<h2>Flag rules</h2><p class="muted">⚑ marks entries the owner should look at: cancelled bills or removed items after the kitchen started, a changed UPI ID, role changes, big waste, repeated failed sign-ins and large discounts.</p>
+        <label>Flag discounts of at least (%)<input id="auP" type="number" min="1" max="100" value="${r.disc_pct}"></label><div class="row" style="margin-top:12px"><button class="btn primary" id="auPS">Save</button><span class="grow"></span><button class="btn" data-close>Close</button></div>`);
+        $('#auPS', m.el).onclick = guard(async () => { await api('audit_settings', { disc_pct: Number($('#auP', m.el).value) }); m.close(); toast('Saved'); }); };
+      const s = r.summary, chip = (k, l) => s[k] ? `<div class="kpi"><div class="l">${l}</div><div class="v">${s[k].n}</div>${s[k].amount ? `<div class="d">${money(s[k].amount)}</div>` : ''}</div>` : '';
+      const flagged = r.rows.filter(x => x.flag).length;
+      $('#av').innerHTML = `<div class="kpis"><div class="kpi ${flagged ? 'hero' : ''}"><div class="l">Flagged ⚑</div><div class="v">${flagged}</div><div class="d">${r.rows.length} entries</div></div>${chip('bill_cancelled', 'Bills cancelled')}${chip('items_removed', 'Items removed')}${chip('discount', 'Discounts')}${chip('waste', 'Waste')}</div>
+        <div class="card">${r.rows.length ? `<div class="tbl"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th><th class="r">Amount</th></tr></thead><tbody>${r.rows.map(x => `<tr style="${x.flag ? 'background:var(--bad-soft)' : ''}">
+          <td style="white-space:nowrap">${fmtDate(x.at)}</td><td>${esc(x.staff)}</td><td style="white-space:nowrap">${x.flag ? '⚑ ' : ''}<b>${esc(AUDIT[x.action] || x.action)}</b><div class="faint">${esc(x.ref)}</div></td>
+          <td>${esc(x.detail)}</td><td class="r num">${x.amount != null ? money2(x.amount) : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing recorded for this filter.</div>'}
+        <p class="hint">The log can't be edited or deleted from PIXBN. Only owners (admin) can see it.</p></div>`;
+    });
+    $$('#auR button').forEach(b => b.onclick = () => { $$('#auR button').forEach(x => x.classList.toggle('on', x === b)); days = Number(b.dataset.d); draw(); });
+    ['#auA', '#auS', '#auF'].forEach(k => $(k).onchange = draw);
+    draw();
+  }
+
   // =========================================================== CUSTOMERS
   function customers() {
     $('#view').innerHTML = `<div class="card"><div class="card-h"><input id="cq" placeholder="Search by phone or name" style="max-width:320px"><button class="btn violet" id="cnew">${icon('plus')} Add customer</button></div><div class="tbl" id="cl"></div>
@@ -1078,6 +1278,9 @@
       $('#rv').innerHTML = `<div class="kpis"><div class="kpi hero"><div class="l">Net sales</div><div class="v">${money(r.gross)}</div><div class="d">${r.orders} paid bills</div></div><div class="kpi"><div class="l">Average bill</div><div class="v">${money(r.avg)}</div></div>
         <div class="kpi"><div class="l">GST collected</div><div class="v">${money(r.tax)}</div><div class="d">CGST ${money(halves(r.tax)[0])} + SGST ${money(halves(r.tax)[1])}</div></div><div class="kpi"><div class="l">Discounts given</div><div class="v">${money(r.discount)}</div></div>
         <div class="kpi"><div class="l">Cancelled</div><div class="v">${r.cancelled}</div><div class="d">${money(r.cancelled_value)} value</div></div></div>
+        ${r.costed_sales ? `<div class="kpis"><div class="kpi"><div class="l">Food cost (by recipe)</div><div class="v">${money(r.food_cost)}</div><div class="d">${Math.round(r.food_cost / r.costed_sales * 100)}% of ${money(r.costed_sales)} costed sales</div></div>
+          <div class="kpi"><div class="l">Gross profit on costed dishes</div><div class="v" style="color:var(--ok)">${money(r.costed_sales - r.food_cost)}</div></div>
+          <div class="kpi"><div class="l">Purchases</div><div class="v">${money(r.purchases)}</div></div><div class="kpi"><div class="l">Waste</div><div class="v" style="${r.waste ? 'color:var(--bad)' : ''}">${money(r.waste)}</div></div></div>` : ''}
         <div class="card"><h2>Sales by day</h2>${days.length ? bars(days, { fmt: money }) : '<p class="faint">No paid bills in this range.</p>'}</div>
         <div class="g3"><div class="card"><h2>Payment methods</h2>${hbars(Object.entries(r.by.method), money)}</div><div class="card"><h2>By category</h2>${hbars(Object.entries(r.by.cat), money)}</div>
           <div class="card"><h2>Order type & source</h2>${hbars(Object.entries(r.by.kind).map(([k, v]) => [kindLabel(k), v]), money)}<hr style="border:0;border-top:1px solid var(--line)">${hbars(Object.entries(r.by.source).map(([k, v]) => [k === 'qr' ? 'Guest QR menu' : 'Staff POS', v]), money)}</div></div>

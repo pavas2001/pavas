@@ -325,3 +325,4 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--surface-2); 
 .qo-acts .btn { width: 100%; }
 .app-qr { background: #fff; border-radius: 12px; padding: 8px; width: 150px; flex: none; }
 .app-qr svg { width: 134px; height: 134px; display: block; }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
