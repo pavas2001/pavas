@@ -2,6 +2,9 @@
 Options -Indexes
 DirectoryIndex index.php
 
+# Pixberry Android app download
+AddType application/vnd.android.package-archive .apk
+
 # always use https (needed for guest location, USB/Wi-Fi printing and the offline backup)
 <IfModule mod_rewrite.c>
   RewriteEngine On

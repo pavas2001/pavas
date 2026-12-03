@@ -35,7 +35,7 @@
     const f = $('#printFrame'), d = f.contentDocument;
     d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>@page{size:80mm auto;margin:3mm}body{font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;width:72mm;margin:0;color:#000}
       h1{font-size:16px;text-align:center;margin:0}.c{text-align:center}.r{text-align:right}hr{border:0;border-top:1px dashed #000;margin:6px 0}table{width:100%;border-collapse:collapse}td{vertical-align:top}.big td{font-size:15px;font-weight:700}</style></head><body>${body}</body></html>`);
-    d.close(); setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 200);
+    d.close(); setTimeout(() => { if (window.PixberryApp && window.PixberryApp.print) { window.PixberryApp.print('<!doctype html>' + d.documentElement.outerHTML); return; } f.contentWindow.focus(); f.contentWindow.print(); }, 200);
   }
   function draw() {
     const qq = q.trim().toLowerCase();

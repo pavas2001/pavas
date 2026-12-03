@@ -314,11 +314,16 @@
       .kot li { font-size: ${Number(c.item_size) || 15}px; font-weight: 700; margin: ${tight ? 1 : 3}px 0; } ul { padding-left: 14px; margin: 4px 0; } .where { font-size: ${sz + 4}px; font-weight: 700; text-align: center; }
     </style></head><body>${body}</body></html>`;
   }
+  // print what is in the hidden print frame: browser dialog, or Android's printing inside the Pixberry app
+  function framePrint(f) {
+    if (window.PixberryApp && window.PixberryApp.print) { try { window.PixberryApp.print('<!doctype html>' + f.contentDocument.documentElement.outerHTML); return; } catch { /* fall back */ } }
+    f.contentWindow.focus(); f.contentWindow.print();
+  }
   function printHtml(body) {
     const kind = body.includes('class="doc kot"') ? 'kot' : 'bill';
     const f = $('#printFrame'), d = f.contentDocument;
     d.open(); d.write(printDoc(body, printCfg(kind))); d.close();
-    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 250);
+    setTimeout(() => framePrint(f), 250);
   }
   // join the visible sections in the chosen order, with a rule between groups
   function arrange(kind, c, parts, groups) {
@@ -1159,7 +1164,7 @@
       if (hn) { if (hn.textContent.includes('New') && karm !== 'hub') { karm = 'hub'; hn.textContent = 'Tap again: the old hub stops'; return; } karm = null; await api('hub_key', {}); toast('Hub key ready. Enter it in the hub setup page', 'ok'); drawCubes(); }
     });
     drawCubes(); every(drawCubes, 4000);
-    const printQrs = list => { const f = $('#printFrame'), d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}.q{border:2px solid #5b2d9e;border-radius:6mm;padding:5mm;text-align:center;break-inside:avoid}.q svg{width:45mm;height:45mm}b{font-size:18px;display:block}i{font-style:normal;color:#5b2d9e;font-weight:700;display:block}small{color:#555}</style></head><body><div class="g">${list.map(r => `<div class="q"><div>${esc(ME.cafe)}</div>${qrSvg(`${base}menu.php?t=${r.token}`)}<b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b>${r.kind === 'table' && fname(r.floor_id) ? `<i>${esc(fname(r.floor_id))}</i>` : ''}<small>Scan to view menu & order</small></div>`).join('')}</div></body></html>`); d.close(); setTimeout(() => f.contentWindow.print(), 300); };
+    const printQrs = list => { const f = $('#printFrame'), d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}.q{border:2px solid #5b2d9e;border-radius:6mm;padding:5mm;text-align:center;break-inside:avoid}.q svg{width:45mm;height:45mm}b{font-size:18px;display:block}i{font-style:normal;color:#5b2d9e;font-weight:700;display:block}small{color:#555}</style></head><body><div class="g">${list.map(r => `<div class="q"><div>${esc(ME.cafe)}</div>${qrSvg(`${base}menu.php?t=${r.token}`)}<b>${r.kind === 'counter' ? 'Takeaway' : 'Table ' + esc(r.label)}</b>${r.kind === 'table' && fname(r.floor_id) ? `<i>${esc(fname(r.floor_id))}</i>` : ''}<small>Scan to view menu & order</small></div>`).join('')}</div></body></html>`); d.close(); setTimeout(() => framePrint(f), 300); };
     $('#qprint').onclick = () => printQrs([...floors.flatMap(fl => rows.filter(r => r.kind === 'table' && r.floor_id === fl.id)), ...rows.filter(r => r.kind === 'counter')]);
     draw();
   }
@@ -1472,7 +1477,7 @@
       if (t.closest('[data-pup]')) { mv(idx('data-pup'), -1); return; }
       if (t.closest('[data-pdn]')) { mv(idx('data-pdn'), 1); return; }
       if (t.closest('[data-preset]')) { pr[ptab] = JSON.parse(JSON.stringify(PRINT_DEFAULT[ptab])); drawPrint(); return; }
-      if (t.closest('[data-ptest]')) { const f = $('#printFrame'), d = f.contentDocument, over = { [ptab]: pr[ptab] }; d.open(); d.write(printDoc(ptab === 'bill' ? billHtml(sample, over) : kotHtml(sample, 2, over), pr[ptab])); d.close(); setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 250); return; }
+      if (t.closest('[data-ptest]')) { const f = $('#printFrame'), d = f.contentDocument, over = { [ptab]: pr[ptab] }; d.open(); d.write(printDoc(ptab === 'bill' ? billHtml(sample, over) : kotHtml(sample, 2, over), pr[ptab])); d.close(); setTimeout(() => framePrint(f), 250); return; }
       if (t.closest('[data-al]')) { collect(); const i = idx('data-al'); if (i > 0) [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; drawAll(); }
       else if (t.closest('[data-ar]')) { collect(); const i = idx('data-ar'); if (i < apps.length - 1) [apps[i + 1], apps[i]] = [apps[i], apps[i + 1]]; drawAll(); }
       else if (t.closest('[data-ax]')) { collect(); apps.splice(idx('data-ax'), 1); drawAll(); }
@@ -1491,33 +1496,41 @@
 
   // =========================================================== DOWNLOAD APP (Windows + Android)
   function apps() {
-    const appUrl = location.href.replace(/admin\.php.*$/, '').replace(/#.*$/, '') + 'admin.php?app=1';
-    const ua = navigator.userAgent, android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua), windows = /Windows/i.test(ua);
-    const admin = ME.areas.includes('setup');
-    $('#view').innerHTML = `<div class="grid">
-      ${isApp() ? '<p class="banner ok" style="margin:0">✓ You are using the Pixberry app on this device.</p>' : ''}
-      <div class="card"><div class="card-h"><h2>Install Pixberry on this device</h2><img src="app-icon-192.png" alt="" width="48" height="48" style="border-radius:12px"></div>
-        <p class="hint" style="margin:0">The app opens straight into ${esc(ME.cafe)}'s Pixberry, full screen with its own icon. There's no address bar, so the website address stays hidden.</p>
-        ${installEvt ? `<button class="btn primary lg" id="instNow" style="justify-self:start">${icon('import')} Install the app now</button>`
-          : isApp() ? '' : `<p class="banner info" style="margin:0">${android ? 'In Chrome, tap <b>⋮</b> (top right) → <b>Install app</b> (or <b>Add to Home screen</b> → <b>Install</b>).'
-            : ios ? 'In Safari, tap <b>Share</b> → <b>Add to Home Screen</b> → <b>Add</b>.'
-            : 'In Chrome or Edge, click the <b>install icon</b> at the right end of the address bar, or open the browser menu → <b>Apps</b> → <b>Install Pixberry</b>. Or use the Windows installer below.'}</p>`}</div>
-      <div class="g2">
-        <div class="card"><div class="card-h"><h2>🪟 Windows</h2></div>
-          <p class="hint" style="margin:0">For the counter or kitchen PC. It adds a <b>Pixberry</b> icon to the desktop and Start menu, and the app opens in its own window.</p>
-          <a class="btn violet lg" href="api.php?a=app_windows" download style="justify-self:start">${icon('import')} Download Windows app</a>
-          <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Open the downloaded <b>Install-Pixberry.cmd</b>.</li><li>If Windows shows <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>. It only adds the shortcut.</li><li>Open <b>Pixberry</b> from the desktop icon and sign in once.</li></ol>
-          <p class="hint" style="margin:0">Needs Microsoft Edge (built into Windows 10 and 11) or Google Chrome.</p></div>
-        <div class="card"><div class="card-h"><h2>🤖 Android</h2></div>
-          <p class="hint" style="margin:0">For waiter phones and tablets. Scan this code with the phone's camera, open it in <b>Chrome</b>, then tap <b>Install</b>. Chrome makes it a real app in the app list.</p>
-          <div class="row" style="align-items:center;gap:16px"><div class="app-qr">${qrSvg(appUrl)}</div>
-            <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px;flex:1;min-width:180px"><li>Scan the code.</li><li>Chrome → <b>⋮</b> → <b>Install app</b>.</li><li>Open <b>Pixberry</b> from the home screen and sign in once.</li></ol></div>
-          <p class="hint" style="margin:0">iPhone / iPad: open in Safari → Share → <b>Add to Home Screen</b>.</p></div>
-      </div>
-      ${admin ? `<details class="card"><summary style="cursor:pointer"><b>Need an .apk file or a Play Store listing?</b> <span class="hint">(optional, for the software provider)</span></summary>
-        <p class="hint">The install above already gives a real Android app. To get an .apk file you can share, or to publish on Google Play, open <b>pwabuilder.com</b> on a computer, enter this café's Pixberry address, and choose <b>Package for stores → Android</b>. The same site also makes a Windows (Microsoft Store) package.</p></details>` : ''}
-    </div>`;
-    const b = $('#instNow'); if (b) b.onclick = async () => { const ev = installEvt; if (!ev) return; ev.prompt(); try { const r = await ev.userChoice; if (r.outcome === 'accepted') toast('Installing Pixberry…', 'ok'); } catch { /* ignore */ } installEvt = null; apps(); };
+    const base = location.href.replace(/admin\.php.*$/, '').replace(/#.*$/, '');
+    const ua = navigator.userAgent, android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
+    const inApp = !!window.PixberryApp || /PixberryApp/.test(ua) || isApp();
+    const mb = n => (n / 1048576).toFixed(1) + ' MB';
+    $('#view').innerHTML = '<div class="empty">Loading…</div>';
+    (guard(async () => {
+      const a = await api('app_info');
+      const connect = 'pixberry://connect?c=' + a.code;
+      $('#view').innerHTML = `<div class="grid">
+        ${inApp ? '<p class="banner ok" style="margin:0">✓ You are using the Pixberry app on this device.</p>' : ''}
+        <p class="banner info" style="margin:0">The apps open straight into <b>${esc(ME.cafe)}</b>'s Pixberry, full screen with their own icon. There's no browser and no address bar, and the website address is never shown or typed.</p>
+        <div class="g2">
+          <div class="card"><div class="card-h"><h2>🪟 Windows app (.exe)</h2><img src="app-icon-192.png" alt="" width="40" height="40" style="border-radius:10px"></div>
+            ${a.exe ? `<a class="btn violet lg" href="api.php?a=app_exe" download style="justify-self:start">${icon('import')} Download Pixberry for Windows</a><span class="hint">${mb(a.exe_size)} · Windows 10 or 11 · this café is already set inside it</span>
+              <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Open the downloaded <b>Pixberry-….exe</b>. You can move it to the desktop first.</li><li>If Windows shows <i>"Windows protected your PC"</i>, click <b>More info → Run anyway</b>. This happens because the app isn't code-signed.</li><li>Sign in once. Right-click its taskbar icon → <b>Pin to taskbar</b>.</li></ol>`
+              : `<p class="banner warn" style="margin:0">The Windows app file isn't on this website yet. Upload the full Pixberry zip again.</p><a class="btn lg" href="api.php?a=app_windows" download style="justify-self:start">${icon('import')} Download desktop shortcut instead</a>`}</div>
+          <div class="card"><div class="card-h"><h2>🤖 Android app (.apk)</h2><img src="app-icon-192.png" alt="" width="40" height="40" style="border-radius:10px"></div>
+            ${a.apk ? `<div class="row" style="gap:16px;align-items:flex-start">
+                <div style="display:grid;gap:6px;justify-items:center"><div class="app-qr">${qrSvg(base + 'Pixberry.apk')}</div><b class="hint">① Scan to download</b></div>
+                <div style="display:grid;gap:6px;justify-items:center"><div class="app-qr">${qrSvg(connect)}</div><b class="hint">② Scan to connect</b></div></div>
+              <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Scan code ① with the phone camera. It downloads <b>Pixberry.apk</b> (${mb(a.apk_size)}). Open it and allow <b>Install unknown apps</b> for Chrome when asked.</li>
+                <li>Scan code ② with the phone camera and choose <b>Open with Pixberry</b>. The app connects to ${esc(ME.cafe)}.</li><li>Sign in once.</li></ol>
+              ${android ? `<div class="row"><a class="btn violet" href="Pixberry.apk" download>${icon('import')} Download .apk</a><a class="btn primary" href="${esc(connect)}">Connect the Android app</a></div>` : ''}`
+              : `<p class="banner warn" style="margin:0">The Android app file isn't on this website yet. Upload the full Pixberry zip again.</p>`}</div>
+        </div>
+        <details class="card"><summary style="cursor:pointer"><b>Connect code</b> <span class="hint">(if an app asks for it)</span></summary>
+          <p class="hint">Paste this into the Pixberry app's <b>Connect</b> screen. It holds this café's address in a form people can't read.</p>
+          <div class="row"><code style="user-select:all;word-break:break-all;font-size:12px;flex:1">${esc(a.code)}</code><button class="btn sm" id="copyCode">Copy</button></div></details>
+        <details class="card"><summary style="cursor:pointer"><b>Other ways to install</b> <span class="hint">(no download)</span></summary>
+          <p class="hint">${installEvt ? '' : ''}Chrome or Edge on Windows: click the <b>install icon</b> in the address bar. Android Chrome: <b>⋮ → Install app</b>. iPhone Safari: <b>Share → Add to Home Screen</b>.</p>
+          ${installEvt ? `<button class="btn" id="instNow">${icon('import')} Install from this browser</button>` : ''}</details>
+      </div>`;
+      $('#copyCode').onclick = async () => { try { await navigator.clipboard.writeText(a.code); toast('Connect code copied', 'ok'); } catch { toast('Select the code and copy it'); } };
+      const b = $('#instNow'); if (b) b.onclick = async () => { const ev = installEvt; if (!ev) return; ev.prompt(); installEvt = null; };
+    }))();
   }
 
   // =========================================================== SUBSCRIPTION
