@@ -962,6 +962,37 @@ case 'staff_save':
     }
     out(['ok' => true]);
 
+// ================= Pixberry apps (Windows .exe, Android .apk) =================
+// The apps are the same for every café. This café's address goes to them as a "connect code"
+// (scrambled, not readable): sealed inside the .exe at download, or handed to the Android app by its Connect button.
+function app_base(): string {
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    return ($https ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'] . rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
+}
+function app_code(): string {
+    $j = json_encode(['u' => app_base(), 'n' => (string)settings()['cafe_name']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $k = 'pixberry-erp'; $x = '';
+    for ($i = 0, $n = strlen($j); $i < $n; $i++) $x .= chr(ord($j[$i]) ^ ord($k[$i % strlen($k)]));
+    return rtrim(strtr(base64_encode($x), '+/', '-_'), '=');
+}
+
+case 'app_info':   // what the Download app page offers
+    if (!staff()) fail('Please sign in.', 401);
+    out(['code' => app_code(), 'exe' => is_file(__DIR__ . '/Pixberry.exe'), 'apk' => is_file(__DIR__ . '/Pixberry.apk'),
+         'apk_size' => is_file(__DIR__ . '/Pixberry.apk') ? filesize(__DIR__ . '/Pixberry.apk') : 0, 'exe_size' => is_file(__DIR__ . '/Pixberry.exe') ? filesize(__DIR__ . '/Pixberry.exe') : 0]);
+
+case 'app_exe':   // Pixberry.exe with this café sealed inside: opens straight into this café, nothing to type
+    if (!staff()) fail('Please sign in.', 401);
+    $f = __DIR__ . '/Pixberry.exe';
+    if (!is_file($f)) fail('Pixberry.exe is not on this website yet. Upload the full Pixberry zip again.', 404);
+    $name = trim(preg_replace('/[^A-Za-z0-9]+/', '-', (string)settings()['cafe_name']), '-') ?: 'Cafe';
+    $tail = "\n--PIXBERRY-CONFIG--" . app_code() . "\n";
+    header('Content-Type: application/vnd.microsoft.portable-executable');
+    header('Content-Disposition: attachment; filename="Pixberry-' . $name . '.exe"');
+    header('Content-Length: ' . (filesize($f) + strlen($tail)));
+    header('Cache-Control: no-store');
+    readfile($f); echo $tail; exit;
+
 // ================= Windows app installer =================
 // A small installer made for THIS café: it puts a "Pixberry" icon on the desktop and Start menu that opens this
 // website as an app window (Edge or Chrome app mode: no address bar). Only signed-in staff can download it.

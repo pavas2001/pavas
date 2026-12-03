@@ -1,0 +1,51 @@
+# Builds the Pixberry apps: Android (.apk) and Windows (.exe).
+# Runs when anything under apps/ changes, or by hand (Actions → Build Pixberry apps → Run workflow).
+# Signing: add the repository secrets PIXBERRY_KEYSTORE (base64 of the .jks file) and PIXBERRY_KEYSTORE_PASS
+# so every build has the same signature and phones can update the app without uninstalling it.
+name: Build Pixberry apps
+on:
+  push:
+    paths: ['apps/**', '.github/workflows/apps.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Signing key
+        env:
+          KS: ${{ secrets.PIXBERRY_KEYSTORE }}
+          KS_PASS: ${{ secrets.PIXBERRY_KEYSTORE_PASS }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/pb.jks"
+            echo "PB_KEYSTORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No PIXBERRY_KEYSTORE secret yet: signed with a temporary key (to update, uninstall the old app first)."
+            keytool -genkeypair -keystore "$RUNNER_TEMP/pb.jks" -storepass temp-pass -keypass temp-pass -alias pixberry \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Pixberry"
+            echo "PB_KEYSTORE_PASS=temp-pass" >> "$GITHUB_ENV"
+          fi
+          echo "PB_KEYSTORE=$RUNNER_TEMP/pb.jks" >> "$GITHUB_ENV"
+      - name: Build APK
+        run: gradle -p apps/android assembleRelease --no-daemon --stacktrace
+      - run: cp apps/android/app/build/outputs/apk/release/app-release.apk Pixberry.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Pixberry-android, path: Pixberry.apk }
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: apps/windows/go.mod, cache-dependency-path: apps/windows/go.sum }
+      - name: Build EXE
+        working-directory: apps/windows
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../../Pixberry.exe .
+      - uses: actions/upload-artifact@v4
+        with: { name: Pixberry-windows, path: Pixberry.exe }

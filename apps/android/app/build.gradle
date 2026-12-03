@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'in.pixberry.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'in.pixberry.app'
+        minSdk 24
+        targetSdk 34
+        versionCode 36
+        versionName '3.6'
+    }
+    signingConfigs {
+        // The signing key comes from the build machine (GitHub secret PIXBERRY_KEYSTORE); see .github/workflows/apps.yml
+        release {
+            storeFile file(System.getenv('PB_KEYSTORE') ?: 'none.jks')
+            storePassword System.getenv('PB_KEYSTORE_PASS') ?: ''
+            keyAlias System.getenv('PB_KEY_ALIAS') ?: 'pixberry'
+            keyPassword System.getenv('PB_KEY_PASS') ?: System.getenv('PB_KEYSTORE_PASS') ?: ''
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

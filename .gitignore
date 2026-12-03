@@ -8,3 +8,7 @@ php/uploads/*.jpg
 php/uploads/*.png
 php/uploads/*.webp
 php/license_key.php
+php/Pixberry.exe
+php/Pixberry.apk
+apps/android/app/build/
+apps/android/.gradle/
