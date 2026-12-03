@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Kappikko Pouch Front</title>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,600,100&family=Montserrat:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Great+Vibes&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,600,100&family=Montserrat:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Manjari:wght@700&display=block" rel="stylesheet">
 <style>
   html,body{margin:0;background:#2a2420}
   body{display:flex;justify-content:center}
@@ -11,153 +11,209 @@
   .brand{font-family:'Fraunces',Georgia,serif;font-weight:600;font-variation-settings:'SOFT' 100}
   .sans{font-family:'Montserrat','Inter',sans-serif}
   .serif{font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-weight:600}
-  .script{font-family:'Great Vibes',cursive}
+  .mal{font-family:'Manjari',sans-serif;font-weight:700}
 </style>
 </head>
 <body>
-<!-- Stand-up pouch front panel, approx 130 x 200 mm (10 px = 1 mm) -->
+<!-- Stand-up pouch front panel, approx 130 x 200 mm (10 px = 1 mm)
+     Concept "Kasavu Window": Kerala arch window + kasavu-saree gold border -->
 <svg id="pouch" width="1300" height="2000" viewBox="0 0 1300 2000" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1b1715"/><stop offset=".55" stop-color="#121010"/><stop offset="1" stop-color="#1a1513"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c1511"/><stop offset="1" stop-color="#120d0a"/>
     </linearGradient>
     <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#a77c4f"/><stop offset=".5" stop-color="#e8cc9e"/><stop offset="1" stop-color="#a77c4f"/>
+      <stop offset="0" stop-color="#a77c4f"/><stop offset=".5" stop-color="#ecd3a6"/><stop offset="1" stop-color="#a77c4f"/>
     </linearGradient>
-    <linearGradient id="band" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#5a361f"/><stop offset=".5" stop-color="#7a4b2b"/><stop offset="1" stop-color="#5a361f"/>
+    <linearGradient id="goldV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8cc9e"/><stop offset="1" stop-color="#a77c4f"/>
     </linearGradient>
-    <radialGradient id="disc" cx=".5" cy=".38" r=".7">
-      <stop offset="0" stop-color="#7a4b2b"/><stop offset=".65" stop-color="#4a2c19"/><stop offset="1" stop-color="#2a180d"/>
+    <linearGradient id="win" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a2416"/><stop offset=".6" stop-color="#2a1a10"/><stop offset="1" stop-color="#1d120b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#c58a4f" stop-opacity=".45"/><stop offset="1" stop-color="#c58a4f" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="hill1" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#6b4429"/><stop offset="1" stop-color="#3a2416"/>
-    </linearGradient>
-    <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3d281a"/><stop offset="1" stop-color="#1e140e"/>
-    </linearGradient>
-    <radialGradient id="bean" cx=".35" cy=".3" r=".8">
-      <stop offset="0" stop-color="#a8693b"/><stop offset=".6" stop-color="#5b3218"/><stop offset="1" stop-color="#2f180a"/>
+    <radialGradient id="cherry" cx=".35" cy=".3" r=".75">
+      <stop offset="0" stop-color="#e05a3c"/><stop offset=".55" stop-color="#a62c1c"/><stop offset="1" stop-color="#5e140c"/>
     </radialGradient>
-    <path id="leaf" d="M0 0 C 18 -22, 58 -26, 90 0 C 58 26, 18 22, 0 0 Z M0 0 L 86 0"/>
+    <radialGradient id="cherryY" cx=".35" cy=".3" r=".75">
+      <stop offset="0" stop-color="#f0a44a"/><stop offset=".6" stop-color="#c46a22"/><stop offset="1" stop-color="#7a3a10"/>
+    </radialGradient>
+    <linearGradient id="leafG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7d8a52"/><stop offset="1" stop-color="#3e4a2a"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3ead8"/><stop offset="1" stop-color="#e8dbc1"/>
+    </linearGradient>
+
+    <!-- leaf: base at 0,0 pointing +x -->
+    <g id="lf">
+      <path d="M0 0 C 30 -34, 110 -40, 170 0 C 110 40, 30 34, 0 0 Z" fill="url(#leafG)"/>
+      <path d="M4 0 C 60 -4, 110 -2, 164 0" fill="none" stroke="#b9c08c" stroke-width="2.5" opacity=".7"/>
+      <g fill="none" stroke="#b9c08c" stroke-width="1.5" opacity=".45">
+        <path d="M40 -1 L 60 -18"/><path d="M70 -1 L 92 -20"/><path d="M100 -1 L 120 -16"/>
+        <path d="M40 1 L 60 18"/><path d="M70 1 L 92 20"/><path d="M100 1 L 120 16"/>
+      </g>
+    </g>
+    <g id="ch"><circle r="17" fill="url(#cherry)"/><circle cx="-5" cy="-6" r="4" fill="#fff" opacity=".35"/><circle cx="0" cy="14" r="2.5" fill="#3a0d06"/></g>
+    <g id="chY"><circle r="16" fill="url(#cherryY)"/><circle cx="-5" cy="-6" r="4" fill="#fff" opacity=".3"/></g>
+
+    <!-- emblem (cup + bean) -->
     <g id="emblem">
       <path d="M -62 -10 A 64 64 0 1 0 54 -34" fill="none" stroke="#f1e6d3" stroke-width="9" stroke-linecap="round"/>
       <path d="M 54 -34 C 70 -54, 86 -54, 92 -72 C 74 -70, 58 -58, 54 -34 Z" fill="#f1e6d3"/>
-      <path d="M -14 -82 C -30 -100, 2 -110, -14 -130" fill="none" stroke="#f1e6d3" stroke-width="6" stroke-linecap="round"/>
-      <path d="M 6 -86 C -8 -104, 22 -114, 6 -136" fill="none" stroke="#f1e6d3" stroke-width="6" stroke-linecap="round" opacity=".8"/>
       <g transform="rotate(-20)">
-        <ellipse cx="-10" cy="8" rx="30" ry="44" fill="url(#bean)"/>
+        <ellipse cx="-10" cy="8" rx="30" ry="44" fill="#7a4523"/>
         <path d="M -10 -34 C -24 -6, 4 18, -10 50" fill="none" stroke="#24120a" stroke-width="5" stroke-linecap="round"/>
       </g>
-      <path d="M 14 30 C 22 4, 40 0, 50 20 C 54 34, 40 48, 22 46 Z" fill="#6d4022"/>
-      <path d="M 18 40 C 26 24, 36 22, 46 32" fill="none" stroke="#8b5a35" stroke-width="3"/>
     </g>
+
+    <!-- kasavu temple-tooth motif tile (40px wide) -->
+    <pattern id="teeth" width="40" height="26" patternUnits="userSpaceOnUse">
+      <path d="M0 26 L 20 4 L 40 26 Z" fill="url(#goldV)"/>
+      <circle cx="20" cy="17" r="3.2" fill="#1c1511"/>
+    </pattern>
+    <pattern id="dots" width="28" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="6" r="2.6" fill="#c9a272"/>
+    </pattern>
+
     <clipPath id="pc"><rect width="1300" height="2000" rx="34"/></clipPath>
-    <clipPath id="discClip"><circle cx="650" cy="1150" r="356"/></clipPath>
-    <path id="arcBottom" d="M 260 1150 A 390 390 0 0 0 1040 1150" fill="none"/><path id="arcTop" d="M 274 1150 A 376 376 0 0 1 1026 1150" fill="none"/>
+    <!-- Kerala arch window: straight sides with an ogee-pointed top -->
+    <path id="arch" d="M 340 1180 L 340 640 C 340 500, 470 420, 590 380 C 620 370, 640 350, 650 316 C 660 350, 680 370, 710 380 C 830 420, 960 500, 960 640 L 960 1180 Z"/>
+    <clipPath id="archClip"><use href="#arch"/></clipPath>
   </defs>
 
   <g clip-path="url(#pc)">
-  <!-- pouch body -->
   <rect width="1300" height="2000" fill="url(#bg)"/>
-  <g stroke="#262020" stroke-width="2"><line x1="0" y1="44" x2="1300" y2="44"/><line x1="0" y1="60" x2="1300" y2="60"/></g>
 
-  <!-- botanical line art in corners -->
-  <g fill="none" stroke="#3a302a" stroke-width="2.4" opacity=".8">
-    <path d="M 0 520 C 90 600, 120 700, 110 820"/>
-    <use href="#leaf" transform="translate(40 560) rotate(-30) scale(1.2)"/>
-    <use href="#leaf" transform="translate(90 640) rotate(200) scale(1.1)"/>
-    <use href="#leaf" transform="translate(112 720) rotate(-20) scale(1)"/>
-    <circle cx="70" cy="690" r="9"/><circle cx="86" cy="702" r="9"/><circle cx="68" cy="712" r="9"/>
-    <path d="M 1300 520 C 1210 600, 1180 700, 1190 820"/>
-    <use href="#leaf" transform="translate(1260 560) rotate(210) scale(1.2)"/>
-    <use href="#leaf" transform="translate(1210 640) rotate(-20) scale(1.1)"/>
-    <use href="#leaf" transform="translate(1188 720) rotate(200) scale(1)"/>
-    <circle cx="1230" cy="690" r="9"/><circle cx="1214" cy="702" r="9"/><circle cx="1232" cy="712" r="9"/>
-  </g>
+  <!-- giant Malayalam watermark: കാപ്പി (coffee) -->
+  <text x="650" y="1010" text-anchor="middle" class="mal" font-size="520" fill="none" stroke="#3a2c22" stroke-width="3" letter-spacing="-10">കാപ്പി</text>
 
-  <!-- vertical brand ribbon from top seal down to logo panel -->
-  <rect x="330" y="0" width="640" height="760" fill="url(#band)"/>
-  <rect x="330" y="0" width="640" height="760" fill="none" stroke="url(#gold)" stroke-width="0"/>
-  <line x1="342" y1="0" x2="342" y2="748" stroke="#c9a272" stroke-width="2" opacity=".7"/>
-  <line x1="958" y1="0" x2="958" y2="748" stroke="#c9a272" stroke-width="2" opacity=".7"/>
-  <!-- ribbon bottom with rounded corners -->
-  <path d="M 330 700 L 330 740 Q 330 780 370 780 L 930 780 Q 970 780 970 740 L 970 700 Z" fill="url(#band)"/>
-  <path d="M 342 700 L 342 736 Q 342 768 374 768 L 926 768 Q 958 768 958 736 L 958 700" fill="none" stroke="#c9a272" stroke-width="2" opacity=".7"/>
-
-  <!-- resealable zipper -->
-  <line x1="30" y1="250" x2="1270" y2="250" stroke="#2f2825" stroke-width="10" opacity=".9"/>
-  <line x1="30" y1="262" x2="1270" y2="262" stroke="#0c0a09" stroke-width="3" opacity=".8"/>
-  <text x="70" y="238" class="serif" font-size="22" fill="#b38a5e">Resealable Zipper</text>
-
-  <!-- logo panel -->
-  <use href="#emblem" transform="translate(650 410) scale(.85)"/>
-  <text x="650" y="606" text-anchor="middle" class="brand" font-size="116" fill="#f6ecdb">kappikko</text>
-  <line x1="420" y1="682" x2="490" y2="682" stroke="url(#gold)" stroke-width="2"/>
-  <line x1="810" y1="682" x2="880" y2="682" stroke="url(#gold)" stroke-width="2"/>
-  <text x="650" y="691" text-anchor="middle" class="sans" font-size="26" font-weight="600" letter-spacing="7" fill="#f1e2c6">COFFEE POWDER</text>
-  <text x="650" y="732" text-anchor="middle" class="sans" font-size="15" font-weight="600" letter-spacing="5" fill="#e0c193">PURE · RICH · NATURAL</text>
-
-  <!-- bottom hills band -->
+  <!-- side kasavu stripes running full height of the dark area -->
   <g>
-    <path d="M 0 1500 C 90 1470, 150 1440, 240 1460 C 330 1480, 420 1500, 650 1500 C 880 1500, 970 1480, 1060 1460 C 1150 1440, 1210 1470, 1300 1500 L 1300 2000 L 0 2000 Z" fill="url(#hill1)"/>
-    <path d="M 0 1640 C 120 1610, 220 1630, 330 1615 C 440 1600, 520 1650, 650 1650 C 780 1650, 860 1600, 970 1615 C 1080 1630, 1180 1610, 1300 1640 L 1300 2000 L 0 2000 Z" fill="url(#hill2)"/>
-    <path d="M 0 1500 C 90 1470, 150 1440, 240 1460 C 330 1480, 420 1500, 650 1500 C 880 1500, 970 1480, 1060 1460 C 1150 1440, 1210 1470, 1300 1500" fill="none" stroke="url(#gold)" stroke-width="3"/>
+    <rect x="58" y="0" width="10" height="1450" fill="url(#goldV)" opacity=".85"/>
+    <rect x="76" y="0" width="3" height="1450" fill="#c9a272" opacity=".7"/>
+    <rect x="1232" y="0" width="10" height="1450" fill="url(#goldV)" opacity=".85"/>
+    <rect x="1221" y="0" width="3" height="1450" fill="#c9a272" opacity=".7"/>
   </g>
-  <!-- central medallion -->
-  <circle cx="650" cy="1150" r="412" fill="#141110" stroke="url(#gold)" stroke-width="5"/>
-  <circle cx="650" cy="1150" r="356" fill="url(#disc)"/>
-  <g clip-path="url(#discClip)">
-    <!-- soft sun glow -->
-    <circle cx="650" cy="1210" r="210" fill="#a06a3e" opacity=".22"/>
-    <!-- distant hills -->
-    <path d="M 270 1300 C 360 1250, 420 1220, 500 1250 C 560 1272, 600 1210, 680 1205 C 760 1200, 800 1250, 880 1240 C 950 1232, 1000 1260, 1040 1280 L 1040 1600 L 270 1600 Z" fill="#3b2415"/>
-    <!-- near hill with plantation rows -->
-    <path d="M 260 1360 C 360 1320, 460 1300, 560 1330 C 640 1352, 720 1300, 820 1298 C 920 1296, 990 1330, 1040 1350 L 1040 1600 L 260 1600 Z" fill="#24150c"/>
-    <g fill="none" stroke="#4a2e1a" stroke-width="3" opacity=".9">
-      <path d="M 300 1395 C 420 1365, 520 1380, 640 1390 C 760 1400, 880 1360, 1000 1385"/>
-      <path d="M 290 1435 C 420 1410, 540 1425, 660 1432 C 780 1440, 900 1405, 1010 1428"/>
-      <path d="M 300 1475 C 430 1455, 560 1468, 680 1474 C 800 1480, 900 1450, 1000 1468"/>
+
+  <!-- seal lines + zipper -->
+  <g stroke="#2a201b" stroke-width="2"><line x1="0" y1="44" x2="1300" y2="44"/><line x1="0" y1="60" x2="1300" y2="60"/></g>
+  <line x1="30" y1="250" x2="1270" y2="250" stroke="#2f2520" stroke-width="10"/>
+  <line x1="30" y1="262" x2="1270" y2="262" stroke="#0c0907" stroke-width="3"/>
+  <text x="100" y="238" class="serif" font-size="22" fill="#b38a5e">Resealable Zipper</text>
+
+  <!-- top line: small origin label -->
+  <g class="sans" font-size="16" font-weight="600" letter-spacing="8" fill="#c9a272"><text x="600" y="298" text-anchor="end">KERALA</text><text x="708" y="298">INDIA</text></g>
+
+  <!-- ARCH WINDOW -->
+  <use href="#arch" fill="url(#win)"/>
+  <g clip-path="url(#archClip)">
+    <circle cx="650" cy="700" r="330" fill="url(#glow)"/>
+    <!-- misty hills at the base of the window -->
+    <path d="M 340 1010 C 420 970, 500 950, 580 975 C 650 996, 720 950, 800 945 C 870 942, 920 965, 960 985 L 960 1200 L 340 1200 Z" fill="#2c1b10"/>
+    <path d="M 340 1070 C 450 1040, 540 1050, 650 1062 C 760 1074, 860 1040, 960 1052 L 960 1200 L 340 1200 Z" fill="#1a100a"/>
+    <g fill="none" stroke="#3d2716" stroke-width="2.5">
+      <path d="M 360 1100 C 480 1080, 580 1095, 700 1100 C 800 1104, 880 1085, 950 1090"/>
+      <path d="M 360 1135 C 480 1118, 580 1130, 700 1134 C 800 1138, 880 1122, 950 1126"/>
+    </g>
+
+    <!-- coffee branch -->
+    <path d="M 1000 420 C 880 520, 760 610, 690 720 C 620 830, 560 900, 470 990" fill="none" stroke="#5a3a22" stroke-width="12" stroke-linecap="round"/>
+    <path d="M 1000 420 C 880 520, 760 610, 690 720 C 620 830, 560 900, 470 990" fill="none" stroke="#7a5233" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+    <!-- leaves in pairs -->
+    <use href="#lf" transform="translate(890 510) rotate(-150) scale(.95)"/>
+    <use href="#lf" transform="translate(890 510) rotate(-40) scale(.85)"/>
+    <use href="#lf" transform="translate(770 630) rotate(-175) scale(1.1)"/>
+    <use href="#lf" transform="translate(770 630) rotate(10) scale(.9)"/>
+    <use href="#lf" transform="translate(680 740) rotate(-160) scale(1.05)"/>
+    <use href="#lf" transform="translate(680 740) rotate(25) scale(1.1)"/>
+    <use href="#lf" transform="translate(590 860) rotate(195) scale(.95)"/>
+    <use href="#lf" transform="translate(590 860) rotate(40) scale(.9)"/>
+    <use href="#lf" transform="translate(500 960) rotate(160) scale(.8)"/>
+    <!-- cherry clusters at the nodes -->
+    <g>
+      <use href="#ch" transform="translate(842 560)"/><use href="#ch" transform="translate(866 572)"/><use href="#chY" transform="translate(848 590)"/>
+      <use href="#ch" transform="translate(728 676)"/><use href="#ch" transform="translate(752 690)"/><use href="#ch" transform="translate(724 706)"/><use href="#chY" transform="translate(750 720)"/>
+      <use href="#ch" transform="translate(634 792)"/><use href="#chY" transform="translate(660 800)"/><use href="#ch" transform="translate(640 822)"/>
+      <use href="#ch" transform="translate(546 910)"/><use href="#ch" transform="translate(568 924)"/>
     </g>
   </g>
-  <circle cx="650" cy="1150" r="356" fill="none" stroke="url(#gold)" stroke-width="3"/>
-
-  <!-- product name -->
-  <text x="610" y="1030" text-anchor="middle" class="script" font-size="140" fill="#f6ecdb">Pure</text>
-  <text x="690" y="1178" text-anchor="middle" class="script" font-size="140" fill="#f6ecdb">Kerala</text>
-  <text x="650" y="1250" text-anchor="middle" class="sans" font-size="22" font-weight="600" letter-spacing="8" fill="#e0c193">FILTER COFFEE</text>
-
-
-  <!-- curved tagline under medallion -->
-  <text class="serif" font-size="30" fill="#f1e2c6" letter-spacing="1"><textPath href="#arcBottom" startOffset="50%" text-anchor="middle">From our own coffee plants to your cup</textPath></text>
-
-  <text class="sans" font-size="17" font-weight="600" fill="#e0c193" letter-spacing="7"><textPath href="#arcTop" startOffset="50%" text-anchor="middle">★  HANDPICKED · SLOW ROASTED · FRESHLY GROUND  ★</textPath></text>
-
-  <!-- left badge: premium quality -->
-  <g transform="translate(150 1590)" text-anchor="middle" class="sans">
-    <text y="0" font-size="20" fill="#e0c193" letter-spacing="4">★★★</text>
-    <text y="34" font-size="21" font-weight="700" fill="#f1e2c6" letter-spacing="3">PREMIUM</text>
-    <text y="62" font-size="21" font-weight="700" fill="#f1e2c6" letter-spacing="3">QUALITY</text>
+  <!-- arch frame: double gold line -->
+  <use href="#arch" fill="none" stroke="url(#gold)" stroke-width="5"/>
+  <g transform="translate(650 760) scale(1.06) translate(-650 -760)"><use href="#arch" fill="none" stroke="#c9a272" stroke-width="1.8" opacity=".75"/></g>
+  <!-- finial at the arch tip -->
+  <g transform="translate(650 290)" fill="url(#goldV)">
+    <circle cy="-6" r="7"/><path d="M -10 6 L 0 -2 L 10 6 L 0 20 Z"/>
   </g>
-  <!-- right badge: 100% natural -->
-  <g transform="translate(1150 1590)" text-anchor="middle" class="sans">
-    <g transform="translate(-4 -12)" fill="none" stroke="#e0c193" stroke-width="3">
-      <path d="M -22 4 C -14 -14, 12 -18, 24 -6 C 12 10, -10 14, -22 4 Z"/><path d="M -22 4 L 18 -6"/>
+
+  <!-- curved label inside window top -->
+  <path id="winArc" d="M 420 640 C 470 520, 560 470, 650 460 C 740 470, 830 520, 880 640" fill="none"/>
+
+  <!-- WORDMARK block below window -->
+  <use href="#emblem" transform="translate(650 1238) scale(.42)"/>
+  <text x="650" y="1355" text-anchor="middle" class="brand" font-size="120" fill="#f6ecdb">kappikko</text>
+  <text x="650" y="1408" text-anchor="middle" class="sans" font-size="24" font-weight="600" letter-spacing="9" fill="#e0c193">COFFEE POWDER</text>
+  <rect x="380" y="1400" width="60" height="2" fill="url(#gold)" transform="translate(0 -9)"/>
+  <rect x="860" y="1400" width="60" height="2" fill="url(#gold)" transform="translate(0 -9)"/>
+
+  <!-- KASAVU BORDER BAND -->
+  <g transform="translate(0 1450)">
+    <rect y="0" width="1300" height="8" fill="url(#gold)"/>
+    <rect y="14" width="1300" height="2" fill="#c9a272"/>
+    <rect y="22" width="1300" height="26" fill="url(#teeth)"/>
+    <rect y="48" width="1300" height="40" fill="url(#gold)"/>
+    <rect y="58" width="1300" height="20" fill="url(#dots)" opacity=".0"/>
+    <g fill="#8a6338" opacity=".55"><rect y="60" width="1300" height="2"/><rect y="74" width="1300" height="2"/></g>
+    <rect y="94" width="1300" height="2" fill="#c9a272"/>
+  </g>
+
+  <!-- CREAM LOWER PANEL -->
+  <rect x="0" y="1548" width="1300" height="452" fill="url(#cream)"/>
+  <g transform="translate(0 1548)">
+    <rect y="0" width="1300" height="6" fill="#d8bf93"/>
+  </g>
+
+  <text x="650" y="1622" text-anchor="middle" class="serif" font-size="40" fill="#3b2415">Pure Coffee. Rich Taste. Naturally Yours.</text>
+  <text x="650" y="1660" text-anchor="middle" class="sans" font-size="16" font-weight="600" letter-spacing="6" fill="#8a6338">FROM OUR OWN COFFEE PLANTS TO YOUR CUP</text>
+
+  <!-- three feature marks -->
+  <g class="sans" font-size="16" font-weight="700" letter-spacing="3" fill="#3b2415" text-anchor="middle">
+    <!-- handpicked: hand + cherry -->
+    <g transform="translate(400 1750)">
+      <circle r="44" fill="none" stroke="#8a6338" stroke-width="2.5"/>
+      <circle cx="0" cy="-8" r="11" fill="#a62c1c"/><circle cx="14" cy="-2" r="9" fill="#a62c1c"/>
+      <path d="M -24 14 C -10 26, 14 26, 26 12" fill="none" stroke="#3b2415" stroke-width="4" stroke-linecap="round"/>
+      <path d="M 0 -19 C 4 -28, 12 -30, 18 -30" fill="none" stroke="#5e6b3c" stroke-width="3" stroke-linecap="round"/>
+      <text y="78">HANDPICKED</text>
     </g>
-    <text y="34" font-size="21" font-weight="700" fill="#f1e2c6" letter-spacing="3">100%</text>
-    <text y="62" font-size="21" font-weight="700" fill="#f1e2c6" letter-spacing="3">NATURAL</text>
+    <!-- slow roasted: flame -->
+    <g transform="translate(650 1750)">
+      <circle r="44" fill="none" stroke="#8a6338" stroke-width="2.5"/>
+      <path d="M 0 -26 C 14 -8, 20 2, 16 14 C 12 24, -12 24, -16 14 C -20 2, -8 -6, -4 -16 C 2 -8, 6 -4, 4 4 C 10 -2, 6 -14, 0 -26 Z" fill="#a8693b"/>
+      <text y="78">SLOW ROASTED</text>
+    </g>
+    <!-- freshly ground: bean -->
+    <g transform="translate(900 1750)">
+      <circle r="44" fill="none" stroke="#8a6338" stroke-width="2.5"/>
+      <g transform="rotate(-25)">
+        <ellipse rx="15" ry="22" fill="#5b3218"/>
+        <path d="M 0 -20 C -8 -6, 8 6, 0 20" fill="none" stroke="#f3ead8" stroke-width="3"/>
+      </g>
+      <text y="78">FRESHLY GROUND</text>
+    </g>
   </g>
 
-  <!-- footer: veg mark, net wt -->
-  <g transform="translate(110 1880)">
-    <rect x="-22" y="-22" width="44" height="44" fill="#fff" stroke="#1f8a3a" stroke-width="4"/>
-    <circle r="11" fill="#1f8a3a"/>
+  <!-- footer: veg mark + net weight -->
+  <g transform="translate(110 1915)">
+    <rect x="-20" y="-20" width="40" height="40" fill="#fff" stroke="#1f8a3a" stroke-width="4"/>
+    <circle r="10" fill="#1f8a3a"/>
   </g>
-  <text x="650" y="1800" text-anchor="middle" class="serif" font-size="34" fill="#e8d6b8">Pure Coffee. Rich Taste. Naturally Yours.</text>
-  <text x="650" y="1882" text-anchor="middle" class="sans" font-size="18" font-weight="600" letter-spacing="6" fill="#c9a272">GROWN &amp; ROASTED IN KERALA</text>
+  <text x="650" y="1930" text-anchor="middle" class="sans" font-size="15" font-weight="600" letter-spacing="7" fill="#8a6338">GROWN &amp; ROASTED IN KERALA, INDIA</text>
   <g class="sans" text-anchor="end">
-    <text x="1210" y="1872" font-size="16" font-weight="600" letter-spacing="3" fill="#c9a272">NET WT.</text>
-    <text x="1210" y="1906" font-size="30" font-weight="700" fill="#f6ecdb">100 g</text>
+    <text x="1200" y="1900" font-size="14" font-weight="700" letter-spacing="3" fill="#8a6338">NET WT.</text>
+    <text x="1200" y="1934" font-size="30" font-weight="700" fill="#3b2415">100 g</text>
   </g>
   </g>
 </svg>
