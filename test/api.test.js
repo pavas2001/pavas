@@ -187,7 +187,9 @@ test('kitchen → bill → split → pay → table cleaning → loyalty', async 
   const ready = await call('PUT', `/api/tables/${o.table_id}`, { status: 'available' });
   assert.equal(ready.status, 200);
   const rc = await fetch(`${base}/r/${orderKey}`);
-  assert.match(await rc.text(), /PAID/);
+  const rcHtml = await rc.text();
+  assert.match(rcHtml, /PAID/);
+  assert.match(rcHtml, /Powered by bixbn/);
 });
 
 test('POS order, cancel item restores stock, refund & reports', async () => {
