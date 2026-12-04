@@ -571,3 +571,9 @@ body.simple .adv { display: none !important; }
 .cat-head:first-child { padding-top: 0; }
 .cat-head i { width: 10px; height: 10px; border-radius: 3px; background: var(--cc); }
 .tile { --cc: var(--violet); border-top: 3px solid var(--cc); }
+
+/* ---- PIXBN Plus 4.5 ---- */
+.voids { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--bad) 10%, var(--card)); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); color: var(--ink); }
+.voids > b { color: var(--bad); margin-right: 4px; }
+.vchip { padding: 3px 9px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 13px; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad) 70%, transparent); }
+.offbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; margin-bottom: 6px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 14%, var(--card)); font-size: 13px; }

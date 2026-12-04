@@ -19,13 +19,15 @@ const PB_DEFAULTS = [
     'gst' => 5, 'gst_mode' => 'exclusive', 'gst_on' => true, 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'license_pub' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
+    'inv_prefix' => 'INV', 'fy_start' => 4,   // invoice numbers run in a financial year (April–March in India): INV/26-27/00001
+    'disc_limits' => ['cashier' => 10, 'waiter' => 0],   // highest discount (%) each role may give without a manager; admin has no limit
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
 /** Feature switches the developer can turn on/off (Customize screen). */
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
 const PB_PRODUCT = 'PIXBN Plus';   // product name shown on screens
-const PB_VERSION = '4.3.0';  // shown in the back office sidebar
+const PB_VERSION = '4.5.0';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -115,12 +117,13 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 15) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 16) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['qr_state' => "VARCHAR(8) NOT NULL DEFAULT 'on'", 'stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
             'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL', 'floor_id' => 'INT NULL'],
-            'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1', 'gst_rate' => 'DECIMAL(5,2) NULL', 'gst_info' => 'TEXT NULL'],
+            'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1', 'gst_rate' => 'DECIMAL(5,2) NULL', 'gst_info' => 'TEXT NULL',
+                            'inv_no' => 'VARCHAR(40) NULL UNIQUE', 'inv_fy' => 'VARCHAR(8) NULL', 'inv_seq' => 'INT NULL', 'voids' => 'TEXT NULL', 'client_ref' => 'VARCHAR(64) NULL UNIQUE'],
             'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL'], 'pb_staff' => ['pin_hash' => 'VARCHAR(255) NULL'],
             'pb_shifts' => ['in_dist' => 'INT NULL', 'out_dist' => 'INT NULL']];
     foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
@@ -129,7 +132,7 @@ function migrate(): void {
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
-    save_settings(['schema_v' => 15]);
+    save_settings(['schema_v' => 16]);
 }
 
 // ---------- settings ----------
@@ -292,16 +295,16 @@ function retotal(int $id): void {
     q('UPDATE pb_orders SET sub = ?, tax = ?, total = ?, discount = ?, gst_info = ? WHERE id = ?', [$sub, $tax, $total, $disc, json_encode((object)$by), $id]);
 }
 /** Price cart lines from the database (never from the browser). Returns [lines, subtotal]. */
-function price_lines(array $in, int $kot = 1, bool $qr = false): array {
+function price_lines(array $in, int $kot = 1, bool $qr = false, bool $force = false): array {   // force: an offline bill already sold, so no sold-out / stock refusal
     $track = (bool)settings()['stock_track'];
     $lines = [];
     foreach (array_slice($in, 0, 60) as $l) {
         $it = q('SELECT * FROM pb_items WHERE id = ?', [(int)($l['id'] ?? 0)])->fetch();
         if (!$it) fail('An item is no longer on the menu. Please refresh.', 409);
-        if ($it['sold_out'] && feature('sold_out')) fail("{$it['name']} is sold out.", 409);
+        if (!$force && $it['sold_out'] && feature('sold_out')) fail("{$it['name']} is sold out.", 409);
         if ($qr && ($it['qr_state'] ?? 'on') !== 'on') fail("{$it['name']} is not available on the QR menu right now.", 409);
         $qty = max(1, min(50, (int)($l['qty'] ?? 1)));
-        if ($track && $it['stock'] !== null && (int)$it['stock'] < $qty) fail("Only {$it['stock']} × {$it['name']} left in stock.", 409);
+        if (!$force && $track && $it['stock'] !== null && (int)$it['stock'] < $qty) fail("Only {$it['stock']} × {$it['name']} left in stock.", 409);
         $lines[] = ['id' => (int)$it['id'], 'name' => $it['name'], 'price' => (float)$it['price'], 'qty' => $qty, 'kot' => $kot,
                     'note' => mb_substr(trim((string)($l['note'] ?? '')), 0, 80), 'gst' => $it['gst'] === null ? null : (float)$it['gst']];
     }
@@ -366,7 +369,47 @@ function staff_order(array $o): array {
             'source' => $o['source'], 'customer' => $o['customer'], 'phone' => $o['phone'] ?? '', 'kot' => (int)($o['kot'] ?? 1),
             'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'party' => (int)($o['party'] ?? 1), 'gst_rate' => isset($o['gst_rate']) && $o['gst_rate'] !== null ? (float)$o['gst_rate'] : null,
             'gst_info' => !empty($o['gst_info']) ? (json_decode($o['gst_info'], true) ?: null) : null, 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
-            'kots' => (object)kot_map($o)];
+            'kots' => (object)kot_map($o), 'inv_no' => $o['inv_no'] ?? null, 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
+}
+
+// ---------- invoice numbers (financial year) ----------
+/** The financial year a time falls in, e.g. "26-27" for April 2026 – March 2027 when the year starts in April. */
+function fy_label(?int $t = null): string {
+    $t = $t ?? time(); $m = (int)date('n', $t); $y = (int)date('Y', $t); $start = max(1, min(12, (int)(settings()['fy_start'] ?? 4)));
+    $y0 = $m >= $start ? $y : $y - 1;
+    return $start === 1 ? (string)$y0 : sprintf('%02d-%02d', $y0 % 100, ($y0 + 1) % 100);
+}
+/** Give a paid bill the next invoice number of the financial year (no gaps: only paid bills get one). Call inside a transaction. */
+function assign_invoice(int $id): string {
+    $have = q('SELECT inv_no FROM pb_orders WHERE id = ?', [$id])->fetchColumn();
+    if ($have) return (string)$have;
+    $fy = fy_label(); $seq = 1 + (int)q('SELECT COALESCE(MAX(inv_seq), 0) FROM pb_orders WHERE inv_fy = ? FOR UPDATE', [$fy])->fetchColumn();
+    $pre = trim((string)(settings()['inv_prefix'] ?? ''));
+    $no = ($pre !== '' ? $pre . '/' : '') . $fy . '/' . str_pad((string)$seq, 5, '0', STR_PAD_LEFT);
+    q('UPDATE pb_orders SET inv_no = ?, inv_fy = ?, inv_seq = ? WHERE id = ?', [$no, $fy, $seq, $id]);
+    return $no;
+}
+
+// ---------- discount permissions ----------
+/** Highest discount (%) this role may give on its own; null = no limit (admin, developer). */
+function disc_limit(string $role): ?float {
+    if (in_array($role, ['admin', 'developer'], true)) return null;
+    $l = settings()['disc_limits'] ?? []; return (float)(is_array($l) ? ($l[$role] ?? 0) : 0);
+}
+/** Refuse a discount above the person's limit unless a manager (admin) signs it off with their username and password. */
+function disc_check(array $u, float $sub, float $disc, array $b, string $ref): void {
+    if ($disc <= 0.009 || $sub <= 0) return;
+    $lim = disc_limit($u['role']); if ($lim === null) return;
+    $pct = round($disc / $sub * 100, 2); if ($pct <= $lim + 0.01) return;
+    $ap = is_array($b['approver'] ?? null) ? $b['approver'] : null;
+    $need = ['need_approval' => true, 'limit' => $lim, 'pct' => $pct];
+    if (!$ap) fail("Your discount limit is {$lim}%. This bill has {$pct}% off: a manager must approve it.", 403, $need);
+    $un = mb_strtolower(trim((string)($ap['username'] ?? ''))); $k = 'approve:' . $un;
+    if (attempts($k, 900) >= 8) fail('Too many wrong manager passwords. Wait 15 minutes.', 429);
+    $m = q("SELECT * FROM pb_staff WHERE username = ? AND active = 1 AND role IN ('admin', 'developer')", [$un])->fetch();
+    if (!$m || !password_verify((string)($ap['password'] ?? ''), $m['pass_hash'])) { record_attempt($k); fail('Manager username or password is wrong (only an Admin can approve).', 403, $need + ['wrong' => true]); }
+    clear_attempts($k);
+    audit('discount_approved', $ref, "{$pct}% discount by {$u['name']} approved by {$m['name']} (limit {$lim}%)", $disc, 1);
 }
 
 // ---------- kitchen tickets (KOT) ----------

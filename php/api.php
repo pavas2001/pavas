@@ -73,6 +73,12 @@ function open_order_for(string $label): ?array {
     $o = q("SELECT * FROM pb_orders WHERE table_label = ? AND kind = 'dine_in' AND paid = 0 AND status != 'cancelled' ORDER BY id DESC LIMIT 1", [$label])->fetch();
     return $o ?: null;
 }
+/** Items taken off a bill after they went to the kitchen: kept on the order so the kitchen screen can show "cancelled". */
+function add_voids(array $o, array $voided, array $u, bool $all = false): void {
+    $v = !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : [];
+    foreach ($voided as $l) $v[] = ['name' => $l['name'], 'qty' => $l['qty'], 'kot' => (int)$l['kot'], 'at' => time(), 'by' => $u['name'], 'all' => $all];
+    q('UPDATE pb_orders SET voids = ? WHERE id = ?', [json_encode(array_slice($v, -40), JSON_UNESCAPED_UNICODE), $o['id']]);
+}
 function next_number(): array {
     $day = date('Y-m-d');
     return [$day, (int)q('SELECT COALESCE(MAX(number), 0) + 1 FROM pb_orders WHERE day = ? FOR UPDATE', [$day])->fetchColumn()];
@@ -430,7 +436,7 @@ case 'logout':
 case 'me':
     $u = staff(); if (!$u) fail('Please sign in.', 401);
     $s = settings();
-    out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(),
+    out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(), 'disc_limit' => disc_limit($u['role']), 'fy' => fy_label(),
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'),
          'license' => license_state(), 'ui' => ui_public(), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
@@ -480,6 +486,9 @@ case 'order_status':   // move one kitchen ticket (KOT), or every ticket when no
 case 'pos_order':   // staff billing: new order, or add a new KOT to the table's running bill
     $u = require_staff('waiter');
     $canDiscount = in_array('counter', PB_ROLES[$u['role']] ?? [], true);
+    $cref = isset($b['client_ref']) ? substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string)$b['client_ref']), 0, 64) : '';
+    if ($cref !== '' && ($dup = q('SELECT * FROM pb_orders WHERE client_ref = ?', [$cref])->fetch())) out(staff_order($dup) + ['duplicate' => true]);   // an offline bill synced twice
+    $offline = $cref !== '' && !empty($b['offline_at']);
     $kind = in_array($b['kind'] ?? '', ['quick', 'dine_in', 'takeaway', 'delivery'], true) ? $b['kind'] : 'dine_in';   // quick: counter sale, straight to the bill (no KOT)
     $label = mb_substr(trim((string)($b['table'] ?? '')), 0, 40);
     if ($kind === 'dine_in' && $label === '') fail('Choose a table.');
@@ -490,9 +499,10 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
         if ($existing['paid'] || $existing['status'] === 'cancelled') fail('That bill is already closed.', 409);
         $o = append_lines($existing, (array)($b['items'] ?? []));
     } else {
-        [$lines, $subtotal] = price_lines((array)($b['items'] ?? []));
+        [$lines, $subtotal] = price_lines((array)($b['items'] ?? []), 1, false, $offline);
         $gstRate = $canDiscount && isset($b['gst_rate']) && $b['gst_rate'] !== '' && $b['gst_rate'] !== null ? max(0, min(40, (float)$b['gst_rate'])) : null;
         [$sub, $tax, $total, $disc] = bill($subtotal, $canDiscount ? (float)($b['discount'] ?? 0) : 0, $lines, $gstRate);
+        if ($disc > 0) disc_check($u, $sub, $disc, $b, 'New bill');
         [$day, $num] = next_number();
         $key = token(16);
         q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, discount, source, staff_id, kots, party, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -500,6 +510,7 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
            clean_phone((string)($b['phone'] ?? '')), json_encode($lines, JSON_UNESCAPED_UNICODE), mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $sub, $tax, $total, $disc, 'pos', $u['id'], first_kots(), $newGroup ? next_party($label) : 1, now(), now()]);
         deduct_stock($lines);
         $nid = (int)q('SELECT id FROM pb_orders WHERE okey = ?', [$key])->fetchColumn();
+        if ($cref !== '') q('UPDATE pb_orders SET client_ref = ?, source = ? WHERE id = ?', [$cref, $offline ? 'offline' : 'pos', $nid]);
         if ($gstRate !== null) q('UPDATE pb_orders SET gst_rate = ? WHERE id = ?', [$gstRate, $nid]);
         if ($kind === 'quick') q("UPDATE pb_orders SET status = 'served', kots = ? WHERE id = ?", [json_encode(['1' => ['s' => 'served', 't' => time()]]), $nid]);   // nothing for the kitchen
         retotal($nid);
@@ -510,10 +521,10 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
     out(staff_order($o), 201);
 
 case 'order_lines':  // change quantities / remove lines on an unpaid bill
-    require_staff('counter');
+    $u = require_staff('counter');
     $o = order_or_404((int)($b['id'] ?? 0));
     if ($o['paid'] || $o['status'] === 'cancelled') fail('This bill is already closed.', 409);
-    $lines = json_decode($o['items'], true); $qtys = (array)($b['qtys'] ?? []); $keep = []; $removed = [];
+    $lines = json_decode($o['items'], true); $qtys = (array)($b['qtys'] ?? []); $keep = []; $removed = []; $voided = [];
     foreach ($lines as $i => $l) {
         $nq = array_key_exists($i, $qtys) ? max(0, min(50, (int)$qtys[$i])) : $l['qty'];
         if ($nq > $l['qty']) {
@@ -521,7 +532,7 @@ case 'order_lines':  // change quantities / remove lines on an unpaid bill
             if ($it && settings()['stock_track'] && $it['stock'] !== null && (int)$it['stock'] < $nq - $l['qty']) fail("Only {$it['stock']} more × {$it['name']} in stock.", 409);
         }
         if ($nq !== $l['qty']) deduct_stock([['id' => $l['id'], 'qty' => abs($nq - $l['qty'])]], $nq < $l['qty'] ? 1 : -1);
-        if ($nq < $l['qty']) $removed[] = ($l['qty'] - $nq) . '× ' . $l['name'];
+        if ($nq < $l['qty']) { $removed[] = ($l['qty'] - $nq) . '× ' . $l['name']; $voided[] = ['id' => $l['id'], 'name' => $l['name'], 'qty' => $l['qty'] - $nq, 'price' => $l['price'], 'kot' => $l['kot'] ?? 1]; }
         if ($nq > 0) { $l['qty'] = $nq; $keep[] = $l; }
     }
     if (!$keep) fail('A bill needs at least one item. Cancel the order instead.');
@@ -529,7 +540,9 @@ case 'order_lines':  // change quantities / remove lines on an unpaid bill
     q('UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, updated_at = ? WHERE id = ?', [json_encode($keep, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, now(), $o['id']]);
     retotal((int)$o['id']);
     if ($removed) audit('items_removed', bill_ref($o), 'Removed ' . implode(', ', $removed) . ' from ' . $o['table_label'], round((float)$o['total'] - (float)order_or_404((int)$o['id'])['total'], 2), kot_sent($o) ? 1 : 0);
-    out(staff_order(order_or_404((int)$o['id'])));
+    $voided = $o['kind'] === 'quick' ? [] : $voided;   // a quick bill never went to the kitchen
+    if ($voided) add_voids($o, $voided, $u);
+    out(staff_order(order_or_404((int)$o['id'])) + ['voided' => $voided]);
 
 case 'order_gst':   // GST for this one bill: null = normal (per dish), or a rate such as 0, 5, 12, 18
     require_staff('counter');
@@ -549,11 +562,12 @@ case 'order_customer':
     out(staff_order(order_or_404((int)$o['id'])));
 
 case 'pay':  // settle a bill: optional discount, one or more payments (split bill)
-    require_staff('counter');
+    $u = require_staff('counter');
     $o = order_or_404((int)($b['id'] ?? 0));
     if ($o['paid'] || $o['status'] === 'cancelled') fail('This order is already closed.', 409);
     $disc = isset($b['discount']) ? (float)$b['discount'] : (float)$o['discount'];
     [$sub, $tax, $total, $disc, $gstBy] = bill((float)$o['sub'], $disc, json_decode($o['items'], true) ?: [], $o['gst_rate']);
+    if ($disc > (float)$o['discount'] + 0.009) disc_check($u, $sub, $disc, $b, bill_ref($o));
     $pays = [];
     $in = isset($b['payments']) ? (array)$b['payments'] : [['method' => (string)($b['method'] ?? ''), 'amount' => $total]];
     foreach ($in as $p) {
@@ -574,8 +588,12 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     $methodLabel = count(array_unique(array_column($pays, 'method'))) > 1 ? 'Split' : ($pays[0]['method'] ?? '');
     // dine-in guests have eaten when they pay; takeaway / delivery paid up front still has to be cooked
     $map = kot_map($o); if ($o['kind'] === 'dine_in') { foreach ($map as &$v) $v['s'] = 'served'; unset($v); }
-    q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, gst_info = ?, paid_at = ?, status = ?, kots = ?, bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ?",
+    $pdo = db(); $pdo->beginTransaction();
+    q("UPDATE pb_orders SET paid = 1, method = ?, payments = ?, discount = ?, tax = ?, total = ?, gst_info = ?, paid_at = ?, status = ?, kots = ?, bill_requested = 0, waiter_called = 0, updated_at = ? WHERE id = ? AND paid = 0",
       [$methodLabel, json_encode($pays), $disc, $tax, $total, json_encode((object)$gstBy), now(), kot_status($map), json_encode($map), now(), $o['id']]);
+    assign_invoice((int)$o['id']);   // the tax invoice number: next in this financial year
+    $pdo->commit();
+    if (!empty($b['offline_at'])) audit('offline_bill', bill_ref($o), 'Bill taken while the server was offline (' . mb_substr((string)$b['offline_at'], 0, 30) . '), synced now', $total);
     credit_customer($o['phone'] ?? '', $o['customer'] ?? '', $total);
     if ($disc > 0) { $pct = (float)$o['sub'] > 0 ? round($disc / (float)$o['sub'] * 100) : 0;
         audit('discount', bill_ref($o), "Discount of {$pct}% on {$o['table_label']}, bill " . number_format($total, 2), $disc, $pct >= (int)(settings()['audit_disc_pct'] ?? 20) ? 1 : 0); }
@@ -587,13 +605,15 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     out(['ok' => true, 'change' => round(max(0, $paid - $total), 2), 'order' => staff_order(order_or_404((int)$o['id']))]);
 
 case 'cancel':
-    require_staff('counter');
+    $u = require_staff('counter');
     $o = order_or_404((int)($b['id'] ?? 0));
     if ($o['paid']) fail('Paid orders cannot be cancelled here.', 409);
     if ($o['status'] !== 'cancelled') deduct_stock(json_decode($o['items'], true), 1);
     q("UPDATE pb_orders SET status = 'cancelled', updated_at = ? WHERE id = ?", [now(), $o['id']]);
     if ($o['status'] !== 'cancelled') audit('bill_cancelled', bill_ref($o), 'Cancelled ' . $o['table_label'] . ' · ' . implode(', ', array_map(fn($l) => $l['qty'] . '× ' . $l['name'], json_decode($o['items'], true) ?: [])), (float)$o['total'], kot_sent($o) ? 1 : 0);
-    out(['ok' => true]);
+    $voided = $o['status'] === 'cancelled' || $o['kind'] === 'quick' ? [] : array_map(fn($l) => ['id' => $l['id'], 'name' => $l['name'], 'qty' => $l['qty'], 'price' => $l['price'], 'kot' => $l['kot'] ?? 1], json_decode($o['items'], true) ?: []);
+    if ($voided) add_voids($o, $voided, $u, true);
+    out(['ok' => true, 'voided' => $voided, 'order' => staff_order(order_or_404((int)$o['id']))]);
 
 case 'waiter_done':
     require_staff('waiter');
@@ -687,7 +707,7 @@ case 'bills':   // bill history / reprint
     $sql = 'SELECT * FROM pb_orders WHERE day BETWEEN ? AND ?'; $p = [$from, $to];
     if (!empty($_GET['open'])) { $sql = "SELECT * FROM pb_orders WHERE paid = 0 AND status != 'cancelled'"; $p = []; }   // pending bills, any day
     $qtext = trim((string)($_GET['q'] ?? ''));
-    if ($qtext !== '') { $dg = preg_replace('/\D/', '', $qtext); $sql .= ' AND (number = ? OR phone LIKE ? OR customer LIKE ? OR table_label = ?)'; array_push($p, (int)$qtext, strlen($dg) >= 4 ? "%$dg%" : '-', "%$qtext%", $qtext); }
+    if ($qtext !== '') { $dg = preg_replace('/\D/', '', $qtext); $sql .= ' AND (number = ? OR phone LIKE ? OR customer LIKE ? OR table_label = ? OR inv_no = ? OR inv_no LIKE ?)'; array_push($p, (int)$qtext, strlen($dg) >= 4 ? "%$dg%" : '-', "%$qtext%", $qtext, $qtext, '%/' . str_pad(ltrim($dg, '0') ?: '-', 5, '0', STR_PAD_LEFT)); }
     out(array_map('staff_order', q($sql . ' ORDER BY id DESC LIMIT 500', $p)->fetchAll()));
 
 // ================= Dashboard & reports =================
@@ -1280,11 +1300,15 @@ case 'settings_save':
     if (isset($b['geofence'])) $p['geofence'] = (bool)$b['geofence'];
     if (isset($b['gst_on'])) $p['gst_on'] = (bool)$b['gst_on'];
     if (isset($b['gst_mode'])) $p['gst_mode'] = $b['gst_mode'] === 'inclusive' ? 'inclusive' : 'exclusive';
+    if (isset($b['inv_prefix'])) { $v = strtoupper(trim((string)$b['inv_prefix'])); if (!preg_match('/^[A-Z0-9-]{0,12}$/', $v)) fail('Invoice prefix: up to 12 letters, numbers or dashes (e.g. INV or PB-KOCHI)'); $p['inv_prefix'] = $v; }
+    if (isset($b['fy_start'])) $p['fy_start'] = max(1, min(12, (int)$b['fy_start']));
+    if (isset($b['disc_limits']) && is_array($b['disc_limits'])) { $p['disc_limits'] = [];
+        foreach (['cashier', 'waiter'] as $r) $p['disc_limits'][$r] = max(0, min(100, (float)($b['disc_limits'][$r] ?? 0))); }
     $before = settings(); $ch = [];
-    foreach (['upi_id' => 'UPI ID', 'gstin' => 'GSTIN', 'gst' => 'GST %', 'gst_on' => 'GST on bills', 'gst_mode' => 'GST mode', 'cafe_name' => 'Café name', 'clock_geo' => 'Clock-in only at café', 'clock_radius_m' => 'Clock-in radius (m)'] as $k => $lbl)
+    foreach (['upi_id' => 'UPI ID', 'gstin' => 'GSTIN', 'gst' => 'GST %', 'gst_on' => 'GST on bills', 'gst_mode' => 'GST mode', 'cafe_name' => 'Café name', 'clock_geo' => 'Clock-in only at café', 'clock_radius_m' => 'Clock-in radius (m)', 'disc_limits' => 'Discount limits', 'inv_prefix' => 'Invoice prefix'] as $k => $lbl)
         if (array_key_exists($k, $p) && (string)json_encode($p[$k]) !== (string)json_encode($before[$k] ?? null)) $ch[$k] = "$lbl: " . var_export($before[$k] ?? '', true) . ' → ' . var_export($p[$k], true);
     save_settings($p);
-    if ($ch) audit('settings_changed', 'Setup', implode(' · ', $ch), null, isset($ch['upi_id']) ? 1 : 0);   // a changed UPI ID sends guests' money elsewhere
+    if ($ch) audit('settings_changed', 'Setup', implode(' · ', $ch), null, isset($ch['upi_id']) || isset($ch['disc_limits']) ? 1 : 0);   // a changed UPI ID sends guests' money elsewhere
     out(['ok' => true]);
 
 case 'geofence_test':
