@@ -9,7 +9,7 @@ header('Content-Type: application/manifest+json; charset=utf-8');
 header('Cache-Control: no-store');
 echo json_encode([
     'id' => './admin.php',
-    'name' => "$name · PIXBN",
+    'name' => "$name · PIXBN Plus",
     'short_name' => mb_substr($name, 0, 12),
     'description' => 'Billing, table orders, kitchen and reports for ' . $name,
     'start_url' => './admin.php?app=1',

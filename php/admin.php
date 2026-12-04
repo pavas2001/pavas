@@ -15,19 +15,19 @@ try { $s = settings(); } catch (Throwable $e) {   // database down: say so (and 
       <div class="login-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 22V11a6 6 0 0 1 6-6h11" fill="none" stroke="#2563eb" stroke-width="5.2"/></svg></div>
       <div class="eyebrow">Café operations</div>
       <h1>Welcome back</h1>
-      <p class="muted login-sub">Sign in to <b><?= h($s['cafe_name']) ?></b> on PIXBN.</p>
+      <p class="muted login-sub">Sign in to <b><?= h($s['cafe_name']) ?></b> on PIXBN Plus.</p>
       <label>Username<input id="lu" autocomplete="username" required></label>
       <label>Password<input id="lp" type="password" autocomplete="current-password" required></label>
       <p class="hint" id="le" role="alert" style="color:var(--bad);margin:0"></p>
       <button class="btn primary lg login-go"><span>Sign in</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <p class="login-foot">PIXBN v<?= h(PB_VERSION) ?> · by Pixberry</p>
+      <p class="login-foot">PIXBN Plus v<?= h(PB_VERSION) ?> · by Pixberry</p>
     </form>
   </section>
   <aside class="login-art" aria-hidden="true">
     <svg class="login-corner" viewBox="0 0 24 24"><path d="M5 26V11a6 6 0 0 1 6-6h15" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
     <svg class="login-corner two" viewBox="0 0 24 24"><path d="M5 26V11a6 6 0 0 1 6-6h15" fill="none" stroke="currentColor" stroke-width="1"/></svg>
     <div class="login-copy">
-      <span class="pill">PIXBN · Café ERP</span>
+      <span class="pill">PIXBN Plus · Café ERP</span>
       <h2>Every table. Every bill. <em>One flow.</em></h2>
       <p>From the first QR order to the final bill, your whole café stays in sync.</p>
       <ol class="login-points">
@@ -40,7 +40,7 @@ try { $s = settings(); } catch (Throwable $e) {   // database down: say so (and 
 </div>
 <div id="app" class="shell" hidden>
   <aside class="side" id="side">
-    <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 22V11a6 6 0 0 1 6-6h11" fill="none" stroke="#2563eb" stroke-width="5.2" stroke-linecap="butt"/></svg></div><div><b id="cafeName"></b><small><span class="wordmark">PIXBN</span> v<?= h(PB_VERSION) ?><br>by Pixberry</small></div></div>
+    <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 22V11a6 6 0 0 1 6-6h11" fill="none" stroke="#2563eb" stroke-width="5.2" stroke-linecap="butt"/></svg></div><div><b id="cafeName"></b><small><span class="wordmark">PIXBN</span> <span class="plus">Plus</span> v<?= h(PB_VERSION) ?><br>by Pixberry</small></div><button class="nav-pin" id="navPin" type="button" title="Keep the menu open" aria-label="Keep the menu open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg></button></div>
     <nav class="nav" id="nav"></nav>
     <div class="foot"><div class="me"><span class="av" id="whoAv"></span><div class="me-t"><b id="who"></b><small id="whoRole"></small></div>
       <button class="me-out" id="logout" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg></button></div></div>

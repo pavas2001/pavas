@@ -118,11 +118,14 @@
     $('#tabMore').onclick = () => $('#side').classList.add('open');
   }
   addEventListener('hashchange', route);
+  // where each login starts: cashier → POS, waiter → POS (dine-in), kitchen → Kitchen; owners → Home
+  const LAND = { cashier: 'pos', waiter: 'pos', kitchen: 'kitchen' };
+  const homeView = () => { const l = LAND[ME.user.role]; return l && allowed().some(v => v[0] === l) ? l : allowed()[0][0]; };
   function route() {
     if (!ME) return;
     const h = location.hash.slice(1).split('?')[0];
     const list = allowed();
-    view = list.some(v => v[0] === h) ? h : list[0][0];
+    view = list.some(v => v[0] === h) ? h : homeView();
     $$('#nav a, #tabbar a').forEach(a => a.classList.toggle('on', a.dataset.v === view));
     $('#title').textContent = viewLabel(view);
     $('#tsub').textContent = `${new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} · ${ME.cafe}`;
@@ -134,7 +137,23 @@
     ({ dashboard, tableorders, pos, floor, kitchen, bills, menu, stock, inventory, purchases, attendance, audit, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
-  $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+  $('#menuBtn').onclick = () => { if (document.body.classList.contains('navhide')) { document.body.classList.toggle('navpeek'); navLater(); } else $('#side').classList.toggle('open'); };
+  // big screens: the side panel slides away 2 seconds after the pointer leaves it; point at the left edge (or ☰) to bring it back. 📌 keeps it open.
+  let navT = null;
+  const wide = () => matchMedia('(min-width: 981px)').matches;
+  const navLater = () => { clearTimeout(navT); navT = setTimeout(() => { if (!$('#side').matches(':hover')) document.body.classList.remove('navpeek'); }, 2000); };
+  function navAuto() {
+    const pinned = store.get('pb.navPin', false);
+    $('#navPin').classList.toggle('on', pinned); $('#navPin').title = pinned ? 'Let the menu hide by itself' : 'Keep the menu open';
+    if (pinned || !wide()) { document.body.classList.remove('navhide', 'navpeek'); return; }
+    clearTimeout(navT); navT = setTimeout(() => { if (!store.get('pb.navPin', false) && wide()) { document.body.classList.add('navhide'); if (!$('#side').matches(':hover')) document.body.classList.remove('navpeek'); } }, 2000);
+  }
+  if (!$('.nav-edge')) { const edge = document.createElement('div'); edge.className = 'nav-edge'; document.body.append(edge); edge.addEventListener('mouseenter', () => { document.body.classList.add('navpeek'); clearTimeout(navT); }); }
+  $('#side').addEventListener('mouseenter', () => clearTimeout(navT));
+  $('#side').addEventListener('mouseleave', () => { if (document.body.classList.contains('navhide')) navLater(); });
+  $('#side').addEventListener('click', e => { if (e.target.closest('#nav a') && document.body.classList.contains('navhide')) navLater(); });
+  $('#navPin').onclick = () => { store.set('pb.navPin', !store.get('pb.navPin', false)); navAuto(); };
+  addEventListener('resize', () => navAuto());
   $('#side').addEventListener('click', e => { if (e.target === $('#side')) $('#side').classList.remove('open'); });
   $('#themeBtn').onclick = () => { const d = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = d; store.set('pb.theme', d); };
 
@@ -158,7 +177,9 @@
     $('#login').hidden = true; $('#app').hidden = false;
     $('#cafeName').textContent = ME.cafe; $('#who').textContent = ME.user.name; $('#whoRole').textContent = ME.user.role; refreshOnShift(); setInterval(() => { if (!document.hidden) refreshOnShift(); }, 60000); $('#whoAv').textContent = (ME.user.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
     if (ME.license?.locked) return showLicense();
-    licBanner(); applyMode(); renderNav(); route(); dropOldDay(); watchOrders();
+    const land = LAND[ME.user.role];   // opening the app: straight to this login's own screen
+    if (land) { if (ME.user.role === 'waiter') Object.assign(posState, { kind: 'dine_in', order: null }); history.replaceState(null, '', '#' + homeView()); }
+    licBanner(); applyMode(); renderNav(); route(); dropOldDay(); watchOrders(); navAuto();
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
@@ -703,7 +724,7 @@
     const ov = $$('.overlay').pop(); if (ov) { ov.querySelector('[data-close]') ? ov.querySelector('[data-close]').click() : ov.remove(); return true; }
     if ($('#side')?.classList.contains('open')) { $('#side').classList.remove('open'); return true; }
     if (!ME || $('#app').hidden) return false;
-    const home = allowed()[0][0];
+    const home = homeView();
     if (view !== home) { navStack.pop(); navBack = true; location.hash = navStack[navStack.length - 1] || home; return true; }
     return false;
   };
@@ -715,6 +736,9 @@
     if (location.hash === '#pos') { cleanup.forEach(f => f()); cleanup = []; routeGen++; $$('.overlay').forEach(o => o.remove()); pos(); } else location.hash = 'pos';
   }
   let ITEMS = [];
+  // each menu category keeps the same colour everywhere
+  const CAT_COLORS = ['#2563eb', '#16a34a', '#ea580c', '#db2777', '#7c3aed', '#0891b2', '#ca8a04', '#dc2626', '#0d9488', '#4f46e5', '#65a30d', '#c026d3'];
+  const catColor = c => { let h = 0; for (const ch of String(c)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return CAT_COLORS[h % CAT_COLORS.length]; };
   async function pos() {
     const S = posState;
     ITEMS = await api('items').catch(e => { toast(e.message, 'bad'); return []; });
@@ -727,22 +751,25 @@
     else if (S.kind === 'dine_in' && S.table && !S.order) S.order = tables.find(t => t.label === S.table)?.order || null;
     const cats = [...new Set(ITEMS.map(i => i.cat))];
     const canPay = ME.areas.includes('counter');
-    if (S.kind === 'quick' && !canPay) S.kind = 'dine_in';   // a quick bill is paid at once: cashier only
+    const canQuick = ME.user.role === 'cashier';   // quick billing is the cashier's tool
+    if (S.kind === 'quick' && !canQuick) S.kind = 'dine_in';
     menuHook = async () => { ITEMS = await api('items').catch(() => ITEMS); if (!$('#tiles')) return; drawTiles(); if (!$('#ticket').contains(document.activeElement)) drawTicket(); };
     cleanup.push(() => { menuHook = null; });
     $('#view').innerHTML = `<div class="pos">
       <div class="grid" style="gap:12px">
         <div class="pos-search">${icon('search')}<input id="pq" placeholder="Search dishes… (press / to focus, Enter to add)" value="${esc(S.q)}" autocomplete="off"></div>
-        <div class="cats" id="pcats"><button data-c="" class="${S.cat ? '' : 'on'}">All</button>${cats.map(c => `<button data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>
+        <div class="cats" id="pcats"><button data-c="" class="${S.cat ? '' : 'on'}">All <span class="n">${ITEMS.length}</span></button>${cats.map(c => `<button data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}" style="--cc:${catColor(c)}"><i></i>${esc(c)} <span class="n">${ITEMS.filter(i => i.cat === c).length}</span></button>`).join('')}</div>
         <div class="tiles" id="tiles"></div>
       </div>
       <aside class="card ticket-panel" id="ticket"></aside><button class="btn primary lg" id="jumpBill" hidden></button></div>`;
     $('#jumpBill').onclick = () => $('#ticket').scrollIntoView({ behavior: 'smooth' });
-    const tileHtml = i => { const n = S.cart.get(i.id)?.qty || 0; const out = i.sold_out || (i.stock !== null && i.stock <= 0);
-      return `<button class="tile ${out ? 'out' : ''}" data-add="${i.id}" ${out ? 'disabled' : ''}><div class="ph">${pic(i)}</div><div class="bd"><div class="nm">${diet(i.diet)}<span>${esc(i.name)}</span></div><div class="pr">${money(i.price)}</div></div>
+    const tileHtml = i => { const n = S.cart.get(i.id)?.qty || 0, cc = catColor(i.cat); const out = i.sold_out || (i.stock !== null && i.stock <= 0);
+      return `<button class="tile ${out ? 'out' : ''}" data-add="${i.id}" style="--cc:${cc}" ${out ? 'disabled' : ''}><div class="ph">${pic(i)}</div><div class="bd"><div class="nm">${diet(i.diet)}<span>${esc(i.name)}</span></div><div class="pr">${money(i.price)}</div></div>
         ${n ? `<span class="qty">${n}</span>` : ''}${i.stock !== null ? `<span class="stk">${out ? 'Out' : i.stock + ' left'}</span>` : ''}</button>`; };
     const visible = () => { const q = S.q.trim().toLowerCase(); return ITEMS.filter(i => (!S.cat || i.cat === S.cat) && (!q || i.name.toLowerCase().includes(q))); };
-    const drawTiles = () => { $('#tiles').innerHTML = visible().map(tileHtml).join('') || '<div class="empty" style="grid-column:1/-1">No dishes found. Add them in Menu.</div>'; };
+    // under "All", dishes are grouped under a coloured heading for each category
+    const drawTiles = () => { const vis = visible(); let last = null;
+      $('#tiles').innerHTML = vis.map(i => { const h = !S.cat && !S.q.trim() && i.cat !== last ? `<div class="cat-head" style="--cc:${catColor(i.cat)}"><i></i>${esc(i.cat)}</div>` : ''; last = i.cat; return h + tileHtml(i); }).join('') || '<div class="empty" style="grid-column:1/-1">No dishes found. Add them in Menu.</div>'; };
     const drawTicket = () => {
       const o = S.order, sent = o ? o.items : [];
       const newLines = [...S.cart].map(([id, v]) => ({ ...ITEMS.find(i => i.id === id), ...v }));
@@ -753,7 +780,7 @@
       $('#ticket').innerHTML = `
         <div id="runbar"></div>
         ${S.last ? `<div class="lastbill"><span>✓ Bill #${S.last.order.number} paid · <b>${money2(S.last.order.total)}</b>${S.last.change ? ` · give back <b>${money2(S.last.change)}</b>` : ''}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-lastp>${icon('print')} Print again</button>${S.last.order.phone ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(waLink(S.last.order))}">WhatsApp</a>` : ''}<button class="btn sm ghost" data-lastx aria-label="Hide">✕</button></span></div>` : ''}
-        <div class="seg kinds" role="group" aria-label="Order type">${(canPay ? ['quick', 'dine_in', 'takeaway', 'delivery'] : ['dine_in', 'takeaway', 'delivery']).map(k => `<button data-kind="${k}" class="${S.kind === k ? 'on' : ''}" ${o ? 'disabled' : ''}>${k === 'quick' ? '⚡ Quick' : kindLabel(k)}</button>`).join('')}</div>
+        <div class="seg kinds" role="group" aria-label="Order type">${(canQuick ? ['quick', 'dine_in', 'takeaway', 'delivery'] : ['dine_in', 'takeaway', 'delivery']).map(k => `<button data-kind="${k}" class="${S.kind === k ? 'on' : ''}" ${o ? 'disabled' : ''}>${k === 'quick' ? '⚡ Quick' : kindLabel(k)}</button>`).join('')}</div>
         ${S.kind === 'dine_in' ? `<label>Table<select id="ptable" ${o && o.source === 'pos' && !tables.length ? 'disabled' : ''}>${tableOpts()}</select></label>` : ''}
         ${(() => { const ords = S.kind === 'dine_in' ? (tables.find(t => t.label === S.table)?.orders || []) : []; if (!ords.length) return '';
           return `<label>Bill on this table<select id="pbill">${ords.map(x => `<option value="${x.id}" ${!S.newGroup && o?.id === x.id ? 'selected' : ''}>Bill #${x.number}${x.party > 1 || ords.length > 1 ? ' · Group ' + x.party : ''} · ${money(x.total)}</option>`).join('')}<option value="new" ${S.newGroup ? 'selected' : ''}>+ New guests (separate bill)</option></select></label>`; })()}
@@ -1106,7 +1133,7 @@
       $('#ml').innerHTML = list.length ? `<table><thead><tr><th>Dish</th><th>Category</th><th class="r">Price</th><th></th></tr></thead><tbody>${list.map(i => `<tr>
         <td><div class="row" style="flex-wrap:nowrap"><span class="pic">${pic(i)}</span><span>${diet(i.diet)} <b>${esc(i.name)}</b>${gstOn() && i.gst != null ? ` <span class="chip">GST ${Number(i.gst)}%</span>` : ''}${i.sold_out ? ' <span class="chip alert">Sold out</span>' : ''}${i.stock !== null ? ` <span class="chip">${i.stock} in stock</span>` : ''}</span></div></td>
         <td class="muted">${esc(i.cat)}</td><td class="r num">${money(i.price)}</td>
-        <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${UI().features.sold_out !== false ? `<button class="btn sm" data-sold="${i.id}">${i.sold_out ? 'Available' : 'Sold out'}</button>` : ''}<button class="btn sm" data-edit="${i.id}">Edit</button><button class="btn sm danger" data-del="${i.id}" aria-label="Delete">✕</button></div></td></tr>`).join('')}</tbody></table>`
+        <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-edit="${i.id}">Edit</button><button class="btn sm danger" data-del="${i.id}" aria-label="Delete">✕</button></div></td></tr>`).join('')}</tbody></table>`
         : `<div class="empty">${items.length ? 'No dishes match.' : 'No dishes yet. Add one, or paste your whole menu into Import.'}</div>`;
     });
     const reset = () => { $('#mf').reset(); $('#mid').value = ''; $('#mt').textContent = 'Add a dish'; $('#msave').textContent = 'Add dish'; $('#mcancel').hidden = true; $('#photoRow').hidden = true; $('#photoHint').hidden = false; };
