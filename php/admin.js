@@ -485,6 +485,13 @@
   // Wi-Fi printer: queue the ticket; the print agent in the café (hub / Windows bridge) prints it. Waits up to ~15 s for the result.
   async function sendWifi(c, bytes, label) {
     const addr = String(c.ip || '').trim(); if (!addr) throw new Error('Enter the Wi-Fi printer\'s address in Printer setup (e.g. 192.168.1.50:9100).');
+    // inside the PIXBN Android app: print straight to the network printer (no PC bridge needed)
+    if (window.PixberryApp && window.PixberryApp.netPrint) {
+      const [host, port] = addr.split(':');
+      return new Promise((res, rej) => { const id = ++usbSeq; usbWait[id] = { res, rej };
+        window.PixberryApp.netPrint(id, b64(bytes), host.trim(), Number(port) || 9100);
+        setTimeout(() => { if (usbWait[id]) { delete usbWait[id]; rej(new Error('The network printer did not answer.')); } }, 20000); });
+    }
     const { id } = await api('print_job', { printer: /:\d+$/.test(addr) ? addr : addr + ':9100', data: b64(bytes), label });
     for (let i = 0; i < 15; i++) {
       await new Promise(r => setTimeout(r, 1000));
@@ -1583,10 +1590,10 @@
     const box = kind => { const c = v[kind], title = kind === 'bill' ? 'Bill printer' : 'KOT printer (kitchen tickets)';
       const devs = c.mode === 'usb' ? usbList : serialList;
       return `<div class="card" data-pk="${kind}"><div class="card-h"><h2>${title}</h2><button class="btn sm" data-ptest="${kind}">${icon('print')} Print test</button></div>
-        <div class="seg" role="group" aria-label="How to print">${[['browser', 'Browser print'], ['usb', 'USB direct'], ['wifi', 'Wi-Fi printer'], ['serial', 'USB serial']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="seg" role="group" aria-label="How to print">${[['browser', 'Browser print'], ['usb', 'USB direct'], ['wifi', 'Network (LAN / Wi-Fi)'], ['serial', 'USB serial']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         ${c.mode === 'browser' ? `<p class="hint" style="margin:0">Uses the computer's print dialog with the installed printer driver. The bill layout comes from Customize. Works on every browser and printer.</p>` : `
-          ${c.mode === 'wifi' ? `<label>Printer's Wi-Fi address<input data-pf="ip" value="${esc(c.ip || '')}" placeholder="192.168.1.50:9100" inputmode="decimal" autocomplete="off"></label>
-            <p class="hint" style="margin:0">Hold the printer's FEED button while switching it on to print its self-test page: it shows the IP address. Port is usually 9100. A print agent in the café sends the tickets (see below).</p>`
+          ${c.mode === 'wifi' ? `<label>Printer's network address<input data-pf="ip" value="${esc(c.ip || '')}" placeholder="192.168.1.50:9100" inputmode="decimal" autocomplete="off"></label>
+            <p class="hint" style="margin:0">Hold the printer's FEED button while switching it on to print its self-test page: it shows the IP address. Port is usually 9100. Works for printers on a LAN cable or Wi-Fi. ${window.PixberryApp && window.PixberryApp.netPrint ? '<b>In this Android app, tickets go straight to the printer: no print agent needed.</b>' : 'From a browser, a print agent in the café sends the tickets (see below). In the PIXBN Android app, no agent is needed.'}</p>`
           : (c.mode === 'usb' ? canUsb : canSerial) ? `<div class="row"><span class="grow"><b>${cdev(c) ? esc(devName(c.dev)) : 'No printer chosen'}</b>${cdev(c) ? (devs.some(d => devKey(d) === devKey(c.dev)) ? ' <span class="chip ok">Allowed</span>' : ' <span class="chip alert">Not plugged in / not allowed</span>') : ''}</span>
             <button class="btn sm violet" data-pconn="1">${cdev(c) ? 'Change printer' : 'Connect printer'}</button></div>` : `<p class="banner warn" style="margin:0">${c.mode === 'usb' ? 'Direct USB needs Chrome or Edge, or the PIXBN Android app (update it from Setup → Download app).' : 'USB serial needs Chrome or Edge on a computer.'}</p>`}
           ${c.mode === 'serial' ? `<label>Speed (baud)<select data-pf="baud">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${Number(c.baud) === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>` : ''}

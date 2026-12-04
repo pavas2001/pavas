@@ -192,6 +192,13 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private static boolean isLanIp(String h) {
+        if (h == null || !h.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return false;
+        String[] p = h.split("\\."); int a = Integer.parseInt(p[0]), b = Integer.parseInt(p[1]);
+        for (String x : p) if (Integer.parseInt(x) > 255) return false;
+        return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 169 && b == 254);
+    }
+
     /** window.PixberryApp in the page: printing and connecting. */
     private class Bridge {
         // USB devices plugged into this phone / tablet / POS terminal
@@ -226,6 +233,23 @@ public class MainActivity extends Activity {
                 int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
                 usb().requestPermission(d, PendingIntent.getBroadcast(MainActivity.this, 0, new Intent(USB_PERMISSION).setPackage(getPackageName()), flags));
             });
+        }
+        // network (LAN cable / Wi-Fi) receipt printers: raw ESC/POS to port 9100 straight from this phone, no PC bridge needed.
+        // Only printers on the café's own network (private addresses) can be reached.
+        @JavascriptInterface public void netPrint(int id, String b64, String host, int port) {
+            if (!isLanIp(host) || port < 1 || port > 65535) { usbDone(id, false, "Use the printer's local address, for example 192.168.1.87:9100."); return; }
+            byte[] data = Base64.decode(b64, Base64.DEFAULT);
+            new Thread(() -> {
+                try (java.net.Socket sk = new java.net.Socket()) {
+                    sk.connect(new java.net.InetSocketAddress(host, port), 5000);
+                    sk.setSoTimeout(10000);
+                    java.io.OutputStream o = sk.getOutputStream(); o.write(data); o.flush();
+                    try { Thread.sleep(300); } catch (InterruptedException ignored) { }
+                    usbDone(id, true, null);
+                } catch (Exception e) {
+                    usbDone(id, false, "The printer at " + host + ":" + port + " did not answer. Check it is on, the cable is in, and this phone is on the café Wi-Fi.");
+                }
+            }).start();
         }
         @JavascriptInterface public boolean isApp() { return true; }
         @JavascriptInterface public void connectCode(String code) {
