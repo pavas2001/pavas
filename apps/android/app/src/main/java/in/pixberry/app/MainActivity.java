@@ -281,7 +281,14 @@ public class MainActivity extends Activity {
         if (req == FILE_REQ && fileCb != null) { fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data)); fileCb = null; return; }
         super.onActivityResult(req, res, data);
     }
-    @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+    // back: PIXBN closes a pop-up or goes back a screen itself; only from Home does the app close
+    @Override public void onBackPressed() {
+        web.evaluateJavascript("(window.__pbBack && window.__pbBack()) ? 1 : 0", r -> {
+            if ("1".equals(r)) return;
+            if (web.canGoBack() && !String.valueOf(web.getUrl()).contains("admin.php")) web.goBack();
+            else moveTaskToBack(true);   // keep PIXBN running in the background instead of closing it
+        });
+    }
     @Override protected void onResume() { super.onResume(); web.onResume(); CookieManager.getInstance().flush(); }
     @Override protected void onPause() { CookieManager.getInstance().flush(); web.onPause(); super.onPause(); }
 }

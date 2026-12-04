@@ -10,7 +10,7 @@ set_exception_handler(function (Throwable $e) {
 $a = $_GET['a'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'];
 $b = body();
-if (is_file(__DIR__ . '/config.php')) migrate();
+if (is_file(__DIR__ . '/config.php')) { migrate(); $GLOBALS['pb_stamp'] = true; }
 
 // Subscription gate: once a licence (or the trial) has run out past the grace days, only sign-in and activation work.
 $lic = license_state();
@@ -31,9 +31,10 @@ function throttle(string $key, int $max, int $window): void {
     $hits[] = $now; $_SESSION['rl'][$key] = array_values($hits);
 }
 function item_row(array $r): array {
+    $track = (bool)settings()['stock_track'];
     return ['id' => (int)$r['id'], 'name' => $r['name'], 'desc' => $r['descr'], 'price' => (float)$r['price'], 'cat' => $r['cat'], 'diet' => $r['diet'],
-            'sold_out' => (bool)$r['sold_out'], 'photo' => $r['photo'] ? 'uploads/' . $r['photo'] : '',
-            'stock' => $r['stock'] === null ? null : (int)$r['stock'], 'low_stock' => (int)$r['low_stock'], 'gst' => isset($r['gst']) && $r['gst'] !== null ? (float)$r['gst'] : null];
+            'sold_out' => feature('sold_out') && (bool)$r['sold_out'], 'photo' => $r['photo'] ? 'uploads/' . $r['photo'] : '', 'qr' => $r['qr_state'] ?? 'on',
+            'stock' => $r['stock'] === null || !$track ? null : (int)$r['stock'], 'low_stock' => (int)$r['low_stock'], 'gst' => isset($r['gst']) && $r['gst'] !== null ? (float)$r['gst'] : null];
 }
 function save_image(array $file, int $max = 900): string {
     if (($file['error'] ?? 1) !== UPLOAD_ERR_OK) fail('Upload failed. Try a smaller image (under 5 MB).');
@@ -80,13 +81,14 @@ function next_number(): array {
 function append_lines(array $o, array $in): array {
     $kot = (int)$o['kot'] + 1;
     [$lines] = price_lines($in, $kot);
-    $map = kot_map($o); $map[(string)$kot] = ['s' => 'new', 't' => time()];
+    $quick = $o['kind'] === 'quick';   // quick bills never go to the kitchen
+    $map = kot_map($o); $map[(string)$kot] = ['s' => $quick ? 'served' : 'new', 't' => time()];
     $all = array_merge(json_decode($o['items'], true), $lines);
     $sub = array_sum(array_map(fn($l) => $l['price'] * $l['qty'], $all));
     [$sub, $tax, $total, $disc] = bill($sub, (float)$o['discount'], $all, $o['gst_rate']);
     deduct_stock($lines);
-    q("UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, kot = ?, kots = ?, status = 'new', updated_at = ? WHERE id = ?",
-      [json_encode($all, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, $kot, json_encode($map), now(), $o['id']]);
+    q("UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, kot = ?, kots = ?, status = ?, updated_at = ? WHERE id = ?",
+      [json_encode($all, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, $kot, json_encode($map), $quick ? 'served' : 'new', now(), $o['id']]);
     retotal((int)$o['id']);
     return order_or_404((int)$o['id']);
 }
@@ -219,7 +221,7 @@ function ui_public(): array {
     $u = ui(); $f = []; foreach (PB_FEATURES as $k => $d) $f[$k] = feature($k);
     return ['nav' => is_array($u['nav'] ?? null) ? $u['nav'] : (object)[], 'apps' => is_array($u['apps'] ?? null) ? $u['apps'] : null, 'features' => $f,
             'pay_methods' => pay_methods(), 'dev_contact' => (string)($u['dev_contact'] ?? ''), 'links' => is_array($u['links'] ?? null) ? $u['links'] : [],
-            'print' => is_array($u['print'] ?? null) ? $u['print'] : null];
+            'print' => is_array($u['print'] ?? null) ? $u['print'] : null, 'mode' => ($u['mode'] ?? 'advanced') === 'simple' ? 'simple' : 'advanced'];
 }
 function bill_ref(array $o): string { return 'Bill #' . $o['number'] . ' · ' . $o['day']; }
 /** Was any of this bill already sent to the kitchen (so a cancel or removal deserves a look)? */
@@ -241,8 +243,8 @@ switch ($a) {
 // ================= Guest (QR) =================
 case 'menu':
     $t = table_by_token(); $s = settings();
-    $items = array_map('item_row', q('SELECT * FROM pb_items ORDER BY cat, sort, name')->fetchAll());
-    foreach ($items as &$it) { unset($it['stock'], $it['low_stock']); } unset($it);
+    $items = array_map('item_row', q("SELECT * FROM pb_items WHERE qr_state != 'hidden' ORDER BY cat, sort, name")->fetchAll());
+    foreach ($items as &$it) { $it['sold_out'] = $it['sold_out'] || $it['qr'] === 'out' || ($it['stock'] !== null && $it['stock'] <= 0); unset($it['stock'], $it['low_stock'], $it['qr']); } unset($it);
     $counter = $t['kind'] === 'counter';
     $why = !feature('qr_ordering') ? 'Ordering from this menu is switched off. Please order with the staff.'
          : ($counter && !feature('qr_takeaway') ? 'Takeaway ordering from this menu is switched off. Please order at the counter.'
@@ -281,7 +283,7 @@ case 'order':   // a guest's QR order waits in "Table orders" until a waiter con
         if (!preg_match('/^[A-Z0-9]{10,30}$/', $utr)) fail('Pay by UPI first, then type the UPI transaction ID (the 12-digit UTR / reference number shown in your payment app).');
         if (q('SELECT 1 FROM pb_qr_orders WHERE utr = ?', [$utr])->fetchColumn()) fail('This UPI transaction ID was already used for another order.', 409);
     }
-    [$lines, $subtotal] = price_lines((array)($b['items'] ?? []));
+    [$lines, $subtotal] = price_lines((array)($b['items'] ?? []), 1, true);
     [, , $total] = bill($subtotal, 0, $lines);
     $key = token(16);
     $dev = preg_match('/^[A-Za-z0-9_-]{8,40}$/', (string)($b['device'] ?? '')) ? (string)$b['device'] : null;   // random id kept on the guest's phone
@@ -428,7 +430,7 @@ case 'logout':
 case 'me':
     $u = staff(); if (!$u) fail('Please sign in.', 401);
     $s = settings();
-    out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'],
+    out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(),
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'),
          'license' => license_state(), 'ui' => ui_public(), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
@@ -478,7 +480,7 @@ case 'order_status':   // move one kitchen ticket (KOT), or every ticket when no
 case 'pos_order':   // staff billing: new order, or add a new KOT to the table's running bill
     $u = require_staff('waiter');
     $canDiscount = in_array('counter', PB_ROLES[$u['role']] ?? [], true);
-    $kind = in_array($b['kind'] ?? '', ['dine_in', 'takeaway', 'delivery'], true) ? $b['kind'] : 'dine_in';
+    $kind = in_array($b['kind'] ?? '', ['quick', 'dine_in', 'takeaway', 'delivery'], true) ? $b['kind'] : 'dine_in';   // quick: counter sale, straight to the bill (no KOT)
     $label = mb_substr(trim((string)($b['table'] ?? '')), 0, 40);
     if ($kind === 'dine_in' && $label === '') fail('Choose a table.');
     $pdo = db(); $pdo->beginTransaction();
@@ -494,11 +496,12 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
         [$day, $num] = next_number();
         $key = token(16);
         q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, discount, source, staff_id, kots, party, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-          [$day, $num, $key, $kind === 'dine_in' ? $label : ($kind === 'delivery' ? 'Delivery' : 'Takeaway'), $kind, mb_substr(trim((string)($b['customer'] ?? '')), 0, 80),
+          [$day, $num, $key, $kind === 'dine_in' ? $label : ($kind === 'delivery' ? 'Delivery' : ($kind === 'quick' ? 'Quick' : 'Takeaway')), $kind, mb_substr(trim((string)($b['customer'] ?? '')), 0, 80),
            clean_phone((string)($b['phone'] ?? '')), json_encode($lines, JSON_UNESCAPED_UNICODE), mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $sub, $tax, $total, $disc, 'pos', $u['id'], first_kots(), $newGroup ? next_party($label) : 1, now(), now()]);
         deduct_stock($lines);
         $nid = (int)q('SELECT id FROM pb_orders WHERE okey = ?', [$key])->fetchColumn();
         if ($gstRate !== null) q('UPDATE pb_orders SET gst_rate = ? WHERE id = ?', [$gstRate, $nid]);
+        if ($kind === 'quick') q("UPDATE pb_orders SET status = 'served', kots = ? WHERE id = ?", [json_encode(['1' => ['s' => 'served', 't' => time()]]), $nid]);   // nothing for the kitchen
         retotal($nid);
         $o = order_or_404($nid);
     }
@@ -515,7 +518,7 @@ case 'order_lines':  // change quantities / remove lines on an unpaid bill
         $nq = array_key_exists($i, $qtys) ? max(0, min(50, (int)$qtys[$i])) : $l['qty'];
         if ($nq > $l['qty']) {
             $it = q('SELECT name, stock FROM pb_items WHERE id = ?', [$l['id']])->fetch();
-            if ($it && $it['stock'] !== null && (int)$it['stock'] < $nq - $l['qty']) fail("Only {$it['stock']} more × {$it['name']} in stock.", 409);
+            if ($it && settings()['stock_track'] && $it['stock'] !== null && (int)$it['stock'] < $nq - $l['qty']) fail("Only {$it['stock']} more × {$it['name']} in stock.", 409);
         }
         if ($nq !== $l['qty']) deduct_stock([['id' => $l['id'], 'qty' => abs($nq - $l['qty'])]], $nq < $l['qty'] ? 1 : -1);
         if ($nq < $l['qty']) $removed[] = ($l['qty'] - $nq) . '× ' . $l['name'];
@@ -1075,6 +1078,7 @@ case 'items':
 
 case 'item_save':
     require_staff('menu');
+    bump_menu();
     $name = trim(mb_substr((string)($b['name'] ?? ''), 0, 80)); $price = (float)($b['price'] ?? -1);
     if ($name === '' || $price < 0 || $price > 1000000) fail('Enter a name and a valid price.');
     $diet = in_array($b['diet'] ?? '', ['veg', 'egg', 'nonveg'], true) ? $b['diet'] : 'veg';
@@ -1091,6 +1095,7 @@ case 'item_save':
 
 case 'items_import':  // paste a menu: name, price, category, diet, description — one item per line
     require_staff('menu');
+    bump_menu();
     $n = 0; $u = 0; $errors = [];
     foreach (preg_split('/\r?\n/', (string)($b['csv'] ?? '')) as $i => $line) {
         if (trim($line) === '' || ($i === 0 && preg_match('/^\s*name\s*,/i', $line))) continue;
@@ -1108,13 +1113,33 @@ case 'items_import':  // paste a menu: name, price, category, diet, description 
     }
     out(['added' => $n, 'updated' => $u, 'errors' => array_slice($errors, 0, 10)]);
 
+case 'item_qr':   // QR menu only: in stock, out of stock, or not shown to guests (billing is not affected)
+    require_staff('counter');
+    $st = in_array($b['state'] ?? '', ['on', 'out', 'hidden'], true) ? $b['state'] : 'on';
+    $ids = array_map('intval', (array)($b['ids'] ?? [$b['id'] ?? 0]));
+    foreach ($ids as $iid) q('UPDATE pb_items SET qr_state = ? WHERE id = ?', [$st, $iid]);
+    bump_menu();
+    out(['ok' => true]);
+
+case 'stock_mode':   // stock counting on / off for the whole café
+    require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    $on = !empty($b['on']);
+    save_settings(['stock_track' => $on]); bump_menu();
+    if (!$on) q('UPDATE pb_items SET sold_out = 0 WHERE stock IS NOT NULL AND stock <= 0');   // counts no longer decide what is sold out
+    else q('UPDATE pb_items SET sold_out = 1 WHERE stock IS NOT NULL AND stock <= 0');
+    audit('settings_changed', 'Stock', 'Stock counting ' . ($on ? 'switched on' : 'switched off'));
+    out(['ok' => true]);
+
 case 'item_soldout':
     require_staff('counter');
+    bump_menu();
     q('UPDATE pb_items SET sold_out = ? WHERE id = ?', [!empty($b['sold_out']) ? 1 : 0, (int)($b['id'] ?? 0)]);
     out(['ok' => true]);
 
 case 'stock_set':
     require_staff('menu');
+    bump_menu();
     $st = ($b['stock'] ?? '') === '' || $b['stock'] === null ? null : max(0, (int)$b['stock']);
     $was = q('SELECT name, stock FROM pb_items WHERE id = ?', [(int)($b['id'] ?? 0)])->fetch();
     if ($was && $was['stock'] !== null && $st !== null && $st != (int)$was['stock']) audit('dish_stock', $was['name'], "Stock changed {$was['stock']} → $st");
@@ -1123,6 +1148,7 @@ case 'stock_set':
 
 case 'item_delete':
     require_staff('menu');
+    bump_menu();
     $it = q('SELECT photo FROM pb_items WHERE id = ?', [(int)($b['id'] ?? 0)])->fetch();
     if ($it) { $nm = q('SELECT name FROM pb_items WHERE id = ?', [(int)$b['id']])->fetchColumn(); remove_upload($it['photo']); q('DELETE FROM pb_items WHERE id = ?', [(int)$b['id']]); q('DELETE FROM pb_recipes WHERE item_id = ?', [(int)$b['id']]); audit('dish_deleted', (string)$nm, 'Dish removed from the menu'); }
     out(['ok' => true]);
@@ -1412,7 +1438,7 @@ case 'ui_save':
     $f = []; foreach (PB_FEATURES as $k => $d) $f[$k] = array_key_exists($k, (array)($b['features'] ?? [])) ? (bool)$b['features'][$k] : $d;
     $pm = array_values(array_unique(array_filter(array_map(fn($m) => mb_substr(trim((string)$m), 0, 20), (array)($b['pay_methods'] ?? [])))));
     if (!$pm) fail('Keep at least one payment method.');
-    save_settings(['ui' => ['nav' => $nav ?: (object)[], 'apps' => $apps, 'links' => $links, 'features' => $f, 'pay_methods' => $pm, 'print' => clean_print($b['print'] ?? []),
+    save_settings(['ui' => ['nav' => $nav ?: (object)[], 'apps' => $apps, 'links' => $links, 'features' => $f, 'pay_methods' => $pm, 'print' => clean_print($b['print'] ?? []), 'mode' => ($b['mode'] ?? '') === 'simple' ? 'simple' : 'advanced',
                             'dev_contact' => preg_replace('/[^\d+]/', '', (string)($b['dev_contact'] ?? ''))]]);
     out(['ok' => true]);
 

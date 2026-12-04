@@ -12,7 +12,7 @@
   const fmtTime = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const fmtDate = iso => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const ago = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
-  const kindLabel = k => ({ dine_in: 'Dine-in', takeaway: 'Takeaway', delivery: 'Delivery' }[k] || k);
+  const kindLabel = k => ({ quick: 'Quick bill', dine_in: 'Dine-in', takeaway: 'Takeaway', delivery: 'Delivery' }[k] || k);
 
   let routeGen = 0;   // bumps on every screen change: data that arrives for an earlier screen is dropped
   async function api(a, body, { form, query = '' } = {}) {
@@ -23,9 +23,26 @@
     const d = await r.json().catch(() => ({ error: 'Unexpected response from the server. Reload the page.' }));
     if (r.status === 401 && a !== 'login' && a !== 'me') { showLogin(); throw new Error('Please sign in again.'); }
     if (r.status === 402 && d.license) { if (ME) ME.license = d.license; showLicense(); throw new Error(d.error); }
+    const stamp = r.headers.get('X-PB-V'); if (stamp && ME && ME.stamp && stamp !== ME.stamp && a !== 'me') stampChanged(stamp);
     if (!r.ok) throw Object.assign(new Error(d.error || 'Request failed'), { status: r.status });
     if (!body && !form && a !== 'me' && gen !== routeGen) throw Object.assign(new Error('stale'), { stale: true });   // only reads; saves always finish
     return d;
+  }
+  // another device (or this one) changed settings or the menu: refresh what this screen shows, without waiting for a reload
+  let stampBusy = false, menuHook = null;
+  async function stampChanged(stamp) {
+    const [oc, om] = String(ME.stamp).split('.'), [nc, nm] = stamp.split('.');
+    ME.stamp = stamp;
+    if (nm !== om && menuHook) menuHook();
+    if (nc === oc || stampBusy) return;
+    stampBusy = true;
+    try {
+      const me = await api('me'); ME = me; cur = ME.currency || '₹';
+      $('#cafeName').textContent = ME.cafe; applyMode(); renderNav();
+      const typing = document.activeElement && /input|textarea|select/i.test(document.activeElement.tagName) && $('#view').contains(document.activeElement);
+      if (!typing && !$('.overlay') && !['setup', 'customize', 'printers', 'menu', 'pos'].includes(view)) route(); else $$('#nav a, #tabbar a').forEach(a => a.classList.toggle('on', a.dataset.v === view));
+      if (view === 'pos' && menuHook) menuHook();
+    } catch { /* next poll tries again */ } finally { stampBusy = false; }
   }
   const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { if (!e.stale) toast(e.message, 'bad'); } };
 
@@ -41,6 +58,7 @@
     inventory: '<path d="M9 3h6M10 3v5L5 19a1.5 1.5 0 0 0 1.4 2h11.2a1.5 1.5 0 0 0 1.4-2L14 8V3"/><path d="M7.5 14h9"/>',
     purchases: '<path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 8H6"/><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/>',
     attendance: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     audit: '<path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
     customers: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3"/>',
     reports: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -82,7 +100,10 @@
   const navCfg = k => (UI().nav || {})[k] || {};
   const viewLabel = k => navCfg(k).label || VIEWS.find(v => v[0] === k)?.[1] || k;
   // screens this login may open: the server decides the areas; the developer can hide or reorder screens (but never hides them from themself)
-  const allowed = () => VIEWS.filter(v => ME.areas.includes(v[2]) && (isDev() || (!navCfg(v[0]).hidden && !(navCfg(v[0]).roles_hidden || []).includes(ME.user.role))))
+  const SIMPLE_HIDE = ['inventory', 'purchases', 'attendance', 'audit', 'import', 'customers'];
+  const simple = () => UI().mode === 'simple';
+  function applyMode() { document.body.classList.toggle('simple', simple()); const cb = $('#clockBtn'); if (cb) cb.hidden = simple(); }
+  const allowed = () => VIEWS.filter(v => ME.areas.includes(v[2]) && !(simple() && SIMPLE_HIDE.includes(v[0]) && !isDev()) && (isDev() || (!navCfg(v[0]).hidden && !(navCfg(v[0]).roles_hidden || []).includes(ME.user.role))))
     .map((v, i) => [v, i]).sort((a, b) => (navCfg(a[0][0]).order || a[1] + 1) - (navCfg(b[0][0]).order || b[1] + 1)).map(x => x[0]);
   function renderNav() {
     let grp = '';
@@ -137,7 +158,7 @@
     $('#login').hidden = true; $('#app').hidden = false;
     $('#cafeName').textContent = ME.cafe; $('#who').textContent = ME.user.name; $('#whoRole').textContent = ME.user.role; refreshOnShift(); setInterval(() => { if (!document.hidden) refreshOnShift(); }, 60000); $('#whoAv').textContent = (ME.user.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
     if (ME.license?.locked) return showLicense();
-    licBanner(); renderNav(); route(); dropOldDay(); watchOrders();
+    licBanner(); applyMode(); renderNav(); route(); dropOldDay(); watchOrders();
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
@@ -363,7 +384,7 @@
   function kotHtml(o, kotNo, over) {
     const c = printCfg('kot', over), lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo);
     const parts = {
-      title: `<h1>${esc(c.title || 'KOT')} ${kotNo || ''}</h1>`,
+      title: `<h1>${esc(c.title || 'KOT')} ${kotNo || ''}${o.section ? ' · ' + esc(o.section) : ''}</h1>`,
       where: `<div class="where">${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : ''}</div>`,
       info: `<div class="c">Order #${o.number} · ${fmtTime(new Date().toISOString())}</div>`,
       items: `<ul class="kot">${lines.map(l => `<li>${l.qty} × ${esc(l.name)}${c.prices ? ` <span style="font-weight:400">${money2(l.qty * l.price)}</span>` : ''}${l.note ? `<br><small>— ${esc(l.note)}</small>` : ''}</li>`).join('')}</ul>`,
@@ -375,9 +396,10 @@
   const PRN_DEFAULT = {
     bill: { mode: 'browser', dev: null, ip: '', baud: 9600, cols: 48, cut: true, drawer: false, qr: true, copies: 1, rupee: 'Rs.' },
     kot: { mode: 'browser', dev: null, ip: '', baud: 9600, cols: 48, cut: true, big: true, copies: 1, rupee: 'Rs.' },
+    extra: [],   // more KOT printers, each for some menu categories (e.g. cold drinks → bar printer)
     auto: { kot: store.get('pb.autoKot', false), kot_confirm: store.get('pb.autoKot', false), kot_incoming: false, bill: false },
   };
-  const prn = () => { const v = store.get('pb.printers', {}); return { bill: { ...PRN_DEFAULT.bill, ...(v.bill || {}) }, kot: { ...PRN_DEFAULT.kot, ...(v.kot || {}) }, auto: { ...PRN_DEFAULT.auto, ...(v.auto || {}) } }; };
+  const prn = () => { const v = store.get('pb.printers', {}); return { bill: { ...PRN_DEFAULT.bill, ...(v.bill || {}) }, kot: { ...PRN_DEFAULT.kot, ...(v.kot || {}) }, extra: (v.extra || []).map(e => ({ ...PRN_DEFAULT.kot, name: 'KOT printer', cats: [], ...e })), auto: { ...PRN_DEFAULT.auto, ...(v.auto || {}) } }; };
   const prnSave = v => store.set('pb.printers', v);
   const ESC = {
     init: [0x1b, 0x40], left: [0x1b, 0x61, 0], center: [0x1b, 0x61, 1], right: [0x1b, 0x61, 2], bold: on => [0x1b, 0x45, on ? 1 : 0],
@@ -429,7 +451,7 @@
   function escKot(o, kotNo, c) {
     const pc = printCfg('kot'), T = new Ticket(c), lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo), big = c.big;
     const parts = {
-      title: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln(`${pc.title || 'KOT'} ${kotNo || ''}`.trim()).raw(ESC.size(0)).raw(ESC.bold(false)),
+      title: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln(`${pc.title || 'KOT'} ${kotNo || ''}${o.section ? ' - ' + o.section : ''}`.trim()).raw(ESC.size(0)).raw(ESC.bold(false)),
       where: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x01)).ln(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : '')).raw(ESC.size(0)).raw(ESC.bold(false)),
       info: () => T.raw(ESC.center).ln(`Order #${o.number} - ${fmtTime(new Date().toISOString())}`),
       items: () => { T.raw(ESC.left); lines.forEach(l => { const w = big ? Math.floor(T.cols / 2) : T.cols; T.raw(ESC.bold(true)).raw(ESC.size(big ? 0x11 : 0));
@@ -509,11 +531,24 @@
     try { await sendTo(c, finish(escBill(o, c), c, c.drawer && o.paid), `Bill #${o.number}`); if (!auto) toast('Bill printed', 'ok'); }
     catch (e) { toast(e.message, 'bad'); if (!auto) printHtml(billHtml(o)); }
   }
-  async function printKot(o, kotNo, { auto } = {}) {
-    const c = prn().kot;
+  // one KOT is split between the kitchen printers by menu category; anything not given to a section goes to the main KOT printer
+  async function kotJobs(o, kotNo, P) {
+    if (!P.extra.length) return [[P.kot, o, '']];
+    if (!ITEMS.length) ITEMS = await api('items').catch(() => []);
+    const catOf = id => ITEMS.find(i => i.id === id)?.cat || '';
+    const lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo), used = new Set(), jobs = [];
+    P.extra.forEach(e => { const ls = lines.filter(l => !used.has(l) && (e.cats || []).includes(catOf(l.id))); ls.forEach(l => used.add(l)); if (ls.length) jobs.push([e, { ...o, items: ls, section: e.name }, e.name]); });
+    const rest = lines.filter(l => !used.has(l)); if (rest.length) jobs.push([P.kot, { ...o, items: rest }, '']);
+    return jobs;
+  }
+  async function printKotTo(c, o, kotNo, auto, name) {
     if (c.mode === 'browser') return printHtml(kotHtml(o, kotNo));
-    try { await sendTo(c, finish(escKot(o, kotNo, c), c, false), `KOT ${kotNo || ''} · ${o.kind === 'dine_in' ? o.table : kindLabel(o.kind)}`); if (!auto) toast('KOT printed', 'ok'); }
-    catch (e) { toast('KOT printer: ' + e.message, 'bad'); if (!auto) printHtml(kotHtml(o, kotNo)); }
+    try { await sendTo(c, finish(escKot(o, kotNo, c), c, false), `KOT ${kotNo || ''} · ${name ? name + ' · ' : ''}${o.kind === 'dine_in' ? o.table : kindLabel(o.kind)}`); if (!auto) toast(`KOT printed${name ? ' · ' + name : ''}`, 'ok'); }
+    catch (e) { toast((name || 'KOT') + ' printer: ' + e.message, 'bad'); if (!auto) printHtml(kotHtml(o, kotNo)); }
+  }
+  async function printKot(o, kotNo, { auto } = {}) {
+    const jobs = await kotJobs(o, kotNo, prn());
+    for (let i = 0; i < jobs.length; i++) { const [c, part, name] = jobs[i]; if (i && c.mode === 'browser') await new Promise(res => setTimeout(res, 1500)); await printKotTo(c, part, kotNo, auto, name); }
   }
   // kitchen computer: print each new KOT that arrives on its screen once (remembered across reloads)
   const kotDone = () => new Set(store.get('pb.kotPrinted', []));
@@ -662,10 +697,22 @@
 
 
   // =========================================================== POS
-  const posState = { kind: 'dine_in', table: '', order: null, cart: new Map(), cat: '', q: '', phone: '', customer: '', note: '', discType: 'pct', discVal: 0 };
+  const posState = { kind: store.get('pb.posKind', 'dine_in'), runMin: store.get('pb.runMin', false), last: null, table: '', order: null, cart: new Map(), cat: '', q: '', phone: '', customer: '', note: '', discType: 'pct', discVal: 0 };
+  // Android app / phone back button: close a pop-up or the menu first, then go back a screen, and only leave PIXBN from Home
+  window.__pbBack = () => {
+    const ov = $$('.overlay').pop(); if (ov) { ov.querySelector('[data-close]') ? ov.querySelector('[data-close]').click() : ov.remove(); return true; }
+    if ($('#side')?.classList.contains('open')) { $('#side').classList.remove('open'); return true; }
+    if (!ME || $('#app').hidden) return false;
+    const home = allowed()[0][0];
+    if (view !== home) { navStack.pop(); navBack = true; location.hash = navStack[navStack.length - 1] || home; return true; }
+    return false;
+  };
+  const navStack = []; let navBack = false;
+  addEventListener('hashchange', () => { const h = location.hash.slice(1); if (navBack) { navBack = false; return; } if (navStack[navStack.length - 1] !== h) navStack.push(h); if (navStack.length > 30) navStack.shift(); });
   function openPos(opts = {}) {
-    Object.assign(posState, { kind: 'dine_in', table: '', order: null, newGroup: false, gstRate: null, cart: new Map(), phone: '', customer: '', note: '', discVal: 0 }, opts);
-    if (location.hash === '#pos') pos(); else location.hash = 'pos';
+    if (!opts.kind && !opts.order_id) opts.kind = store.get('pb.posKind', 'dine_in');
+    Object.assign(posState, { last: null, kind: 'dine_in', table: '', order: null, newGroup: false, gstRate: null, cart: new Map(), phone: '', customer: '', note: '', discVal: 0 }, opts);
+    if (location.hash === '#pos') { cleanup.forEach(f => f()); cleanup = []; routeGen++; $$('.overlay').forEach(o => o.remove()); pos(); } else location.hash = 'pos';
   }
   let ITEMS = [];
   async function pos() {
@@ -680,6 +727,9 @@
     else if (S.kind === 'dine_in' && S.table && !S.order) S.order = tables.find(t => t.label === S.table)?.order || null;
     const cats = [...new Set(ITEMS.map(i => i.cat))];
     const canPay = ME.areas.includes('counter');
+    if (S.kind === 'quick' && !canPay) S.kind = 'dine_in';   // a quick bill is paid at once: cashier only
+    menuHook = async () => { ITEMS = await api('items').catch(() => ITEMS); if (!$('#tiles')) return; drawTiles(); if (!$('#ticket').contains(document.activeElement)) drawTicket(); };
+    cleanup.push(() => { menuHook = null; });
     $('#view').innerHTML = `<div class="pos">
       <div class="grid" style="gap:12px">
         <div class="pos-search">${icon('search')}<input id="pq" placeholder="Search dishes… (press / to focus, Enter to add)" value="${esc(S.q)}" autocomplete="off"></div>
@@ -701,27 +751,31 @@
       const gr = o ? o.gst_rate : S.gstRate;
       const c = calcLines([...sent, ...newLines], disc, gr);
       $('#ticket').innerHTML = `
-        <div class="seg" role="group" aria-label="Order type">${['dine_in', 'takeaway', 'delivery'].map(k => `<button data-kind="${k}" class="${S.kind === k ? 'on' : ''}" ${o ? 'disabled' : ''}>${kindLabel(k)}</button>`).join('')}</div>
+        <div id="runbar"></div>
+        ${S.last ? `<div class="lastbill"><span>✓ Bill #${S.last.order.number} paid · <b>${money2(S.last.order.total)}</b>${S.last.change ? ` · give back <b>${money2(S.last.change)}</b>` : ''}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-lastp>${icon('print')} Print again</button>${S.last.order.phone ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(waLink(S.last.order))}">WhatsApp</a>` : ''}<button class="btn sm ghost" data-lastx aria-label="Hide">✕</button></span></div>` : ''}
+        <div class="seg kinds" role="group" aria-label="Order type">${(canPay ? ['quick', 'dine_in', 'takeaway', 'delivery'] : ['dine_in', 'takeaway', 'delivery']).map(k => `<button data-kind="${k}" class="${S.kind === k ? 'on' : ''}" ${o ? 'disabled' : ''}>${k === 'quick' ? '⚡ Quick' : kindLabel(k)}</button>`).join('')}</div>
         ${S.kind === 'dine_in' ? `<label>Table<select id="ptable" ${o && o.source === 'pos' && !tables.length ? 'disabled' : ''}>${tableOpts()}</select></label>` : ''}
         ${(() => { const ords = S.kind === 'dine_in' ? (tables.find(t => t.label === S.table)?.orders || []) : []; if (!ords.length) return '';
           return `<label>Bill on this table<select id="pbill">${ords.map(x => `<option value="${x.id}" ${!S.newGroup && o?.id === x.id ? 'selected' : ''}>Bill #${x.number}${x.party > 1 || ords.length > 1 ? ' · Group ' + x.party : ''} · ${money(x.total)}</option>`).join('')}<option value="new" ${S.newGroup ? 'selected' : ''}>+ New guests (separate bill)</option></select></label>`; })()}
-        <div class="g2"><label>Customer phone<input id="pphone" inputmode="tel" maxlength="14" value="${esc(o ? o.phone : S.phone)}" placeholder="For WhatsApp bill & points"></label><label>Name<input id="pname" maxlength="80" value="${esc(o ? o.customer : S.customer)}"></label></div>
-        <div id="custHint" class="hint"></div>
-        ${!o ? `<label>${S.kind === 'delivery' ? 'Delivery address' : 'Note for the kitchen'}<input id="pnote" maxlength="200" value="${esc(S.note)}" placeholder="${S.kind === 'delivery' ? 'House, street, landmark' : 'e.g. birthday, serve together'}"></label>` : o.note ? `<div class="banner info">📝 ${esc(o.note)}</div>` : ''}
-        ${o ? `<div class="banner info">Running bill #${o.number} · ${o.items.length} item(s) sent to the kitchen</div>` : ''}
+        ${S.kind === 'quick' && !o ? '<p class="hint" style="margin:0">⚡ Quick bill: no kitchen ticket. Add items, take payment, and the bill prints straight away.</p>' : ''}
+        <div class="g2 adv"><label>Customer phone<input id="pphone" inputmode="tel" maxlength="14" value="${esc(o ? o.phone : S.phone)}" placeholder="For WhatsApp bill & points"></label><label>Name<input id="pname" maxlength="80" value="${esc(o ? o.customer : S.customer)}"></label></div>
+        <div id="custHint" class="hint adv"></div>
+        ${!o && S.kind === 'quick' ? '' : !o ? `<label>${S.kind === 'delivery' ? 'Delivery address' : 'Note for the kitchen'}<input id="pnote" maxlength="200" value="${esc(S.note)}" placeholder="${S.kind === 'delivery' ? 'House, street, landmark' : 'e.g. birthday, serve together'}"></label>` : o.note ? `<div class="banner info">📝 ${esc(o.note)}</div>` : ''}
+        ${o ? `<div class="banner info">${o.kind === 'quick' ? `Quick bill #${o.number} · not paid yet` : `Running bill #${o.number} · ${o.items.length} item(s) sent to the kitchen`}</div>` : ''}
         <div class="lines">
-          ${sent.map((l, idx) => `<div class="line sent"><div><div class="nm">${esc(l.name)}</div><div class="sub">KOT ${l.kot || 1} · ${money(l.price)} each</div></div><span class="step"><button data-sq="${idx}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-sq="${idx}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
-          ${newLines.map(l => `<div class="line"><div><div class="nm">${esc(l.name)} <span class="chip new">new</span></div><div class="sub">${money(l.price)} each${l.note ? ' · ' + esc(l.note) : ''} · <a href="#" data-note="${l.id}">${l.note ? 'edit note' : 'add note'}</a></div></div><span class="step"><button data-nq="${l.id}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-nq="${l.id}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
+          ${sent.map((l, idx) => `<div class="line sent"><div><div class="nm">${esc(l.name)}</div><div class="sub">${o.kind === 'quick' ? '' : `KOT ${l.kot || 1} · `}${money(l.price)} each</div></div>${canPay ? `<button class="ldel" data-sdel="${idx}" title="Remove from the bill" aria-label="Remove ${esc(l.name)}">${icon('trash')}</button>` : '<span></span>'}<span class="step"><button data-sq="${idx}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-sq="${idx}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
+          ${newLines.map(l => `<div class="line"><div><div class="nm">${esc(l.name)} <span class="chip new">new</span></div><div class="sub">${money(l.price)} each${l.note ? ' · ' + esc(l.note) : ''} · <a href="#" data-note="${l.id}">${l.note ? 'edit note' : 'add note'}</a></div></div><button class="ldel" data-ndel="${l.id}" title="Remove" aria-label="Remove ${esc(l.name)}">${icon('trash')}</button><span class="step"><button data-nq="${l.id}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-nq="${l.id}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
           ${!sent.length && !newLines.length ? '<div class="empty">Tap dishes to add them to the bill.</div>' : ''}
         </div>
-        ${canPay && gstOn() ? `<label class="row" style="grid-auto-flow:column;justify-content:start;gap:8px">GST for this bill<select id="pgst" style="width:auto">${[['', 'Normal (as per menu)'], ['0', 'No GST'], ['5', '5%'], ['12', '12%'], ['18', '18%'], ['28', '28%']].map(([v, l]) => `<option value="${v}" ${String(gr ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+        ${canPay && gstOn() && !simple() ? `<label class="row" style="grid-auto-flow:column;justify-content:start;gap:8px">GST for this bill<select id="pgst" style="width:auto">${[['', 'Normal (as per menu)'], ['0', 'No GST'], ['5', '5%'], ['12', '12%'], ['18', '18%'], ['28', '28%']].map(([v, l]) => `<option value="${v}" ${String(gr ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
         ${canPay ? `<div class="row"><div class="seg"><button data-dt="pct" class="${S.discType === 'pct' ? 'on' : ''}">%</button><button data-dt="amt" class="${S.discType === 'amt' ? 'on' : ''}">${esc(cur)}</button></div><input id="pdisc" type="number" min="0" step="any" value="${S.discVal || ''}" placeholder="Discount" style="width:120px;flex:1"></div>` : ''}
         <div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}
           ${gstOn() ? `<div class="muted"><span>${gstLabel(c.by)}${ME.gst.mode === 'inclusive' ? ' (included)' : ''}</span><span class="num">${money2(c.tax)}</span></div>` : ''}<div class="grand"><span>Total</span><span class="num">${money2(c.total)}</span></div></div>
-        ${canPay ? `<div class="g2"><button class="btn violet lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send KOT</button><button class="btn primary lg" id="payBtn" ${sent.length || newLines.length ? '' : 'disabled'}>Settle ${money(c.total)}</button></div>`
+        ${canPay && S.kind === 'quick' ? `<button class="btn primary lg" id="payBtn" ${sent.length || newLines.length ? '' : 'disabled'}>${icon('print')} Pay &amp; print bill · ${money(c.total)}</button>`
+          : canPay ? `<div class="g2"><button class="btn violet lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send KOT</button><button class="btn primary lg" id="payBtn" ${sent.length || newLines.length ? '' : 'disabled'}>Settle ${money(c.total)}</button></div>`
           : `<button class="btn primary lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send to kitchen (KOT)</button><p class="hint" style="margin:0">The cashier settles the bill.</p>`}
-        <div class="row">${o ? `<button class="btn sm" id="pPrint">${icon('print')} Print bill</button><button class="btn sm" id="pKot">${icon('print')} Reprint KOT</button>` : ''}<button class="btn sm ghost" id="pClear">${o ? 'Start a new bill' : 'Clear'}</button></div>`;
-      S._disc = disc;
+        <div class="row">${o ? `<button class="btn sm" id="pPrint">${icon('print')} Print bill</button>${o.kind === 'quick' ? '' : `<button class="btn sm" id="pKot">${icon('print')} Reprint KOT</button>`}` : ''}<button class="btn sm ghost" id="pClear">${o ? 'Start a new bill' : 'Clear'}</button></div>`;
+      S._disc = disc; drawRun();
       const n = sent.length + newLines.reduce((a, l) => a + l.qty, 0), jb = $('#jumpBill');
       if (jb) { jb.hidden = !n; jb.innerHTML = `<span>${newLines.length ? newLines.reduce((a, l) => a + l.qty, 0) + ' new item(s)' : 'Bill #' + (o?.number || '')}</span><span>${money2(c.total)} · View bill ↓</span>`; }
     };
@@ -735,21 +789,38 @@
       ITEMS = await api('items').catch(() => ITEMS); refreshOrders().catch(() => {});
       return o;
     };
+    // running (unpaid) bills: tap one to open it; the list can be minimised
+    function drawRun() {
+      const el = $('#runbar'); if (!el) return;
+      const run = liveOrders.filter(x => !x.paid && x.status !== 'cancelled' && x.id !== S.last?.order.id);
+      if (!run.length) { el.innerHTML = ''; el.className = ''; return; }
+      el.className = 'runbar' + (S.runMin ? ' min' : '');
+      el.innerHTML = `<div class="row between" style="flex-wrap:nowrap"><b>Running bills <span class="chip">${run.length}</span></b><button class="btn sm ghost" data-runmin>${S.runMin ? 'Show ▾' : 'Minimise ▴'}</button></div>
+        ${S.runMin ? '' : `<div class="runlist">${run.map(x => `<button class="runchip ${S.order?.id === x.id ? 'on' : ''}" data-run="${x.id}"><b>#${x.number}</b> ${esc(x.kind === 'dine_in' ? x.table : kindLabel(x.kind))} <span class="num">${money(x.total)}</span></button>`).join('')}</div>`}`;
+    }
+    every(drawRun, 5000);
     drawTiles(); drawTicket();
     const lookup = async () => { const ph = $('#pphone').value.replace(/\D/g, ''); if (ph.length < 10) { $('#custHint').textContent = ''; return; }
       try { const [c] = await api('customers', null, { query: '&q=' + ph }); if (c) { $('#custHint').textContent = `Returning customer · ${c.visits} visit(s) · ${money(c.spent)} spent · ${c.points} points${c.notes ? ' · ' + c.notes : ''}`; if (!$('#pname').value) $('#pname').value = c.name; } else $('#custHint').textContent = 'New customer: they will be saved when the bill is paid.'; } catch { /* ignore */ } };
     const v = $('#view').firstElementChild;   // fresh element each render, so handlers never stack
     v.addEventListener('click', guard(async e => {
       const t = e.target;
-      const add = t.closest('[data-add]'); if (add) { const id = Number(add.dataset.add); const it = ITEMS.find(i => i.id === id); const c = S.cart.get(id) || { qty: 0, note: '' }; if (it.stock !== null && c.qty + 1 > it.stock) return toast(`Only ${it.stock} × ${it.name} left`, 'bad'); c.qty++; S.cart.set(id, c); drawTiles(); drawTicket(); return; }
+      if (t.closest('[data-runmin]')) { S.runMin = !S.runMin; store.set('pb.runMin', S.runMin); drawRun(); return; }
+      const rn = t.closest('[data-run]'); if (rn) { if (S.cart.size && !confirm('Leave the items you just added (not sent yet)?')) return; openPos({ order_id: Number(rn.dataset.run) }); return; }
+      if (t.closest('[data-lastp]')) { printBill(S.last.order); return; }
+      if (t.closest('[data-lastx]')) { S.last = null; drawTicket(); return; }
+      const nd = t.closest('[data-ndel]'); if (nd) { S.cart.delete(Number(nd.dataset.ndel)); drawTiles(); drawTicket(); return; }
+      const sd = t.closest('[data-sdel]'); if (sd) { const idx = Number(sd.dataset.sdel), l = S.order.items[idx]; if (!confirm(`Remove ${l.qty} × ${l.name} from bill #${S.order.number}?`)) return;
+        S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: 0 } }); ITEMS = await api('items'); drawTiles(); drawTicket(); toast('Item removed from the bill'); return; }
+      const add = t.closest('[data-add]'); if (add) { S.last = null; const id = Number(add.dataset.add); const it = ITEMS.find(i => i.id === id); const c = S.cart.get(id) || { qty: 0, note: '' }; if (it.stock !== null && c.qty + 1 > it.stock) return toast(`Only ${it.stock} × ${it.name} left`, 'bad'); c.qty++; S.cart.set(id, c); drawTiles(); drawTicket(); return; }
       const cat = t.closest('[data-c]'); if (cat) { S.cat = cat.dataset.c; $$('#pcats button').forEach(b => b.classList.toggle('on', b === cat)); drawTiles(); return; }
-      const k = t.closest('[data-kind]'); if (k) { S.kind = k.dataset.kind; S.order = null; if (S.kind === 'dine_in') S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); return; }
+      const k = t.closest('[data-kind]'); if (k) { S.kind = k.dataset.kind; store.set('pb.posKind', S.kind); S.order = null; if (S.kind === 'dine_in') S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); return; }
       const nq = t.closest('[data-nq]'); if (nq) { const id = Number(nq.dataset.nq), c = S.cart.get(id); c.qty += Number(nq.dataset.d); if (c.qty <= 0) S.cart.delete(id); drawTiles(); drawTicket(); return; }
       const sq = t.closest('[data-sq]'); if (sq) { const idx = Number(sq.dataset.sq); const nqv = S.order.items[idx].qty + Number(sq.dataset.d); S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: nqv } }); ITEMS = await api('items'); drawTiles(); drawTicket(); if (nqv <= 0) toast('Item removed from the bill'); return; }
       const note = t.closest('[data-note]'); if (note) { e.preventDefault(); const id = Number(note.dataset.note); const c = S.cart.get(id); const m = modal(`<h2>Note for ${esc(ITEMS.find(i => i.id === id).name)}</h2><input id="nt" maxlength="80" value="${esc(c.note)}" placeholder="e.g. less spicy, no ice"><div class="row" style="justify-content:flex-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ntok">Save</button></div>`); $('#nt', m.el).focus(); $('#ntok', m.el).onclick = () => { c.note = $('#nt', m.el).value.trim(); m.close(); drawTicket(); }; return; }
       const dt = t.closest('[data-dt]'); if (dt) { S.discType = dt.dataset.dt; drawTicket(); return; }
       if (t.closest('#kotBtn')) { await sendKot(); drawTiles(); drawTicket(); return; }
-      if (t.closest('#payBtn')) { const o = await sendKot({ silent: S.cart.size === 0 }); if (o) settle(o, S._disc, () => { openPos({ kind: S.kind }); }); return; }
+      if (t.closest('#payBtn')) { const o = await sendKot({ silent: S.cart.size === 0 || S.kind === 'quick' }); if (o) settle(o, S._disc, r2 => { const kind = S.kind; openPos({ kind: kind === 'dine_in' && o.kind !== 'dine_in' ? o.kind : kind, last: r2 }); }, { fast: true }); return; }
       if (t.closest('#pPrint')) { printBill(S.order); return; }
       if (t.closest('#pKot')) { printKot(S.order, S.order.kot); return; }
       if (t.closest('#pClear')) { openPos({ kind: S.kind }); return; }
@@ -776,7 +847,7 @@
 
   // ---------- settle (payment) ----------
   // Settle: one payment, split between payment methods, or split per person (equally or by what each ate)
-  function settle(o, discount, done) {
+  function settle(o, discount, done, { fast } = {}) {
     const PM = UI().pay_methods || ['Cash', 'UPI', 'Card'];
     const defM = PM.includes('UPI') ? 'UPI' : PM[0];
     let disc = discount ?? o.discount ?? 0, mode = defM, how = 'one';
@@ -848,6 +919,11 @@
           const r = await api('pay', { id: o.id, discount: disc, payments });
           m.close(); refreshOrders().catch(() => {});
           const per = how === 'people';
+          if (fast && !per) {   // POS: print, then straight to a new bill (the last bill stays one tap away)
+            if (prn().auto.bill || o.kind === 'quick') printBill(r.order, { auto: true });
+            toast(`Bill #${o.number} paid · ${money2(r.order.total)}${r.change ? ` · change ${money2(r.change)}` : ''}`, 'ok');
+            done && done({ order: r.order, change: r.change }); return;
+          }
           const done2 = modal(`<h2>Paid ✓</h2><p class="banner ok">Bill #${o.number} settled · ${money2(r.order.total)}${r.change ? ` · give back <b>${money2(r.change)}</b> change` : ''}</p>
             ${per ? `<div class="tbl"><table><tbody>${payments.map(p => `<tr><td>${esc(p.person)}</td><td>${esc(p.method)}</td><td class="r num"><b>${money2(p.amount)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
             <div class="row">${per ? `<button class="btn violet" id="dSlips">${icon('print')} Print each person's bill</button>` : ''}<button class="btn ${per ? '' : 'violet'}" id="dPrint">${icon('print')} Print ${per ? 'full ' : ''}bill</button>${r.order.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Send on WhatsApp</a>` : `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Share on WhatsApp</a>`}<button class="btn primary" data-close>Done</button></div>`);
@@ -1006,26 +1082,31 @@
 
   // =========================================================== MENU
   function menu() {
-    $('#view').innerHTML = `<div class="split"><div class="card"><div class="card-h"><h2>Dishes</h2><input id="mq" placeholder="Search…" style="max-width:220px"></div><div class="tbl" id="ml"></div></div>
+    const mtab = new URLSearchParams(location.hash.split('?')[1] || '').get('t') || 'bill';
+    const tabs = `<div class="card"><div class="seg" id="mTab"><button data-t="bill" class="${mtab === 'bill' ? 'on' : ''}">Billing menu</button><button data-t="qr" class="${mtab === 'qr' ? 'on' : ''}">QR menu (guests)</button></div></div>`;
+    if (mtab === 'qr') return qrMenu(tabs);
+    $('#view').innerHTML = tabs + `<div class="split"><div class="card"><div class="card-h"><h2>Dishes</h2><input id="mq" placeholder="Search…" style="max-width:220px"></div><div class="tbl" id="ml"></div></div>
       <div class="grid"><form class="card" id="mf"><h2 id="mt">Add a dish</h2><input type="hidden" id="mid">
         <label>Name<input id="mname" required maxlength="80"></label><label>Description<input id="mdesc" maxlength="200" placeholder="Shown on the guest menu"></label>
         <div class="g2"><label>Price (${esc(cur)})<input id="mprice" type="number" min="0" step="0.01" required></label><label>Category<input id="mcat" list="mcats" maxlength="40" placeholder="Coffee"></label></div><datalist id="mcats"></datalist>
-        <div class="g2"><label>Type<select id="mdiet"><option value="veg">Veg</option><option value="egg">Contains egg</option><option value="nonveg">Non-veg</option></select></label><label>Stock count<input id="mstock" type="number" min="0" placeholder="Leave empty: not tracked"></label></div>
+        <div class="g2"><label>Type<select id="mdiet"><option value="veg">Veg</option><option value="egg">Contains egg</option><option value="nonveg">Non-veg</option></select></label>${ME.stock_track ? '<label>Stock count<input id="mstock" type="number" min="0" placeholder="Leave empty: not tracked"></label>' : '<input type="hidden" id="mstock">'}</div>
         ${gstOn() ? `<label>GST for this dish<select id="mgst"><option value="">Normal rate (${ME.gst.rate}%)</option>${[0, 5, 12, 18, 28].map(r => `<option value="${r}">${r === 0 ? 'No GST (exempt)' : r + '%'}</option>`).join('')}</select></label>` : ''}
         <div class="row" id="photoRow" hidden><span class="pic lg" id="mpic"></span><div class="grid" style="gap:6px"><label>Photo (JPG, PNG or WebP)<input type="file" id="mphoto" accept="image/jpeg,image/png,image/webp"></label><button class="btn sm" type="button" id="mphotoDel">Remove photo</button></div></div>
         <p class="hint" id="photoHint">Save the dish, then you can add its photo.</p>
         <div class="row"><button class="btn primary" id="msave">Add dish</button><button class="btn" type="button" id="mcancel" hidden>Cancel</button></div></form>
         <div class="card"><h2>Import many dishes at once</h2><p class="hint">Paste from Excel or Google Sheets: one dish per line as <b>name, price, category, veg/egg/nonveg, description</b>. Existing dishes with the same name and category are updated.</p>
           <textarea id="imp" placeholder="Cappuccino, 160, Coffee, veg, Double shot&#10;Chicken sandwich, 220, Food, nonveg"></textarea><button class="btn violet" id="impBtn">Import</button></div></div></div>`;
+    $$('#mTab button').forEach(b => b.onclick = () => { location.hash = 'menu?t=' + b.dataset.t; });
     let items = [], q = '';
     const draw = guard(async () => {
       items = await api('items');
+      if (!$('#mcats')) return;
       $('#mcats').innerHTML = [...new Set(items.map(i => i.cat))].map(c => `<option value="${esc(c)}">`).join('');
       const list = items.filter(i => !q || (i.name + ' ' + i.cat).toLowerCase().includes(q));
       $('#ml').innerHTML = list.length ? `<table><thead><tr><th>Dish</th><th>Category</th><th class="r">Price</th><th></th></tr></thead><tbody>${list.map(i => `<tr>
         <td><div class="row" style="flex-wrap:nowrap"><span class="pic">${pic(i)}</span><span>${diet(i.diet)} <b>${esc(i.name)}</b>${gstOn() && i.gst != null ? ` <span class="chip">GST ${Number(i.gst)}%</span>` : ''}${i.sold_out ? ' <span class="chip alert">Sold out</span>' : ''}${i.stock !== null ? ` <span class="chip">${i.stock} in stock</span>` : ''}</span></div></td>
         <td class="muted">${esc(i.cat)}</td><td class="r num">${money(i.price)}</td>
-        <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-sold="${i.id}">${i.sold_out ? 'Available' : 'Sold out'}</button><button class="btn sm" data-edit="${i.id}">Edit</button><button class="btn sm danger" data-del="${i.id}" aria-label="Delete">✕</button></div></td></tr>`).join('')}</tbody></table>`
+        <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${UI().features.sold_out !== false ? `<button class="btn sm" data-sold="${i.id}">${i.sold_out ? 'Available' : 'Sold out'}</button>` : ''}<button class="btn sm" data-edit="${i.id}">Edit</button><button class="btn sm danger" data-del="${i.id}" aria-label="Delete">✕</button></div></td></tr>`).join('')}</tbody></table>`
         : `<div class="empty">${items.length ? 'No dishes match.' : 'No dishes yet. Add one, or paste your whole menu into Import.'}</div>`;
     });
     const reset = () => { $('#mf').reset(); $('#mid').value = ''; $('#mt').textContent = 'Add a dish'; $('#msave').textContent = 'Add dish'; $('#mcancel').hidden = true; $('#photoRow').hidden = true; $('#photoHint').hidden = false; };
@@ -1043,7 +1124,7 @@
     $('#mf').onsubmit = guard(async e => {
       e.preventDefault();
       const prev = items.find(i => i.id === Number($('#mid').value));
-      const r = await api('item_save', { id: prev?.id || null, name: $('#mname').value, desc: $('#mdesc').value, price: Number($('#mprice').value), cat: $('#mcat').value, diet: $('#mdiet').value, stock: $('#mstock').value, gst: $('#mgst') ? $('#mgst').value : (prev?.gst ?? ''), low_stock: prev?.low_stock ?? 5, sold_out: prev?.sold_out || false });
+      const r = await api('item_save', { id: prev?.id || null, name: $('#mname').value, desc: $('#mdesc').value, price: Number($('#mprice').value), cat: $('#mcat').value, diet: $('#mdiet').value, stock: ME.stock_track ? $('#mstock').value : (prev ? prev.stock ?? '' : ''), gst: $('#mgst') ? $('#mgst').value : (prev?.gst ?? ''), low_stock: prev?.low_stock ?? 5, sold_out: prev?.sold_out || false });
       toast(prev ? 'Dish saved' : 'Dish added. You can add a photo now.', 'ok'); await draw(); edit(r);
     });
     $('#mphoto').onchange = guard(async () => {
@@ -1057,11 +1138,44 @@
     draw();
   }
 
+  // QR menu: what guests see. Billing is not affected: a dish can be off the QR menu but still billed at the counter.
+  function qrMenu(tabs) {
+    $('#view').innerHTML = tabs + `<div class="card"><div class="card-h"><div><h2>QR menu</h2><p class="hint" style="margin:0">Guests see only <b>In stock</b> or <b>Out of stock</b> (never counts). Hidden dishes don't appear on the QR menu at all.</p></div>
+      <input id="qq" placeholder="Search…" style="max-width:220px"></div><div class="row" style="gap:6px"><button class="btn sm" data-qall="on">All in stock</button><button class="btn sm" data-qall="out">All out of stock</button></div><div class="tbl" id="ql"></div></div>`;
+    let items = [], q = '';
+    const draw = guard(async () => {
+      items = await api('items'); const el = $('#ql'); if (!el) return;
+      const list = items.filter(i => !q || (i.name + ' ' + i.cat).toLowerCase().includes(q));
+      const state = i => i.qr === 'hidden' ? 'hidden' : i.qr === 'out' || i.sold_out || (i.stock !== null && i.stock <= 0) ? 'out' : 'on';
+      el.innerHTML = `<table><thead><tr><th>Dish</th><th>Category</th><th class="r">Guests see</th></tr></thead><tbody>${list.map(i => `<tr><td>${diet(i.diet)} <b>${esc(i.name)}</b>${i.sold_out || (i.stock !== null && i.stock <= 0) ? ' <span class="chip alert" title="Sold out for billing too">Sold out</span>' : ''}</td><td class="muted">${esc(i.cat)}</td>
+        <td class="r"><div class="seg sm">${[['on', 'In stock'], ['out', 'Out of stock'], ['hidden', 'Hidden']].map(([k, l]) => `<button data-qs="${i.id}" data-v="${k}" class="${i.qr === k ? 'on' : ''} ${k === 'out' && state(i) === 'out' && i.qr !== 'out' ? 'faint' : ''}">${l}</button>`).join('')}</div></td></tr>`).join('')}</tbody></table>`;
+    });
+    $('#qq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+    $('#view').onclick = guard(async e => {
+      const t = e.target.closest('[data-t]'); if (t && t.closest('#mTab')) { location.hash = 'menu?t=' + t.dataset.t; return; }
+      const b = e.target.closest('[data-qs]'); if (b) { await api('item_qr', { id: Number(b.dataset.qs), state: b.dataset.v }); draw(); return; }
+      const all = e.target.closest('[data-qall]'); if (all) { if (!confirm(all.dataset.qall === 'on' ? 'Show every dish as in stock on the QR menu?' : 'Show every dish as out of stock on the QR menu?')) return;
+        await api('item_qr', { ids: items.filter(i => i.qr !== 'hidden').map(i => i.id), state: all.dataset.qall }); draw(); }
+    });
+    cleanup.push(() => { $('#view').onclick = null; });
+    draw();
+  }
+
   // =========================================================== STOCK
   function stock() {
-    $('#view').innerHTML = `<div class="grid"><p class="banner info">Track stock only for dishes that run out (cakes, bottled drinks, specials). Every sale takes them off automatically, and a dish is marked sold out at zero. Cancelled bills put stock back.</p><div class="card" id="sv"></div></div>`;
+    const soldOn = UI().features.sold_out !== false;
+    $('#view').innerHTML = `<div class="grid"><div class="card"><div class="row between"><div><h2 style="margin:0">Stock tracking</h2><p class="hint" style="margin:4px 0 0">${ME.stock_track ? 'On: dishes you track count down with every sale and turn sold out at zero.' : `Off: no counts. ${soldOn ? 'Just mark dishes in stock or out of stock.' : 'Every dish can always be billed.'}`}</p></div>
+      <label class="switch"><input type="checkbox" id="stOn" ${ME.stock_track ? 'checked' : ''} ${ME.areas.includes('menu') ? '' : 'disabled'}><span></span><b>${ME.stock_track ? 'On' : 'Off'}</b></label></div></div><div class="card" id="sv"></div></div>`;
+    $('#stOn').onchange = guard(async e => { await api('stock_mode', { on: e.target.checked }); ME = await api('me'); toast(e.target.checked ? 'Stock tracking on' : 'Stock tracking off', 'ok'); stock(); });
     const draw = guard(async () => {
       const items = await api('items');
+      if (!ME.stock_track) {   // no counts: a simple in stock / out of stock list
+        $('#sv').innerHTML = !soldOn ? '<p class="faint" style="margin:0">Sold out is switched off by your software provider, so every dish is always available.</p>'
+          : `<div class="card-h"><h2>In stock / out of stock</h2><span class="muted">${items.filter(i => i.sold_out).length} out of stock</span></div><div class="tbl"><table><tbody>${items.map(i => `<tr><td><b>${esc(i.name)}</b> <span class="faint">${esc(i.cat)}</span></td>
+            <td class="r"><div class="seg sm"><button data-ins="${i.id}" data-v="0" class="${i.sold_out ? '' : 'on'}">In stock</button><button data-ins="${i.id}" data-v="1" class="${i.sold_out ? 'on bad' : ''}">Out of stock</button></div></td></tr>`).join('')}</tbody></table></div>`;
+        $$('[data-ins]').forEach(b => b.onclick = guard(async () => { await api('item_soldout', { id: Number(b.dataset.ins), sold_out: b.dataset.v === '1' }); draw(); }));
+        return;
+      }
       const tracked = items.filter(i => i.stock !== null), not = items.filter(i => i.stock === null);
       $('#sv').innerHTML = `<div class="card-h"><h2>Tracked dishes</h2><span class="muted">${tracked.filter(i => i.stock <= i.low_stock).length} running low</span></div>
         ${tracked.length ? `<div class="tbl"><table><thead><tr><th>Dish</th><th>In stock</th><th>Adjust</th><th></th></tr></thead><tbody>${tracked.map(i => `<tr>
@@ -1585,11 +1699,14 @@
     const sample = { number: 128, created_at: new Date().toISOString(), kind: 'dine_in', table: 'T4', customer: 'Test print', phone: '', paid: false, kot: 1, discount: 0, note: 'Printer test',
       items: [{ name: 'Cappuccino', qty: 2, price: 160, kot: 1, note: 'less sugar' }, { name: 'Paneer tikka wrap', qty: 1, price: 199, kot: 1 }], payments: [] };
     { const c = calcLines(sample.items, 0); Object.assign(sample, { sub: c.sub, tax: c.tax, total: c.total, gst_info: c.by }); }
-    let usbList = [], serialList = [];
+    let usbList = [], serialList = [], CATS = [];
+    const cfgOf = k => k[0] === 'x' ? v.extra[Number(k.slice(1))] : v[k];
     const devName = d => d ? (d.name || `USB device ${d.vendorId?.toString(16)}:${d.productId?.toString(16)}`) : '';
-    const box = kind => { const c = v[kind], title = kind === 'bill' ? 'Bill printer' : 'KOT printer (kitchen tickets)';
+    const box = kind => { const c = cfgOf(kind), x = kind[0] === 'x', title = kind === 'bill' ? 'Bill printer' : x ? `KOT printer: ${esc(c.name)}` : v.extra.length ? 'Main KOT printer (all other items)' : 'KOT printer (kitchen tickets)';
       const devs = c.mode === 'usb' ? usbList : serialList;
-      return `<div class="card" data-pk="${kind}"><div class="card-h"><h2>${title}</h2><button class="btn sm" data-ptest="${kind}">${icon('print')} Print test</button></div>
+      return `<div class="card" data-pk="${kind}"><div class="card-h"><h2>${title}</h2><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-ptest="${kind}">${icon('print')} Print test</button>${x ? '<button class="btn sm danger" data-pxdel="1">Remove</button>' : ''}</span></div>
+        ${x ? `<label>Section name<input data-pf="name" maxlength="30" value="${esc(c.name)}" placeholder="e.g. Bar, Cold drinks, Hot drinks"></label>
+          <div><div class="hint" style="margin-bottom:6px">Menu categories printed here</div><div class="row" style="gap:6px">${CATS.map(ct => `<label class="chipck"><input type="checkbox" data-pcat="${esc(ct)}" ${(c.cats || []).includes(ct) ? 'checked' : ''}> ${esc(ct)}</label>`).join('') || '<span class="faint">Add dishes with categories in Menu first.</span>'}</div></div>` : ''}
         <div class="seg" role="group" aria-label="How to print">${[['browser', 'Browser print'], ['usb', 'USB direct'], ['wifi', 'Network (LAN / Wi-Fi)'], ['serial', 'USB serial']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         ${c.mode === 'browser' ? `<p class="hint" style="margin:0">Uses the computer's print dialog with the installed printer driver. The bill layout comes from Customize. Works on every browser and printer.</p>` : `
           ${c.mode === 'wifi' ? `<label>Printer's network address<input data-pf="ip" value="${esc(c.ip || '')}" placeholder="192.168.1.50:9100" inputmode="decimal" autocomplete="off"></label>
@@ -1607,13 +1724,15 @@
     const draw = () => {
       $('#view').innerHTML = `<div class="grid"><p class="banner info">These settings are saved on <b>this computer or tablet only</b>, so each counter and the kitchen can use its own printer.</p>
         <div class="g2">${box('bill')}${box('kot')}</div>
+        <div class="card"><div class="card-h"><div><h2>More KOT printers by food section</h2><p class="hint" style="margin:0">e.g. food to the kitchen printer, cold drinks to printer B, hot drinks to printer C. Each section gets only its own items; everything else goes to the main KOT printer.</p></div><button class="btn violet" id="pxadd">${icon('plus')} Add KOT printer</button></div></div>
+        ${v.extra.length ? `<div class="g2">${v.extra.map((_, i) => box('x' + i)).join('')}</div>` : ''}
         <div class="card"><h2>Automatic printing on this device</h2>
           <label class="check"><input type="checkbox" data-pa="kot" ${v.auto.kot ? 'checked' : ''}> Print the KOT when staff send items to the kitchen from POS here</label>
           <label class="check"><input type="checkbox" data-pa="kot_confirm" ${v.auto.kot_confirm ? 'checked' : ''}> Print the KOT when a QR order is confirmed here</label>
           <label class="check"><input type="checkbox" data-pa="kot_incoming" ${v.auto.kot_incoming ? 'checked' : ''}> Print every new KOT that reaches this kitchen screen (use on the kitchen computer; keep the Kitchen screen open)</label>
           <label class="check"><input type="checkbox" data-pa="bill" ${v.auto.bill ? 'checked' : ''}> Print the bill as soon as it is paid</label>
           <p class="hint" style="margin:0">Use only one way for KOTs, or the kitchen gets two copies.</p></div>
-        ${v.bill.mode === 'wifi' || v.kot.mode === 'wifi' ? `<div class="card" id="agentCard"><h2>Wi-Fi print agent</h2><p class="hint" style="margin:0">Loading…</p></div>` : ''}
+        ${v.bill.mode === 'wifi' || v.kot.mode === 'wifi' || v.extra.some(e => e.mode === 'wifi') ? `<div class="card" id="agentCard"><h2>Wi-Fi print agent</h2><p class="hint" style="margin:0">Loading…</p></div>` : ''}
         <div class="card"><h2>Help</h2><div class="hint" style="display:grid;gap:8px">
           <div><b>Browser print:</b> install the printer's driver, and set its paper size to 58 or 80 mm in the printer settings. To skip the print dialog on Windows, open Chrome from a shortcut ending with <code>--kiosk-printing</code>.</div>
           <div><b>USB direct (fastest, no dialog):</b> for ESC/POS thermal printers (most 58/80 mm receipt printers). Plug the printer in, press <b>Connect printer</b> and pick it. Works on Android tablets with a USB-OTG cable. Needs the site on https.</div>
@@ -1637,6 +1756,7 @@
         ${st.recent.length ? `<div class="tbl"><table><tbody>${st.recent.map(j => `<tr><td>${esc(j.label || 'Ticket')}</td><td class="muted">${esc(j.printer)}</td><td>${j.status === 'done' ? '<span class="chip ok">Printed</span>' : j.status === 'failed' ? `<span class="chip alert">Failed${j.error ? ': ' + esc(j.error) : ''}</span>` : j.status === 'expired' ? '<span class="chip">Expired</span>' : '<span class="chip new">Waiting</span>'}</td><td class="r muted">${j.ago < 60 ? 'just now' : Math.round(j.ago / 60) + ' min ago'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
     });
     const refresh = async () => { try { usbList = appUsb() ? JSON.parse(window.PixberryApp.usbList()).map(d => ({ ...d, serialNumber: '' })) : navigator.usb ? (await navigator.usb.getDevices()).map(d => ({ vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || '', name: d.productName || '' })) : []; } catch { usbList = []; }
+      try { CATS = [...new Set((await api('items')).map(i => i.cat))]; } catch { /* keep */ }
       try { serialList = navigator.serial ? (await navigator.serial.getPorts()).map(p => { const i = p.getInfo(); return { vendorId: i.usbVendorId, productId: i.usbProductId, serialNumber: '', name: 'COM port' }; }) : []; } catch { serialList = []; }
       draw(); };
     const save = () => { prnSave(v); };
@@ -1646,7 +1766,10 @@
     $('#view').onchange = e => {
       const box = e.target.closest('[data-pk]'), f = e.target;
       if (f.dataset.pa) { v.auto[f.dataset.pa] = f.checked; if (f.dataset.pa === 'kot_incoming' && f.checked) kotMark(tickets(liveOrders).map(x => x.o.id + ':' + x.kot)); save(); toast('Saved on this device', 'ok'); return; }
-      if (!box) return; const c = v[box.dataset.pk];
+      if (!box) return; const c = cfgOf(box.dataset.pk);
+      if (f.dataset.pcat) { const ct = f.dataset.pcat; c.cats = f.checked ? [...new Set([...(c.cats || []), ct])] : (c.cats || []).filter(z => z !== ct);
+        v.extra.forEach(e => { if (e !== c && f.checked) e.cats = (e.cats || []).filter(z => z !== ct); }); save(); draw(); toast('Saved on this device', 'ok'); return; }
+      if (f.dataset.pf === 'name') { c.name = f.value.trim() || 'KOT printer'; save(); draw(); return; }
       if (f.dataset.pf) { c[f.dataset.pf] = ['cols', 'copies', 'baud'].includes(f.dataset.pf) ? Number(f.value) : f.value.trim(); save(); if (f.dataset.pf === 'ip') toast('Printer address saved on this device', 'ok'); }
       if (f.dataset.pc2) { c[f.dataset.pc2] = f.checked; save(); }
     };
@@ -1654,7 +1777,9 @@
     $('#view').onclick = guard(async e => {
       const ck = e.target.closest('[data-copykey]'); if (ck) { try { await navigator.clipboard.writeText(ck.dataset.copykey); toast('Print key copied', 'ok'); } catch { toast('Select the key and copy it'); } return; }
       if (e.target.closest('#pkNew')) { const b2 = e.target.closest('#pkNew'); if (b2.textContent.includes('New') && !kArm) { kArm = true; b2.textContent = 'Tap again: the old key stops'; return; } kArm = false; await api('print_key', {}); toast('Print key ready. Enter it in the print bridge.', 'ok'); drawAgent(); return; }
-      const box = e.target.closest('[data-pk]'); if (!box) return; const kind = box.dataset.pk, c = v[kind];
+      if (e.target.closest('#pxadd')) { v.extra.push({ ...PRN_DEFAULT.kot, name: `KOT printer ${String.fromCharCode(66 + v.extra.length)}`, cats: [] }); save(); draw(); return; }
+      const box = e.target.closest('[data-pk]'); if (!box) return; const kind = box.dataset.pk, c = cfgOf(kind);
+      if (e.target.closest('[data-pxdel]')) { if (!confirm(`Remove ${c.name}? Its items will print on the main KOT printer.`)) return; v.extra.splice(Number(kind.slice(1)), 1); save(); draw(); return; }
       const m = e.target.closest('[data-pm]'); if (m) { c.mode = m.dataset.pm; save(); draw(); return; }
       if (e.target.closest('[data-pconn]')) {
         try {
@@ -1670,7 +1795,7 @@
         } catch (err) { if (!/No device selected|No port selected|cancel/i.test(err.message)) toast(err.message, 'bad'); }
         refresh(); return;
       }
-      if (e.target.closest('[data-ptest]')) { kind === 'bill' ? await printBill(sample) : await printKot(sample, 1); }
+      if (e.target.closest('[data-ptest]')) { kind === 'bill' ? await printBill(sample) : kind === 'kot' ? await printKotTo(c, sample, 1, false, '') : await printKotTo(c, { ...sample, section: c.name }, 1, false, c.name); }
     });
   }
 
@@ -1779,7 +1904,7 @@
     const drawPrint = () => { const el = $('#printCard'); if (el) { el.innerHTML = printCard(); preview(); } };
     const ROLE_NAMES = ['admin', 'cashier', 'waiter', 'kitchen'];
     const FEAT = [['qr_ordering', 'Guests can order from the QR menu'], ['qr_takeaway', 'Takeaway QR orders (paid online by UPI first)'], ['qr_confirm', 'A waiter confirms QR orders before they reach the kitchen'],
-      ['loyalty', 'Loyalty points for customers'], ['cleaning', 'Show "needs cleaning" after a table pays']];
+      ['loyalty', 'Loyalty points for customers'], ['cleaning', 'Show "needs cleaning" after a table pays'], ['sold_out', 'Sold out: staff can mark dishes sold out (off: every dish can always be billed)']];
     const screens = VIEWS.filter(v => v[0] !== 'customize');
     const appChoices = () => [...screens.filter(v => v[0] !== 'dashboard').map(v => [v[0], viewLabel(v[0])]), ['pending', 'Pending bills'], ...u.links.map((l, i) => ['link:' + i, '🔗 ' + l.label])];
     const draw = () => {
@@ -1795,6 +1920,8 @@
           <div class="card"><h2>Extra link buttons</h2>${u.links.map((l, i) => `<div class="g2"><label>Label<input data-ll="${i}" value="${esc(l.label)}" maxlength="30"></label><label>Link (https://…)<input data-lu="${i}" value="${esc(l.url)}"></label></div><button class="btn sm danger" data-lx="${i}" style="justify-self:start">Remove link</button>`).join('')}
             <button class="btn sm" id="ladd" style="justify-self:start">${icon('plus')} Add a link (e.g. Google Sheet, supplier order form)</button></div>
         </div><div class="grid">
+          <div class="card"><h2>Interface</h2><div class="seg" id="umode"><button type="button" data-umode="simple" class="${u.mode === 'simple' ? 'on' : ''}">Simple</button><button type="button" data-umode="advanced" class="${u.mode !== 'simple' ? 'on' : ''}">Advanced</button></div>
+            <p class="hint" style="margin:0"><b>Simple</b>: billing, tables, kitchen, menu, stock, reports and setup only. Hides ingredients, purchases, attendance, audit log, customers and import, plus customer details and per-bill GST in POS. <b>Advanced</b>: everything. You (developer) always see every screen.</p></div>
           <div class="card"><h2>Features</h2>${FEAT.map(([k, l]) => `<label class="check"><input type="checkbox" data-f="${k}" ${u.features[k] !== false ? 'checked' : ''}> ${l}</label>`).join('')}</div>
           <div class="card"><h2>Payment methods</h2><label>One per line (shown when settling a bill)<textarea id="pm" style="min-height:110px">${esc((u.pay_methods || []).join('\n'))}</textarea></label><p class="hint">e.g. Cash, UPI, Card, Zomato, Swiggy, Credit.</p></div>
           <div class="card"><h2>Developer passcode</h2><p class="hint">Staff need this passcode to make a new table QR code. Set a new one any time.</p>
@@ -1813,6 +1940,7 @@
       $$('[data-ll]').forEach(i => { u.links[Number(i.dataset.ll)].label = i.value.trim(); });
       $$('[data-lu]').forEach(i => { u.links[Number(i.dataset.lu)].url = i.value.trim(); });
       $$('[data-f]').forEach(i => { u.features[i.dataset.f] = i.checked; });
+      u.mode = $('[data-umode].on')?.dataset.umode || 'advanced';
       u.pay_methods = $('#pm').value.split('\n').map(x => x.trim()).filter(Boolean);
       u.dev_contact = $('#dcon').value.trim();
     };
@@ -1827,6 +1955,7 @@
     cleanup.push(() => { $('#view').onclick = null; $('#view').oninput = null; $('#view').onchange = null; });
     $('#view').onclick = guard(async e => {
       const t = e.target, idx = k => Number(t.closest(`[${k}]`).getAttribute(k));
+      const um = t.closest('[data-umode]'); if (um) { $$('[data-umode]').forEach(b => b.classList.toggle('on', b === um)); return; }
       const c = pr[ptab], mv = (i, d) => { const a = c.sections; [a[i], a[i + d]] = [a[i + d], a[i]]; drawPrint(); };
       if (t.closest('[data-ptab]')) { ptab = t.closest('[data-ptab]').dataset.ptab; drawPrint(); return; }
       if (t.closest('[data-ptheme]')) { c.theme = t.closest('[data-ptheme]').dataset.ptheme; drawPrint(); return; }
@@ -1844,8 +1973,8 @@
       else if (t.id === 'dpassBtn') { await api('dev_passcode', { passcode: $('#dpass').value }); ME = await api('me'); toast('Developer passcode saved', 'ok'); $('#dpass').value = ''; }
       else if (t.id === 'csave') {
         collect();
-        await api('ui_save', { nav: u.nav, apps, links: u.links.filter(l => l.label && /^https?:\/\//i.test(l.url)), features: u.features, pay_methods: u.pay_methods, dev_contact: u.dev_contact, print: pr });
-        ME = await api('me'); renderNav(); route(); toast('Customisation saved for everyone', 'ok');
+        await api('ui_save', { mode: u.mode, nav: u.nav, apps, links: u.links.filter(l => l.label && /^https?:\/\//i.test(l.url)), features: u.features, pay_methods: u.pay_methods, dev_contact: u.dev_contact, print: pr });
+        ME = await api('me'); applyMode(); renderNav(); route(); toast('Customisation saved for everyone', 'ok');
       }
     });
   }

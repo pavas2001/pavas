@@ -14,6 +14,7 @@ const PB_DEFAULTS = [
     'cafe_name' => 'My Café', 'logo' => '', 'title' => 'MENU', 'welcome' => 'Welcome to {cafe}',
     'tagline' => 'Tap an item, place your order, and enjoy every bite with comfort & happiness ✨', 'accent' => '#60a5fa', 'instagram' => '',
     'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
+    'stock_track' => true, 'cfg_v' => 0, 'menu_v' => 0,   // stock counts on/off; change stamps so every device picks up new settings / menu at once
     'clock_geo' => false, 'clock_radius_m' => 150, 'clock_devices' => [],   // staff clock-in: only at the café, plus trusted café PCs
     'gst' => 5, 'gst_mode' => 'exclusive', 'gst_on' => true, 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
@@ -21,9 +22,9 @@ const PB_DEFAULTS = [
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
 /** Feature switches the developer can turn on/off (Customize screen). */
-const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true];
+const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
-const PB_VERSION = '4.2.0';  // shown in the back office sidebar
+const PB_VERSION = '4.3.0';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -62,7 +63,7 @@ function schema(): array {
            device_key VARCHAR(40) NULL UNIQUE, device_seen INT NULL, call_at INT NULL, bill_at INT NULL, ack_at INT NULL, ping_at INT NULL, dirty_at INT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_items (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, descr VARCHAR(200) NOT NULL DEFAULT '', price DECIMAL(10,2) NOT NULL,
            cat VARCHAR(40) NOT NULL DEFAULT 'Menu', diet VARCHAR(10) NOT NULL DEFAULT 'veg', sold_out TINYINT NOT NULL DEFAULT 0, photo VARCHAR(120) NOT NULL DEFAULT '', sort INT NOT NULL DEFAULT 0,
-           stock INT NULL, low_stock INT NOT NULL DEFAULT 5, gst DECIMAL(5,2) NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+           stock INT NULL, low_stock INT NOT NULL DEFAULT 5, gst DECIMAL(5,2) NULL, qr_state VARCHAR(8) NOT NULL DEFAULT 'on') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_orders (id INT AUTO_INCREMENT PRIMARY KEY, day DATE NOT NULL, number INT NOT NULL, okey VARCHAR(40) NOT NULL UNIQUE, client_ref VARCHAR(64) NULL UNIQUE,
            table_label VARCHAR(40) NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'dine_in', customer VARCHAR(80) NOT NULL DEFAULT '', items TEXT NOT NULL, note VARCHAR(200) NOT NULL DEFAULT '',
            status VARCHAR(12) NOT NULL DEFAULT 'new', paid TINYINT NOT NULL DEFAULT 0, method VARCHAR(12) NOT NULL DEFAULT '', sub DECIMAL(10,2) NOT NULL, tax DECIMAL(10,2) NOT NULL, total DECIMAL(10,2) NOT NULL,
@@ -113,10 +114,10 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 14) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 15) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
-    $add = ['pb_items' => ['stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
+    $add = ['pb_items' => ['qr_state' => "VARCHAR(8) NOT NULL DEFAULT 'on'", 'stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
             'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL', 'floor_id' => 'INT NULL'],
             'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1', 'gst_rate' => 'DECIMAL(5,2) NULL', 'gst_info' => 'TEXT NULL'],
             'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL'], 'pb_staff' => ['pin_hash' => 'VARCHAR(255) NULL'],
@@ -127,7 +128,7 @@ function migrate(): void {
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
-    save_settings(['schema_v' => 14]);
+    save_settings(['schema_v' => 15]);
 }
 
 // ---------- settings ----------
@@ -141,11 +142,22 @@ function settings(): array {
 function save_settings(array $patch): void {
     $st = db()->prepare('INSERT INTO pb_settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)');
     foreach ($patch as $k => $v) if (array_key_exists($k, PB_DEFAULTS)) $st->execute([$k, json_encode($v, JSON_UNESCAPED_UNICODE)]);
+    // a real settings change: stamp it so every open screen reloads its settings within seconds (busy counters are not changes)
+    if (array_diff(array_keys($patch), ['hub_seen', 'print_seen', 'cfg_v', 'menu_v', 'schema_v', 'license_ended', 'trial_start']))
+        $st->execute(['cfg_v', json_encode((int)round(microtime(true) * 1000))]);
+}
+/** The menu changed (dish, price, stock, sold out): every POS screen refreshes its dishes. */
+function bump_menu(): void { save_settings(['menu_v' => (int)round(microtime(true) * 1000)]); }
+/** Stamps sent with every staff reply, so screens notice new settings or menu changes straight away. */
+function change_stamp(): string {
+    $r = q("SELECT k, v FROM pb_settings WHERE k IN ('cfg_v', 'menu_v')")->fetchAll(PDO::FETCH_KEY_PAIR);
+    return (int)json_decode($r['cfg_v'] ?? '0') . '.' . (int)json_decode($r['menu_v'] ?? '0');
 }
 
 // ---------- http ----------
 function out($data, int $code = 200): never {
     http_response_code($code);
+    if (!empty($GLOBALS['pb_stamp'])) { try { header('X-PB-V: ' . change_stamp()); } catch (Throwable $e) { } }
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
@@ -279,14 +291,16 @@ function retotal(int $id): void {
     q('UPDATE pb_orders SET sub = ?, tax = ?, total = ?, discount = ?, gst_info = ? WHERE id = ?', [$sub, $tax, $total, $disc, json_encode((object)$by), $id]);
 }
 /** Price cart lines from the database (never from the browser). Returns [lines, subtotal]. */
-function price_lines(array $in, int $kot = 1): array {
+function price_lines(array $in, int $kot = 1, bool $qr = false): array {
+    $track = (bool)settings()['stock_track'];
     $lines = [];
     foreach (array_slice($in, 0, 60) as $l) {
         $it = q('SELECT * FROM pb_items WHERE id = ?', [(int)($l['id'] ?? 0)])->fetch();
         if (!$it) fail('An item is no longer on the menu. Please refresh.', 409);
-        if ($it['sold_out']) fail("{$it['name']} is sold out.", 409);
+        if ($it['sold_out'] && feature('sold_out')) fail("{$it['name']} is sold out.", 409);
+        if ($qr && ($it['qr_state'] ?? 'on') !== 'on') fail("{$it['name']} is not available on the QR menu right now.", 409);
         $qty = max(1, min(50, (int)($l['qty'] ?? 1)));
-        if ($it['stock'] !== null && (int)$it['stock'] < $qty) fail("Only {$it['stock']} × {$it['name']} left in stock.", 409);
+        if ($track && $it['stock'] !== null && (int)$it['stock'] < $qty) fail("Only {$it['stock']} × {$it['name']} left in stock.", 409);
         $lines[] = ['id' => (int)$it['id'], 'name' => $it['name'], 'price' => (float)$it['price'], 'qty' => $qty, 'kot' => $kot,
                     'note' => mb_substr(trim((string)($l['note'] ?? '')), 0, 80), 'gst' => $it['gst'] === null ? null : (float)$it['gst']];
     }
@@ -296,6 +310,8 @@ function price_lines(array $in, int $kot = 1): array {
 /** Take sold quantities out of tracked stock; mark sold out at zero. */
 function deduct_stock(array $lines, int $dir = -1): void {
     use_ingredients($lines, $dir);
+    if (!settings()['stock_track']) return;   // stock counting switched off: dishes are only "in stock" or "sold out"
+    bump_menu();
     foreach ($lines as $l) {
         q('UPDATE pb_items SET stock = GREATEST(0, stock + ?) WHERE id = ? AND stock IS NOT NULL', [$dir * $l['qty'], $l['id']]);
         if ($dir < 0) q('UPDATE pb_items SET sold_out = 1 WHERE id = ? AND stock IS NOT NULL AND stock <= 0', [$l['id']]);

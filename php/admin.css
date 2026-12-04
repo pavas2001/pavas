@@ -514,3 +514,30 @@ a.mstat:hover { transform: translateY(-2px); box-shadow: var(--shadow-up); }
 .pad button { height: 62px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); font: 700 24px var(--font); cursor: pointer; transition: background .1s, transform .08s; }
 .pad button:hover { background: var(--surface-3); } .pad button:active { transform: scale(.96); } .pad button.fn { font-size: 18px; color: var(--muted); background: transparent; }
 .onshift { display: grid; gap: 6px; border-top: 1px dashed var(--line-2); padding-top: 12px; }
+
+/* ---------- v4.3: quick bill, running bills, delete, sections, switches ---------- */
+.line { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.ldel { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.ldel svg { width: 16px; height: 16px; }
+.ldel:hover { color: var(--bad); border-color: var(--bad); background: var(--bad-soft); }
+.seg.kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.seg.kinds button { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.runbar { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: grid; gap: 8px; background: var(--surface-2, var(--surface)); }
+.runbar.min { padding: 4px 10px; }
+.runlist { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.runchip { flex: none; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; color: inherit; display: flex; gap: 6px; align-items: center; }
+.runchip.on { border-color: var(--violet); background: var(--violet-soft, rgba(37, 99, 235, .1)); }
+.lastbill { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px; background: var(--ok-soft, rgba(22, 163, 74, .12)); color: var(--ok); font-size: 13.5px; }
+.lastbill .btn { color: var(--fg); }
+body.simple .adv { display: none !important; }
+.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch span { width: 46px; height: 26px; border-radius: 999px; background: var(--line-2, #cbd5e1); position: relative; transition: background .2s; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+.switch input:checked + span { background: var(--ok, #16a34a); }
+.switch input:checked + span::after { transform: translateX(20px); }
+.switch input:focus-visible + span { outline: 2px solid var(--violet); outline-offset: 2px; }
+.seg.sm button { padding: 5px 10px; font-size: 12.5px; }
+.seg button.on.bad { background: var(--bad); color: #fff; }
+.chipck { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+.chipck input { width: auto; margin: 0; }
