@@ -164,7 +164,7 @@
   addEventListener('appinstalled', () => { installEvt = null; toast('PIXBN app installed ✓', 'ok'); if (view === 'apps') apps(); });
 
   // ---------- login & boot ----------
-  function showLogin() { ME = null; $('#app').hidden = true; $('#login').hidden = false; $('#lu').focus(); }
+  function showLogin() { window.pbBootDone && window.pbBootDone(); ME = null; $('#app').hidden = true; $('#login').hidden = false; $('#lu').focus(); }
   $('#lf').addEventListener('submit', async e => {
     e.preventDefault(); $('#le').textContent = '';
     try { await api('login', { username: $('#lu').value.trim(), password: $('#lp').value }); $('#lp').value = ''; await boot(); }
@@ -176,10 +176,10 @@
     cur = ME.currency || '₹';
     $('#login').hidden = true; $('#app').hidden = false;
     $('#cafeName').textContent = ME.cafe; $('#who').textContent = ME.user.name; $('#whoRole').textContent = ME.user.role; refreshOnShift(); setInterval(() => { if (!document.hidden) refreshOnShift(); }, 60000); $('#whoAv').textContent = (ME.user.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
-    if (ME.license?.locked) return showLicense();
+    if (ME.license?.locked) { window.pbBootDone && window.pbBootDone(); return showLicense(); }
     const land = LAND[ME.user.role];   // opening the app: straight to this login's own screen
     if (land) { if (ME.user.role === 'waiter') Object.assign(posState, { kind: 'dine_in', order: null }); history.replaceState(null, '', '#' + homeView()); }
-    licBanner(); applyMode(); renderNav(); route(); dropOldDay(); watchOrders(); navAuto();
+    licBanner(); applyMode(); renderNav(); route(); dropOldDay(); watchOrders(); navAuto(); window.pbBootDone && window.pbBootDone();
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 

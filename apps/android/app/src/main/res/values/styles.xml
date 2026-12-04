@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="PixberryTheme" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowBackground">@color/pb_navy</item>
         <item name="android:colorPrimary">#2563eb</item>
         <item name="android:colorPrimaryDark">#0b1b33</item>
         <item name="android:colorAccent">#2563eb</item>

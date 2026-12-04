@@ -6,9 +6,26 @@ try { $s = settings(); } catch (Throwable $e) {   // database down: say so (and 
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1b33"><link rel="manifest" href="manifest.php"><link rel="icon" href="app-icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="PIXBN"><title><?= h($s['cafe_name']) ?> · PIXBN</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>#pbBoot{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:radial-gradient(900px 500px at 70% 10%,#1e3a8a 0%,transparent 60%),linear-gradient(160deg,#0f2748 0%,#0b1b33 55%,#071224 100%);color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;transition:opacity .45s}
+#pbBoot.out{opacity:0;pointer-events:none}#pbBoot .bt-in{display:grid;justify-items:center;gap:10px}
+#pbBoot .bt-mark{width:104px;height:104px;border-radius:28px;background:#fff;display:grid;place-items:center;box-shadow:0 18px 50px -12px rgba(37,99,235,.7);animation:btPop .6s cubic-bezier(.2,.9,.3,1.2) both}
+#pbBoot .bt-mark svg{width:60px;height:60px}#pbBoot .bt-name{margin-top:18px;font-size:38px;font-weight:800;letter-spacing:.03em;animation:btUp .6s .2s both}
+#pbBoot .bt-name span{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#0b1b33;background:linear-gradient(90deg,#93c5fd,#60a5fa);border-radius:7px;padding:3px 8px;vertical-align:8px;margin-left:4px}
+#pbBoot .bt-by{color:#9fb3d1;font-size:14px;animation:btUp .6s .35s both}#pbBoot .bt-bar{margin-top:26px;width:140px;height:4px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+#pbBoot .bt-bar i{display:block;width:40%;height:100%;border-radius:4px;background:#60a5fa;animation:btBar 1.1s ease-in-out infinite}
+@keyframes btPop{from{opacity:0;transform:scale(.75)}}@keyframes btUp{from{opacity:0;transform:translateY(12px)}}@keyframes btBar{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){#pbBoot *{animation:none!important}}</style>
 <link rel="stylesheet" href="admin.css?v=<?= @filemtime(__DIR__ . '/admin.css') ?>">
 <script>try { const t = JSON.parse(localStorage.getItem('pb.theme') || 'null'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script></head>
 <body>
+<div id="pbBoot" aria-hidden="true"><div class="bt-in"><div class="bt-mark"><svg viewBox="0 0 24 24"><path d="M5 22V11a6 6 0 0 1 6-6h11" fill="none" stroke="#2563eb" stroke-width="5.2"/></svg></div>
+  <div class="bt-name">PIXBN <span>Plus</span></div><div class="bt-by">Café ERP · by Pixberry</div><div class="bt-bar"><i></i></div></div></div>
+<script>/* boot logo: once each time the app is started fresh (not in the Android app, which draws its own) */
+(function () { var b = document.getElementById('pbBoot'), seen = false; try { seen = !!sessionStorage.getItem('pb_boot'); sessionStorage.setItem('pb_boot', '1'); } catch (e) {}
+  if (seen || window.PixberryApp) { b.remove(); window.pbBootDone = function () {}; return; }
+  var t0 = Date.now(), done = false;
+  window.pbBootDone = function () { if (done) return; done = true; setTimeout(function () { b.classList.add('out'); setTimeout(function () { b.remove(); }, 450); }, Math.max(0, 1600 - (Date.now() - t0))); };
+  setTimeout(window.pbBootDone, 8000); })();</script>
 <div id="login" class="login" hidden>
   <section class="login-side">
     <form id="lf" class="login-form">

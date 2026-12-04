@@ -39,6 +39,16 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -63,7 +73,13 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.parseColor("#0b1b33"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // counter / kitchen tablets stay awake
         web = new WebView(this);
-        setContentView(web);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        // boot logo: only when the app really starts (after a restart, or after it was removed from recents),
+        // never when it comes back from the background or the screen rotates
+        if (state == null) { splash = bootView(); root.addView(splash, new FrameLayout.LayoutParams(-1, -1)); splashAt = SystemClock.uptimeMillis();
+            new Handler(Looper.getMainLooper()).postDelayed(this::hideSplash, 9000); }   // never stuck on the logo
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -76,6 +92,11 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "PixberryApp");
 
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) {   // the page is ready: let the logo stay at least 1.6 s, then fade it out
+                if (splash == null) return;
+                long left = 1600 - (SystemClock.uptimeMillis() - splashAt);
+                new Handler(Looper.getMainLooper()).postDelayed(MainActivity.this::hideSplash, Math.max(0, left) + 250);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if ("pixberry".equals(u.getScheme())) { handleConnect(u); return true; }
@@ -112,6 +133,39 @@ public class MainActivity extends Activity {
 
         if (getIntent() != null && getIntent().getData() != null && "pixberry".equals(getIntent().getData().getScheme())) handleConnect(getIntent().getData());
         else open();
+    }
+
+    private View splash; private long splashAt;
+    private void hideSplash() {
+        final View s = splash; if (s == null) return; splash = null;
+        s.animate().alpha(0f).setDuration(350).withEndAction(() -> { if (s.getParent() != null) ((FrameLayout) s.getParent()).removeView(s); }).start();
+    }
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    /** PIXBN Plus boot screen: logo, name, "by Pixberry" on navy. */
+    private View bootView() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL); box.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Color.parseColor("#13305c"), Color.parseColor("#0b1b33"), Color.parseColor("#071224")});
+        box.setBackground(bg); box.setClickable(true);
+        ImageView logo = new ImageView(this); logo.setImageResource(R.mipmap.ic_launcher);
+        GradientDrawable tile = new GradientDrawable(); tile.setColor(Color.WHITE); tile.setCornerRadius(dp(26));
+        logo.setBackground(tile); logo.setPadding(dp(10), dp(10), dp(10), dp(10)); logo.setElevation(dp(10));
+        box.addView(logo, new LinearLayout.LayoutParams(dp(108), dp(108)));
+        LinearLayout name = new LinearLayout(this); name.setOrientation(LinearLayout.HORIZONTAL); name.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = new TextView(this); t.setText("PIXBN"); t.setTextColor(Color.WHITE); t.setTextSize(34); t.setTypeface(Typeface.DEFAULT_BOLD); t.setLetterSpacing(0.04f);
+        TextView plus = new TextView(this); plus.setText("PLUS"); plus.setTextColor(Color.parseColor("#0b1b33")); plus.setTextSize(13); plus.setTypeface(Typeface.DEFAULT_BOLD); plus.setLetterSpacing(0.08f);
+        GradientDrawable pill = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Color.parseColor("#93c5fd"), Color.parseColor("#60a5fa")}); pill.setCornerRadius(dp(7));
+        plus.setBackground(pill); plus.setPadding(dp(8), dp(2), dp(8), dp(2));
+        name.addView(t); LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2); pl.leftMargin = dp(10); name.addView(plus, pl);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-2, -2); nl.topMargin = dp(26); box.addView(name, nl);
+        TextView by = new TextView(this); by.setText("Café ERP  ·  by Pixberry"); by.setTextColor(Color.parseColor("#9fb3d1")); by.setTextSize(14);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2); bl.topMargin = dp(8); box.addView(by, bl);
+        android.widget.ProgressBar pb = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        pb.setIndeterminate(true); pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#60a5fa")));
+        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(dp(140), dp(6)); ql.topMargin = dp(34); box.addView(pb, ql);
+        logo.setAlpha(0f); logo.setScaleX(.8f); logo.setScaleY(.8f); logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(500).start();
+        name.setAlpha(0f); name.setTranslationY(dp(12)); name.animate().alpha(1f).translationY(0).setStartDelay(200).setDuration(500).start();
+        return box;
     }
 
     private SharedPreferences prefs() { return getSharedPreferences("pixberry", MODE_PRIVATE); }
