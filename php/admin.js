@@ -172,7 +172,7 @@
     if (pinned || !wide()) { document.body.classList.remove('navhide', 'navpeek'); return; }
     clearTimeout(navT); navT = setTimeout(() => { if (!store.get('pb.navPin', false) && wide()) { document.body.classList.add('navhide'); if (!$('#side').matches(':hover')) document.body.classList.remove('navpeek'); } }, 2000);
   }
-  if (!$('.nav-edge')) { const edge = document.createElement('div'); edge.className = 'nav-edge'; document.body.append(edge); edge.addEventListener('mouseenter', () => { document.body.classList.add('navpeek'); clearTimeout(navT); }); }
+  if (!$('.nav-edge')) { const edge = document.createElement('div'); edge.className = 'nav-edge'; document.body.append(edge); edge.addEventListener('mouseenter', () => { document.body.classList.add('navpeek'); navLater(); }); }
   $('#side').addEventListener('mouseenter', () => clearTimeout(navT));
   $('#side').addEventListener('mouseleave', () => { if (document.body.classList.contains('navhide')) navLater(); });
   $('#side').addEventListener('click', e => { if (e.target.closest('#nav a') && document.body.classList.contains('navhide')) navLater(); });
