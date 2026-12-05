@@ -372,6 +372,15 @@
     const total = ME.gst?.mode === 'inclusive' ? Math.round((sub - discount) * 100) / 100 : Math.round((sub - discount + tax) * 100) / 100;
     return { sub, discount, tax, total, by };
   }
+  // the first fix is often a rough network guess (±400 m) while GPS locks on: listen up to 15 s and keep the most precise one
+  const bestFix = (wait = 15000, good = 30) => new Promise((res, rej) => {
+    let best = null, id = null, done = false;
+    const finish = err => { if (done) return; done = true; if (id !== null) navigator.geolocation.clearWatch(id); clearTimeout(tm); best ? res(best) : rej(err || { code: 3 }); };
+    const tm = setTimeout(() => finish(), wait);
+    id = navigator.geolocation.watchPosition(p => { const f = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy };
+      if (!best || f.accuracy < best.accuracy) best = f; if (f.accuracy <= good) finish(); },
+      e => { if (e.code === 1 || !best) finish(e); }, { enableHighAccuracy: true, timeout: wait, maximumAge: 0 });
+  });
   const calc = (sub, discount = 0) => calcLines([{ price: sub, qty: 1 }], discount);
   // parcel (packing) charge on takeaway bills: same rule as the server's parcel_charge()
   const parcelFor = (kind, lines, off) => { const p = ME.parcel; if (!p || !p.on || off || !p.kinds.includes(kind) || !lines.length) return 0;
@@ -1722,8 +1731,7 @@
         if (dev) body.device = dev;
         if (ME.clock_geo && !dev) {   // only at the café: send where this phone is
           $('#pmsg', m.el).textContent = '📍 Checking you are at the café…'; $('#pmsg', m.el).className = 'pmsg';
-          body.location = await new Promise(res => { if (!navigator.geolocation) return res(null);
-            navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), () => res(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }); });
+          body.location = navigator.geolocation ? await bestFix().catch(() => null) : null;
         }
         const r = await api('clock', body);
         const msg = r.action === 'in' ? `✓ ${r.name} clocked in at ${tm(r.at)}` : `✓ ${r.name} clocked out at ${tm(r.at)} · worked ${hm(r.minutes)}`;
@@ -2012,9 +2020,9 @@
               ${!ME.dev_exists ? '<p class="hint">For your software provider: add one login with the role <b>Developer</b> to unlock the Customize screen and the QR passcode. Once it exists, only the developer can see or change it.</p>' : ''}</div>
         </div></div>
         <div class="row" style="position:sticky;bottom:14px;margin-top:14px"><button class="btn primary lg" id="ssave">Save setup</button></div>`;
-      const pos2 = () => new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error('This browser cannot share location.')); navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), e => rej(new Error(e.code === 1 ? 'Location permission denied. Allow it for this site (needs https).' : 'Could not get your location.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); });
-      $('#here').onclick = async () => { $('#geomsg').textContent = 'Getting your location…'; try { const p = await pos2(); $('#slat').value = p.lat.toFixed(6); $('#slng').value = p.lng.toFixed(6); $('#geomsg').textContent = `Filled in (±${Math.round(p.accuracy)} m). Press Save setup.`; } catch (e) { $('#geomsg').textContent = e.message; } };
-      $('#test').onclick = async () => { $('#geomsg').textContent = 'Checking…'; try { const r = await api('geofence_test', await pos2()); $('#geomsg').textContent = r.allowed ? `✅ An order from here would be accepted${r.distance_m != null ? ` (${r.distance_m} m away)` : ''}.` : `🚫 Blocked: ${r.reason}`; } catch (e) { $('#geomsg').textContent = e.message; } };
+      const pos2 = () => new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error('This browser cannot share location.')); bestFix().then(res, e => rej(new Error(e.code === 1 ? 'Location permission denied. Allow it for this site (needs https).' : 'Could not get your location.'))); });
+      $('#here').onclick = async () => { $('#geomsg').textContent = 'Getting your location (up to 15 s while GPS locks on)…'; try { const p = await pos2(); $('#slat').value = p.lat.toFixed(6); $('#slng').value = p.lng.toFixed(6); $('#geomsg').textContent = `Filled in (±${Math.round(p.accuracy)} m). Press Save setup.`; } catch (e) { $('#geomsg').textContent = e.message; } };
+      $('#test').onclick = async () => { $('#geomsg').textContent = 'Checking… (up to 15 s while GPS locks on)'; try { const r = await api('geofence_test', await pos2()); $('#geomsg').textContent = r.allowed ? `✅ An order from here would be accepted${r.distance_m != null ? ` (${r.distance_m} m away)` : ''}.` : `🚫 Blocked: ${r.reason}`; } catch (e) { $('#geomsg').textContent = e.message; } };
       const myDev = (() => { try { return localStorage.getItem('pb_clock_dev_id') || ''; } catch { return ''; } })();
       if (myDev && (s.clock_devices || []).some(d => d.id === myDev)) { $('#ctrust').disabled = true; $('#ctrustMsg').textContent = '✓ This device is trusted.'; }
       $('#ctrust').onclick = guard(async () => {

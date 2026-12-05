@@ -24,7 +24,7 @@ if (is_file(__DIR__ . '/license_key.php')) require_once __DIR__ . '/license_key.
 const PB_DEFAULTS = [
     'cafe_name' => 'My Café', 'logo' => '', 'title' => 'MENU', 'welcome' => 'Welcome to {cafe}',
     'tagline' => 'Tap an item, place your order, and enjoy every bite with comfort & happiness ✨', 'accent' => '#60a5fa', 'instagram' => '',
-    'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 300,
+    'lat' => null, 'lng' => null, 'radius_m' => 100, 'geofence' => true, 'tolerance_m' => 30, 'max_accuracy_m' => 500,
     'stock_track' => true, 'cfg_v' => 0, 'menu_v' => 0,   // stock counts on/off; change stamps so every device picks up new settings / menu at once
     'clock_geo' => false, 'clock_radius_m' => 150, 'clock_devices' => [],   // staff clock-in: only at the café, plus trusted café PCs
     'gst' => 5, 'gst_mode' => 'exclusive', 'gst_on' => true, 'late_min' => 15, 'currency' => '₹',
@@ -138,7 +138,7 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 19) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 20) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['barcode' => 'VARCHAR(40) NULL', 'sold_by' => "VARCHAR(8) NOT NULL DEFAULT 'unit'", 'qr_state' => "VARCHAR(8) NOT NULL DEFAULT 'on'", 'stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
@@ -155,7 +155,8 @@ function migrate(): void {
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
-    save_settings(['schema_v' => 19]);
+    if ((int)(settings()['max_accuracy_m'] ?? 0) === 300) save_settings(['max_accuracy_m' => 500]);   // old default: indoor phones often only get ±400 m
+    save_settings(['schema_v' => 20]);
 }
 
 // ---------- settings ----------

@@ -25,13 +25,19 @@
   };
 
   // ---------- location ----------
+  // the first fix is often a rough network guess (±400 m) while GPS locks on: listen up to 15 s and keep the most precise one
+  const bestFix = (wait = 15000, good = 30) => new Promise((res, rej) => {
+    let best = null, id = null, done = false;
+    const finish = err => { if (done) return; done = true; if (id !== null) navigator.geolocation.clearWatch(id); clearTimeout(tm); best ? res(best) : rej(err || { code: 3 }); };
+    const tm = setTimeout(() => finish(), wait);
+    id = navigator.geolocation.watchPosition(p => { const f = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy };
+      if (!best || f.accuracy < best.accuracy) best = f; if (f.accuracy <= good) finish(); },
+      e => { if (e.code === 1 || !best) finish(e); }, { enableHighAccuracy: true, timeout: wait, maximumAge: 0 });
+  });
   function position() {
-    return new Promise((res, rej) => {
-      if (!window.isSecureContext) return rej({ code: 'insecure' });
-      if (!navigator.geolocation) return rej({ code: 'unsupported' });
-      navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
-        e => rej({ code: e.code === 1 ? 'denied' : 'unavailable' }), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
-    });
+    if (!window.isSecureContext) return Promise.reject({ code: 'insecure' });
+    if (!navigator.geolocation) return Promise.reject({ code: 'unsupported' });
+    return bestFix().catch(e => { throw { code: e.code === 1 ? 'denied' : 'unavailable' }; });
   }
   async function checkLocation() {
     const g = S.ctx.geofence;
