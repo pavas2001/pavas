@@ -99,6 +99,12 @@ td.act{text-align:right;white-space:nowrap}
 .lbl,.lbl *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .paper{position:relative;overflow:hidden;background:#fff;box-sizing:border-box}
 .paper .lb-pos{position:absolute;left:50%;top:0;transform-origin:top center}
+.tst{font:3mm/1.3 Arial,sans-serif;color:#000}
+.tst .tst-frame{position:absolute;inset:0;border:.5mm solid #000}
+.tst .tst-ruler i{position:absolute;top:0;width:.25mm;background:#000;margin-left:-.12mm}
+.tst .tst-ruler em{position:absolute;top:5.5mm;font-style:normal;font-size:2.4mm;transform:translateX(-50%)}
+.tst .tst-mid{position:absolute;left:50%;top:12mm;bottom:3mm;border-left:.3mm dashed #000}
+.tst .tst-txt{position:absolute;left:3mm;right:3mm;top:16mm;text-align:center;background:#fff}
 .lbl{box-sizing:border-box;background:#fff;color:#000;font-family:Calibri,"Segoe UI",Arial,sans-serif;padding:2.5mm 3mm;display:flex;flex-direction:column;overflow:hidden;line-height:1.15}
 .lbl.lb-pix{font-family:"Inter",system-ui,sans-serif;letter-spacing:-.01em}
 .lbl .lb-head{text-align:center;font-weight:700;font-size:1.05em;margin-bottom:1mm}
@@ -164,6 +170,7 @@ const money = v => (Number(v) || 0).toFixed(2);
 // [label width, label height, paper width, name] in mm. Rolls use the slip length from the layout instead.
 const SIZES = {
   '80roll': [72, 90, 80, '3″ thermal roll (80 mm)', true], '58roll': [48, 70, 58, '2″ thermal roll (58 mm)', true],
+  'custom': [64, 90, 80, 'Custom roll size', true],
   '50x50': [50, 50, 50, '50 × 50 mm label'], '50x38': [50, 38, 50, '50 × 38 mm label'], '58x40': [58, 40, 58, '58 × 40 mm label'],
   '75x50': [75, 50, 75, '75 × 50 mm label'], '100x50': [100, 50, 100, '100 × 50 mm label'],
 };
@@ -182,25 +189,35 @@ const saveLayout = () => store.set('pbl.layout', L) ? toast('Saved', 'ok') : toa
 const saveProducts = () => store.set('pbl.products', products) || toast('Could not save in this browser', 'bad');
 // Size of the label for a layout. A roll slip is always longer than the paper is wide, so the browser
 // prints it portrait (an 80 × 78 mm page counts as landscape and comes out sideways).
+// For rolls, the page is exactly the printer's print width (the strip the head can reach), so nothing is
+// cut off at the edges: [label width, slip length, page width, name, roll].
 const sizeOf = Lx => {
   const s = SIZES[Lx.size] || SIZES['80roll'];
   if (!s[4]) return s;
-  const len = Math.max(s[2] + 2, Math.min(300, Math.round(+Lx.roll_len || s[1])));
-  return [s[0], len, s[2], s[3], true];
+  const w = Math.max(30, Math.min(112, +Lx.print_w || s[0]));
+  const len = Math.max(Math.ceil(w) + 2, Math.min(300, Math.round(+Lx.roll_len || s[1])));
+  return [w, len, w, s[3], true];
 };
 // ---------- Printers ----------
 // Each printer keeps its own paper, slip length and alignment (size + position), so a label that lines up
 // on one printer also lines up on another. "dialog" printers use the browser's print dialog (any printer);
 // "direct" printers get the label as ESC/POS raster data over USB, serial (COM port) or Bluetooth,
 // which most thermal receipt printers understand, with no dialog and a cut after every slip.
-const PRINTER_FIELDS = ['size', 'roll_len', 'scale', 'offset_x', 'offset_y'];
-const DOTS = { 576: '576 dots (72 mm print width, most 80 mm printers)', 512: '512 dots (64 mm print width)', 384: '384 dots (48 mm, 58 mm printers)' };
-const newPrinter = (o = {}) => ({ id: uid(), name: 'Thermal printer', kind: 'dialog', conn: 'usb', size: '80roll', roll_len: 90, scale: 100, offset_x: 0, offset_y: 0,
-  dots: 576, cut: true, feed: 3, baud: 9600, darkness: 160, ...o });
-let printers = store.get('pbl.printers', null);
-if (!Array.isArray(printers) || !printers.length) {
+const PRINTER_FIELDS = ['size', 'print_w', 'roll_len', 'scale', 'offset_x', 'offset_y'];
+const newPrinter = (o = {}) => {
+  const P = { id: uid(), name: 'Thermal printer', kind: 'dialog', conn: 'usb', size: '80roll', print_w: 72, roll_len: 90, scale: 100, offset_x: 0, offset_y: 0,
+    cut: true, feed: 3, baud: 9600, darkness: 160, ...o };
+  if (!o.print_w) P.print_w = o.dots ? o.dots / 8 : (SIZES[P.size] || SIZES['80roll'])[0]; // from older versions
+  delete P.dots;
+  return P;
+};
+// The Windows and Android apps add native printing (Windows printers without a dialog, Bluetooth and
+// USB printers on Android) through window.PixberryNative; in a browser it is absent.
+const NATIVE = window.PixberryNative || null;
+let printers = (store.get('pbl.printers', null) || []).map(x => newPrinter(x));
+if (!printers.length) {
   // First run after the update: turn the old paper and alignment settings into the first printer.
-  printers = [newPrinter({ name: 'Thermal printer (3″)', size: L.size, roll_len: L.roll_len, scale: L.scale, offset_x: L.offset_x, offset_y: L.offset_y, dots: L.size === '58roll' ? 384 : 576 })];
+  printers = [newPrinter({ name: 'Thermal printer (3″)', size: L.size, roll_len: L.roll_len, scale: L.scale, offset_x: L.offset_x, offset_y: L.offset_y, print_w: L.size === '58roll' ? 48 : 72 })];
   store.set('pbl.printers', printers);
 }
 let activeId = store.get('pbl.printer', printers[0].id);
@@ -251,36 +268,26 @@ function pageHtml(Lx, d, zoom = 1) {
 }
 const prevZoom = Lx => +(Math.min(1.6, 80 / sizeOf(Lx)[0], 120 / sizeOf(Lx)[1])).toFixed(2);
 
+// ---------- Printing ----------
+const DOTS_PER_MM = 8; // 203 dpi, the resolution of almost every thermal printer
+const KIND_NAMES = { dialog: 'Print dialog', direct: 'Direct (ESC/POS)', native: NATIVE?.platform === 'android' ? 'Phone printer' : 'Windows printer' };
 function printLabels(d, copies, P = activePrinter()) {
-  return P.kind === 'direct' ? printDirect(d, copies, P) : printDialog(d, copies, P);
+  return printPage(E => pageHtml(E, d), copies, P);
 }
-// Prints through a hidden frame: one page per copy, sized to the label, so a cutter cuts between copies.
-function printDialog(d, copies, P) {
-  const E = eff(L, P);
-  const [, h, paper] = sizeOf(E);
-  const one = pageHtml(E, d);
-  const f = $('#printer'); const doc = f.contentDocument;
-  doc.open();
-  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Labels</title>${$('#font-css').outerHTML}${$('#label-css').outerHTML}<style>
-    @page{size:${paper}mm ${h}mm;margin:0}html,body{margin:0;padding:0;background:#fff}
-    .paper{page-break-after:always;break-after:page}.paper:last-child{page-break-after:auto;break-after:auto}</style></head>
-    <body>${Array.from({ length: copies }, () => one).join('')}</body></html>`);
-  doc.close();
-  const imgs = [...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }));
-  Promise.all([doc.fonts.ready, ...imgs]).then(() => { f.contentWindow.focus(); f.contentWindow.print(); });
+// The alignment test: a frame around the print width with a millimetre ruler, to see what gets cut off.
+function testHtml(E) {
+  const [w, h] = sizeOf(E);
+  const ticks = [];
+  for (let x = 0; x <= w; x += 1) ticks.push(`<i style="left:${x}mm;height:${x % 10 ? (x % 5 ? 1.5 : 3) : 5}mm"></i>${x % 10 || x === 0 || x > w - 4 ? '' : `<em style="left:${x}mm">${x}</em>`}`);
+  return `<div class="paper tst" style="width:${w}mm;height:${h}mm"><div class="tst-frame"></div><div class="tst-ruler">${ticks.join('')}</div>
+    <div class="tst-mid"></div><div class="tst-txt"><b>ALIGNMENT TEST</b><br>Print width ${w} mm · length ${h} mm<br><br>The frame should show on all 4 sides.<br>Right side cut off → lower the print width.<br>Gap on the right → raise it.<br>Off-centre → drag the label on the Print tab.</div></div>`;
 }
-
-// ---------- Direct thermal printing (ESC/POS) ----------
-const DOTS_PER_MM = 8; // 203 dpi
-// Draws the printable strip of the paper (what the print head can reach) into a canvas, 8 dots per mm.
-async function renderDots(d, P) {
-  const E = eff(L, P);
-  const [, h, paper] = sizeOf(E);
-  const printMm = Math.min(paper, P.dots / DOTS_PER_MM);
-  const W = Math.round(printMm * DOTS_PER_MM), H = Math.round(h * DOTS_PER_MM);
-  const pxPerMm = 96 / 25.4, cssW = printMm * pxPerMm, cssH = h * pxPerMm;
+// Draws a page (HTML at its size in mm) into a canvas at the printer's 8 dots per mm.
+async function renderPage(html, wMm, hMm, dpmm = DOTS_PER_MM) {
+  const W = Math.round(wMm * dpmm), H = Math.round(hMm * dpmm);
+  const pxPerMm = 96 / 25.4, cssW = wMm * pxPerMm, cssH = hMm * pxPerMm;
   const holder = document.createElement('div');
-  holder.innerHTML = `<div style="width:${cssW}px;height:${cssH}px;overflow:hidden;background:#fff"><div style="margin-left:${-((paper - printMm) / 2)}mm">${pageHtml(E, d)}</div></div>`;
+  holder.innerHTML = `<div style="width:${cssW}px;height:${cssH}px;overflow:hidden;background:#fff">${html}</div>`;
   const css = $('#font-css').textContent + $('#label-css').textContent;
   const xhtml = new XMLSerializer().serializeToString(holder.firstElementChild);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${cssW} ${cssH}"><foreignObject x="0" y="0" width="${cssW}" height="${cssH}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${css.replace(/</g, '\\3c ')}</style>${xhtml.replace(/^<div xmlns="http:\/\/www.w3.org\/1999\/xhtml"/, '<div')}</div></foreignObject></svg>`;
@@ -291,6 +298,45 @@ async function renderDots(d, P) {
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0, W, H);
   return c;
 }
+// Pure black and white, as a thermal head prints it. Done here so the print dialog's "background
+// graphics" setting and the driver's greys can't drop the black logo box.
+function toBW(canvas, P) {
+  const g = canvas.getContext('2d'); const im = g.getImageData(0, 0, canvas.width, canvas.height); const px = im.data;
+  const limit = Math.max(40, Math.min(240, +P.darkness || 160));
+  for (let i = 0; i < px.length; i += 4) { const v = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] < limit ? 0 : 255; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; }
+  g.putImageData(im, 0, 0); return canvas;
+}
+async function printPage(build, copies, P) {
+  const E = eff(L, P);
+  const [, h, w] = sizeOf(E);
+  try {
+    if (P.kind === 'direct') return await printDirect(build(E), w, h, copies, P);
+    const canvas = toBW(await renderPage(build(E), w, h), P);
+    if (P.kind === 'native' && NATIVE) {
+      if (!P.native_id) return toast('Choose the printer in Printers › Edit', 'bad');
+      toast(`Sending to ${P.name}…`);
+      if (P.native_type === 'system') await NATIVE.printImage({ printer: P.native_id, png: canvas.toDataURL('image/png'), widthMm: w, heightMm: h, copies });
+      else await NATIVE.sendBytes({ printer: P.native_id, type: P.native_type, base64: b64(escposBytes(canvas, P, copies)) });
+      return toast(`Printed ${copies} on ${P.name}`, 'ok');
+    }
+    if (NATIVE?.platform === 'android') return await NATIVE.printImage({ printer: null, png: canvas.toDataURL('image/png'), widthMm: w, heightMm: h, copies });
+    printDialog(canvas.toDataURL('image/png'), w, h, copies);
+  } catch (e) { toast(`Printing failed: ${e.message || e}`, 'bad'); }
+}
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+// Prints through a hidden frame: one page per copy, sized to the slip, so a cutter cuts between copies.
+function printDialog(png, w, h, copies) {
+  const f = $('#printer'); const doc = f.contentDocument;
+  doc.open();
+  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>
+    @page{size:${w}mm ${h}mm;margin:0}html,body{margin:0;padding:0;background:#fff}
+    img{display:block;width:${w}mm;height:${h}mm;page-break-after:always;break-after:page;image-rendering:pixelated}img:last-child{page-break-after:auto;break-after:auto}</style></head>
+    <body>${Array.from({ length: copies }, () => `<img src="${png}" alt="">`).join('')}</body></html>`);
+  doc.close();
+  const imgs = [...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }));
+  Promise.all(imgs).then(() => { f.contentWindow.focus(); f.contentWindow.print(); });
+}
+
 // Canvas → ESC/POS: reset, raster image in bands (GS v 0), feed, cut.
 function escposBytes(canvas, P, copies) {
   const W = canvas.width, H = canvas.height, bw = Math.ceil(W / 8);
@@ -364,13 +410,13 @@ async function connect(P, ask) {
   savePrinters();
   return links[P.id];
 }
-async function printDirect(d, copies, P) {
+async function printDirect(html, w, h, copies, P) {
   let link;
   try { link = await connect(P, true); }
   catch (e) { if (e.name === 'NotFoundError') return toast('No printer chosen', 'bad'); return toast(e.message, 'bad'); }
   try {
     toast(`Sending to ${P.name}…`);
-    const bytes = escposBytes(await renderDots(d, P), P, copies);
+    const bytes = escposBytes(await renderPage(html, w, h), P, copies);
     await link.write(bytes);
     toast(`Printed ${copies} on ${P.name}`, 'ok');
   } catch (e) {
@@ -428,11 +474,11 @@ function make() {
       <button class="btn primary lg" id="print">🖨 Print</button>
     </div>
     <div class="field" style="margin:14px 0 0"><label for="ptr">Printer</label><div class="row">
-      <select id="ptr" class="grow" style="width:auto">${printers.map(x => `<option value="${esc(x.id)}" ${x.id === activePrinter().id ? 'selected' : ''}>${esc(x.name)} · ${x.kind === 'direct' ? `direct ${CONN_NAMES[x.conn]}` : 'print dialog'}</option>`).join('')}</select>
+      <select id="ptr" class="grow" style="width:auto">${printers.map(x => `<option value="${esc(x.id)}" ${x.id === activePrinter().id ? 'selected' : ''}>${esc(x.name)} · ${x.kind === 'direct' ? `direct ${CONN_NAMES[x.conn]}` : x.kind === 'native' ? KIND_NAMES.native.toLowerCase() : 'print dialog'}</option>`).join('')}</select>
       <button class="btn sm" id="ptrs">Manage printers</button></div></div>
-    <p class="hint">${activePrinter().kind === 'direct'
+    <p class="hint">${activePrinter().kind === 'native' ? `Prints straight to <b>${esc(activePrinter().native_name || activePrinter().name)}</b> with no dialog: ${sizeOf(eff())[0]} × ${sizeOf(eff())[1]} mm per slip.` : activePrinter().kind === 'direct'
       ? `Prints straight to the printer with no dialog: <b>${esc(sizeOf(eff())[3])}</b>, ${sizeOf(eff())[1]} mm per slip${activePrinter().cut ? ', cut after each one' : ''}.${links[activePrinter().id] ? ` Connected: ${esc(links[activePrinter().id].name)}.` : ' The first print asks you to pick the printer.'}`
-      : `Printing on <b>${esc(sizeOf(eff())[3])}</b>, ${sizeOf(eff())[2]} × ${sizeOf(eff())[1]} mm per slip. In the print dialog: your thermal printer, <b>Layout: Portrait</b>, margins none, scale 100% (not “fit to page”), background graphics on.`}</p>
+      : `Page ${sizeOf(eff())[2]} × ${sizeOf(eff())[1]} mm. In the print dialog: your thermal printer, <b>Portrait</b>, margins <b>None</b>, scale <b>100%</b> (not “fit to page”). If an edge is cut off, use <b>Printers › Alignment test</b>.`}</p>
   </div><div><div class="stage drag" id="prev"></div>
     <div class="card adj" aria-label="Label size and position">
       <div class="row"><label for="sc" style="margin:0">Label size</label><span class="grow"></span><span class="num" id="scv"></span></div>
@@ -638,16 +684,19 @@ function printersView() {
     <div class="table-wrap"><table><thead><tr><th>Use</th><th>Printer</th><th>How it prints</th><th>Paper</th><th></th></tr></thead><tbody>
     ${printers.map(x => `<tr><td><input type="radio" name="pact" value="${esc(x.id)}" aria-label="Use ${esc(x.name)}" ${x.id === P0.id ? 'checked' : ''}></td>
       <td><b>${esc(x.name)}</b>${x.device ? `<div class="hint" style="margin:0">${esc(x.device)}</div>` : ''}</td>
-      <td>${x.kind === 'direct' ? `Direct · ${CONN_NAMES[x.conn]}${links[x.id] ? ' · <span style="color:var(--ok);font-weight:600">connected</span>' : ''}` : 'Print dialog'}</td>
-      <td>${esc(sizeOf(x)[3])}<div class="hint" style="margin:0">${sizeOf(x)[1]} mm · size ${clampAdj(x).scale}%</div></td>
-      <td class="act">${x.kind === 'direct' ? `<button class="btn sm" data-conn="${esc(x.id)}">${links[x.id] ? 'Reconnect' : 'Connect'}</button> ` : ''}<button class="btn sm" data-test="${esc(x.id)}">Test print</button> <button class="btn sm" data-edit="${esc(x.id)}">Edit</button> ${printers.length > 1 ? `<button class="btn sm danger" data-del="${esc(x.id)}">Delete</button>` : ''}</td></tr>`).join('')}
+      <td>${x.kind === 'direct' ? `Direct · ${CONN_NAMES[x.conn]}${links[x.id] ? ' · <span style="color:var(--ok);font-weight:600">connected</span>' : ''}` : x.kind === 'native' ? `${KIND_NAMES.native}${x.native_name ? ` · ${esc(x.native_name)}` : ''}` : 'Print dialog'}</td>
+      <td>${esc(sizeOf(x)[3])}<div class="hint" style="margin:0">${sizeOf(x)[0]} × ${sizeOf(x)[1]} mm · size ${clampAdj(x).scale}%</div></td>
+      <td class="act">${x.kind === 'direct' ? `<button class="btn sm" data-conn="${esc(x.id)}">${links[x.id] ? 'Reconnect' : 'Connect'}</button> ` : ''}<button class="btn sm" data-test="${esc(x.id)}">Test print</button> <button class="btn sm" data-ruler="${esc(x.id)}">Alignment test</button> <button class="btn sm" data-edit="${esc(x.id)}">Edit</button> ${printers.length > 1 ? `<button class="btn sm danger" data-del="${esc(x.id)}">Delete</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
+    <div class="card" style="margin-top:16px"><b>Edge cut off or label off-centre?</b>
+      <p class="hint" style="margin:6px 0 0">Press <b>Alignment test</b>. It prints a frame with a millimetre ruler across the print width. If the right side of the frame is missing, the printer can't reach that far: <b>Edit</b> the printer and lower <b>Print width</b> to the last number you can see on the ruler. Then line up the label by dragging it on the Print tab.</p></div>
     <div class="card" style="margin-top:16px"><b>Which should I choose?</b>
       <p class="hint" style="margin:6px 0 0"><b>Print dialog</b> works with any printer installed on the computer (USB, network or Bluetooth). Pick the printer and paper in the dialog each time.</p>
       <p class="hint" style="margin:6px 0 0"><b>Direct</b> sends the label straight to a thermal (ESC/POS) printer: no dialog, exact size, cut after every slip. Needs Chrome or Edge.
         <b>USB</b>: works when the printer has no Windows driver holding it (otherwise use Serial or Print dialog).
         <b>Serial / COM port</b>: for printers that show up as a COM port, including most USB thermal printers set to “virtual COM”.
         <b>Bluetooth</b>: for Bluetooth LE thermal printers.</p>
+      ${NATIVE ? `<p class="hint" style="margin:6px 0 0"><b>${KIND_NAMES.native}</b> (this app): ${NATIVE.platform === 'android' ? 'Bluetooth printers paired in Android settings, and USB printers on an OTG cable, printed directly with no dialog.' : 'any printer installed in Windows, printed at the exact slip size with no dialog.'}</p>` : ''}
       <p class="hint" style="margin:6px 0 0">This browser: USB ${connSupported('usb') ? '✓' : '✕'} · Serial ${connSupported('serial') ? '✓' : '✕'} · Bluetooth ${connSupported('bluetooth') ? '✓' : '✕'}</p></div>`;
   const edit = x => {
     const P = x || newPrinter({ name: `Thermal printer ${printers.length + 1}` });
@@ -655,43 +704,72 @@ function printersView() {
       <div class="field"><label for="p-n">Name</label><input id="p-n" maxlength="40" value="${esc(P.name)}" required></div>
       <div class="field"><label for="p-k">How it prints</label><select id="p-k">
         <option value="dialog" ${P.kind !== 'direct' ? 'selected' : ''}>Print dialog (any printer)</option>
+        ${NATIVE ? `<option value="native" ${P.kind === 'native' ? 'selected' : ''}>${KIND_NAMES.native} (no dialog)</option>` : ''}
         <option value="direct" ${P.kind === 'direct' ? 'selected' : ''}>Direct to thermal printer (ESC/POS)</option></select></div>
-      <div class="grid g2">
-        <div class="field"><label for="p-s">Paper</label><select id="p-s">${Object.entries(SIZES).map(([k, z]) => `<option value="${k}" ${k === P.size ? 'selected' : ''}>${z[3]}</option>`).join('')}</select></div>
-        <div class="field" id="p-lenrow"><label for="p-l">Slip length (mm)</label><input id="p-l" type="number" min="60" max="300" value="${esc(P.roll_len)}"></div></div>
+      <div class="field" id="p-native"><label for="p-np">${NATIVE?.platform === 'android' ? 'Printer (pair Bluetooth printers in Android settings first)' : 'Windows printer'}</label>
+        <div class="row"><select id="p-np" class="grow" style="width:auto"><option value="">Loading…</option></select><button class="btn sm" type="button" id="p-nref">↻</button></div></div>
+      <div class="field"><label for="p-s">Paper</label><select id="p-s">${Object.entries(SIZES).map(([k, z]) => `<option value="${k}" ${k === P.size ? 'selected' : ''}>${z[3]}</option>`).join('')}</select></div>
+      <div class="grid g2" id="p-rollrow">
+        <div class="field"><label for="p-w">Print width (mm)</label><input id="p-w" type="number" min="30" max="112" step="0.5" value="${esc(P.print_w)}"></div>
+        <div class="field"><label for="p-l">Slip length (mm)</label><input id="p-l" type="number" min="40" max="300" value="${esc(P.roll_len)}"></div></div>
+      <p class="hint" id="p-rollhint" style="margin-top:-6px">Print width is the strip the print head reaches: 72 mm on most 3″ (80 mm) printers, 64 mm on some, 48 mm on 2″ (58 mm). Slip length is how long each slip is.</p>
       <div id="p-direct">
         <div class="grid g2">
           <div class="field"><label for="p-c">Connection</label><select id="p-c">${Object.entries(CONN_NAMES).map(([k, n]) => `<option value="${k}" ${k === P.conn ? 'selected' : ''}>${n}${connSupported(k) ? '' : ' (not in this browser)'}</option>`).join('')}</select></div>
-          <div class="field"><label for="p-d">Print width</label><select id="p-d">${Object.entries(DOTS).map(([k, n]) => `<option value="${k}" ${+k === +P.dots ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
-        <div class="grid g2">
           <div class="field" id="p-baudrow"><label for="p-b">Speed (baud)</label><select id="p-b">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${b === +P.baud ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
-          <div class="field"><label for="p-f">Feed before cut (lines)</label><input id="p-f" type="number" min="0" max="10" value="${esc(P.feed)}"></div></div>
-        <div class="field"><label for="p-dk">Darkness</label><input id="p-dk" type="range" min="80" max="220" step="10" value="${esc(P.darkness)}" style="min-height:0;padding:0;border:0"><div class="hint" style="margin:0">Move right if grey parts print too light, left if text looks smudged.</div></div>
+        </div>
+      </div>
+      <div id="p-escpos">
+        <div class="field" style="max-width:220px"><label for="p-f">Feed before cut (lines)</label><input id="p-f" type="number" min="0" max="10" value="${esc(P.feed)}"></div>
         <label class="check"><input type="checkbox" id="p-cut" ${P.cut ? 'checked' : ''}>Cut after each slip</label>
-      </div>`, ov => {
+      </div>
+      <div class="field" style="margin-top:8px"><label for="p-dk">Darkness</label><input id="p-dk" type="range" min="80" max="220" step="10" value="${esc(P.darkness)}" style="min-height:0;padding:0;border:0"><div class="hint" style="margin:0">Move right if grey parts print too light, left if text looks smudged.</div></div>
+`, ov => {
       const name = $('#p-n', ov).value.trim(); if (!name) { toast('Enter a name', 'bad'); return false; }
       const conn = $('#p-c', ov).value;
-      const row = { ...P, name, kind: $('#p-k', ov).value, size: $('#p-s', ov).value, roll_len: Math.max(60, Math.min(300, +$('#p-l', ov).value || 90)),
-        conn, dots: +$('#p-d', ov).value, baud: +$('#p-b', ov).value, feed: Math.max(0, Math.min(10, +$('#p-f', ov).value || 0)), darkness: +$('#p-dk', ov).value, cut: $('#p-cut', ov).checked };
+      const kind = $('#p-k', ov).value; const npSel = $('#p-np', ov); const np = npSel.selectedOptions[0];
+      if (kind === 'native' && !npSel.value) { toast('Choose the printer', 'bad'); return false; }
+      const row = { ...P, name, kind, size: $('#p-s', ov).value, print_w: Math.max(30, Math.min(112, +$('#p-w', ov).value || 72)), roll_len: Math.max(40, Math.min(300, +$('#p-l', ov).value || 90)),
+        native_id: kind === 'native' ? npSel.value : P.native_id, native_type: kind === 'native' ? np?.dataset.type : P.native_type, native_name: kind === 'native' ? np?.dataset.name : P.native_name,
+        conn, baud: +$('#p-b', ov).value, feed: Math.max(0, Math.min(10, +$('#p-f', ov).value || 0)), darkness: +$('#p-dk', ov).value, cut: $('#p-cut', ov).checked };
       if (x && (x.conn !== conn || x.kind !== row.kind || x.baud !== row.baud)) { links[x.id]?.close?.(); delete links[x.id]; delete row.vid; delete row.pid; delete row.device; }
       printers = x ? printers.map(p => (p.id === x.id ? row : p)) : [...printers, row];
       if (!x) activeId = row.id;
       savePrinters(); toast('Printer saved', 'ok'); printersView();
     });
     const ov = document.querySelector('.overlay');
+    const npSel = $('#p-np', ov);
+    const loadNative = async () => {
+      if (!NATIVE) return;
+      npSel.innerHTML = '<option value="">Loading…</option>';
+      try {
+        const list = await NATIVE.listPrinters();
+        npSel.innerHTML = `<option value="">— choose —</option>` + list.map(n => `<option value="${esc(n.id)}" data-type="${esc(n.type)}" data-name="${esc(n.name)}" ${n.id === P.native_id ? 'selected' : ''}>${esc(n.name)}${n.detail ? ` · ${esc(n.detail)}` : ''}</option>`).join('');
+        if (!list.length) npSel.innerHTML = `<option value="">${NATIVE.platform === 'android' ? 'No printers found: pair one in Bluetooth settings, or plug in a USB printer' : 'No printers installed in Windows'}</option>`;
+      } catch (e) { npSel.innerHTML = `<option value="">${esc(e.message || 'Could not list printers')}</option>`; }
+      upd();
+    };
     const upd = () => {
-      $('#p-direct', ov).hidden = $('#p-k', ov).value !== 'direct';
-      $('#p-lenrow', ov).hidden = !(SIZES[$('#p-s', ov).value] || [])[4];
+      const kind = $('#p-k', ov).value, nt = npSel.selectedOptions[0]?.dataset.type;
+      $('#p-native', ov).hidden = kind !== 'native';
+      $('#p-direct', ov).hidden = kind !== 'direct';
+      $('#p-escpos', ov).hidden = !(kind === 'direct' || (kind === 'native' && nt && nt !== 'system'));
+      const roll = !!(SIZES[$('#p-s', ov).value] || [])[4];
+      $('#p-rollrow', ov).hidden = $('#p-rollhint', ov).hidden = !roll;
       $('#p-baudrow', ov).hidden = $('#p-c', ov).value !== 'serial';
     };
-    $('#p-s', ov).addEventListener('change', () => { const sz = $('#p-s', ov).value; $('#p-d', ov).value = sz === '58roll' || +(SIZES[sz] || [])[2] <= 58 ? '384' : '576'; upd(); });
-    ov.addEventListener('change', upd); upd();
+    $('#p-s', ov).addEventListener('change', () => { const z = SIZES[$('#p-s', ov).value]; if (z && z[4] && $('#p-s', ov).value !== 'custom') $('#p-w', ov).value = z[0]; upd(); });
+    $('#p-w', ov).addEventListener('input', () => { const sz = $('#p-s', ov).value; if (SIZES[sz]?.[4] && sz !== 'custom' && +$('#p-w', ov).value !== SIZES[sz][0]) $('#p-s', ov).value = 'custom'; });
+    $('#p-nref', ov).onclick = loadNative;
+    ov.addEventListener('change', e => { if (e.target.id === 'p-k' && e.target.value === 'native' && !npSel.dataset.loaded) { npSel.dataset.loaded = 1; loadNative(); } upd(); });
+    if (P.kind === 'native') { npSel.dataset.loaded = 1; loadNative(); }
+    upd();
   };
   $('#padd').onclick = () => edit(null);
   v.onchange = e => { if (e.target.name === 'pact') { activeId = e.target.value; savePrinters(); toast(`Using ${activePrinter().name}`, 'ok'); } };
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
-    const id = b.dataset.conn || b.dataset.test || b.dataset.edit || b.dataset.del; const P = printers.find(x => x.id === id); if (!P) return;
+    const id = b.dataset.conn || b.dataset.test || b.dataset.edit || b.dataset.del || b.dataset.ruler; const P = printers.find(x => x.id === id); if (!P) return;
     if (b.dataset.edit) edit(P);
     if (b.dataset.del && confirm(`Delete printer “${P.name}”?`)) { links[P.id]?.close?.(); delete links[P.id]; printers = printers.filter(x => x !== P); savePrinters(); printersView(); }
     if (b.dataset.conn) {
@@ -699,6 +777,10 @@ function printersView() {
       try { await connect(P, true); toast(`Connected to ${links[P.id].name}`, 'ok'); }
       catch (err) { toast(err.name === 'NotFoundError' ? 'No printer chosen' : err.message, 'bad'); }
       printersView();
+    }
+    if (b.dataset.ruler) {
+      b.disabled = true;
+      try { await printPage(testHtml, 1, P); } finally { b.disabled = false; if (tab === 'printers') printersView(); }
     }
     if (b.dataset.test) {
       b.disabled = true;
