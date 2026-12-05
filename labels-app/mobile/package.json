@@ -1,0 +1,18 @@
+{
+  "name": "pixberry-labels-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pixberry Labels for Android: MRP / MFG / EXP stickers on Bluetooth, USB and Android-print printers.",
+  "scripts": {
+    "prepare-app": "node scripts/prepare.js",
+    "sync": "node scripts/prepare.js && cap sync android",
+    "android": "node scripts/prepare.js && cap sync android && cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/core": "8.6.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0"
+  }
+}

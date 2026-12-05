@@ -1,0 +1,37 @@
+{
+  "name": "pixberry-labels",
+  "productName": "Pixberry Labels",
+  "version": "1.0.0",
+  "description": "Pixberry Labels for Windows: MRP / MFG / EXP stickers on thermal printers.",
+  "author": "Pixberry",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "prepare-app": "node ../../scripts/build-labels-html.js && node -e \"require('fs').mkdirSync('app',{recursive:true});require('fs').copyFileSync('../pixberry-labels.html','app/index.html')\"",
+    "start": "npm run prepare-app && electron .",
+    "dist": "npm run prepare-app && electron-builder --win nsis portable --x64"
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "in.pixberry.labels",
+    "productName": "Pixberry Labels",
+    "files": ["main.js", "preload.js", "app/**"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": {
+      "icon": "build/icon.png",
+      "artifactName": "PixberryLabels-${version}-windows-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Pixberry Labels",
+      "artifactName": "PixberryLabels-Setup-${version}.${ext}"
+    },
+    "portable": { "artifactName": "PixberryLabels-Portable-${version}.${ext}" }
+  }
+}

@@ -1,0 +1,71 @@
+# Builds the Pixberry Labels apps (MRP / MFG / EXP stickers):
+#   - Windows: PixberryLabels-Setup-<version>.exe (installer) and PixberryLabels-Portable-<version>.exe
+#   - Android: PixberryLabels-<version>.apk (install directly on the phone or tablet)
+# Runs on every push that changes labels-app/, or from GitHub: Actions › "Labels apps" › Run workflow.
+# Download the files from the run's "Artifacts" section.
+name: Labels apps
+
+on:
+  push:
+    paths:
+      - labels-app/**
+      - scripts/build-labels-html.js
+      - .github/workflows/labels-apps.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: labels-app/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: labels-app/desktop/package-lock.json
+      - run: npm ci
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixberry-labels-windows
+          path: labels-app/desktop/dist/*.exe
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: labels-app/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: labels-app/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run prepare-app
+      - run: npx cap sync android
+      - name: Build the APK
+        working-directory: labels-app/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/PixberryLabels-1.0.0.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixberry-labels-android
+          path: labels-app/mobile/android/app/build/outputs/apk/debug/PixberryLabels-*.apk
+          if-no-files-found: error

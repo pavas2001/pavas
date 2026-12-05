@@ -1,0 +1,6 @@
+{
+  "appId": "in.pixberry.labels",
+  "appName": "Pixberry Labels",
+  "webDir": "www",
+  "android": { "allowMixedContent": false, "captureInput": true }
+}
