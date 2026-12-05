@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Printable Menu Card</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Lobster&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lobster&family=Manrope:wght@500;600&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: friendly café chalkboard.
    IDEA: the customer's own green doodle-board menu sheet.
@@ -28,8 +28,10 @@ label.opt{display:flex;gap:6px;align-items:center;font-size:15px}
 .sheet::before{content:"";position:absolute;inset:16mm 13mm 14mm;background:#1a5234e6;border-radius:18px;box-shadow:0 0 0 1px #ffffff22 inset,0 0 30px 10px #1a5234aa;pointer-events:none}
 .sheet>*{position:relative}
 .head{text-align:center;padding:2mm 0 4mm;margin-bottom:5mm;border-bottom:1.5px dashed #ffffff55}
-.name{font:clamp(34px,7vw,58px)/1.05 Lobster,cursive;color:var(--w);display:block;text-shadow:0 2px 0 #0003}
-.tag{display:block;color:var(--y);font:22px/1.2 Lobster,cursive;margin-top:4px}
+.name{font:600 clamp(40px,8vw,66px)/1 Manrope,'Century Gothic',sans-serif;text-transform:uppercase;letter-spacing:.03em;color:#fff;display:block}
+.tagw{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:8px}
+.tagw::before,.tagw::after{content:"";width:clamp(30px,8vw,56px);height:4px;border-radius:2px;background:#d8e33a;flex:none}
+.tag{color:#fff;font:500 clamp(14px,2.6vw,20px)/1.2 Manrope,sans-serif;letter-spacing:.32em;text-transform:uppercase;margin-inline-end:-.32em}
 .contact{display:block;font-size:14px;margin-top:4px;color:var(--d)}
 .cols{columns:2;column-gap:9mm}
 .sheet.one .cols{columns:1}
@@ -93,7 +95,7 @@ td.ctl{width:1px;padding:2px 0}
 <script>
 {
 const KEY='menu-card-v1';
-const SAMPLE={name:'Shree Krishna Dhaba',tag:'Pure taste · Since 1998',contact:'Phone: 98765 43210 · Main Road, Near Bus Stand',cur:'₹',cols:['Full','Half','Qtr'],foot:'All prices include GST · Parcel charges extra',
+const SAMPLE={name:'LΛBERRY',tag:'Resto Cafe',contact:'Phone: 98765 43210 · Main Road, Near Bus Stand',cur:'₹',cols:['Full','Half','Qtr'],foot:'All prices include GST · Parcel charges extra',
 sections:[
 {title:'Starters',items:[
  {n:'Paneer Tikka',d:'Cottage cheese, tandoor grilled',v:1,p:['280','160','90']},
@@ -125,6 +127,7 @@ sections:[
  {n:'Cold Drink',d:'As per MRP',v:0,p:['','','']}]}]};
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(S&&S.name==='Shree Krishna Dhaba'){S.name='LΛBERRY';S.tag='Resto Cafe'}
 if(!S||!S.sections)S=JSON.parse(JSON.stringify(SAMPLE));
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -133,7 +136,7 @@ const ed=(path,val,cls='',tag='span')=>`<${tag} class="${cls}" contenteditable="
 const MK=['off','','nv'],MKT=['No mark','Veg','Non-veg'];
 function render(){
   const c=S.cols;
-  sheet.innerHTML=`<header class="head">${ed('name',S.name,'name')}${ed('tag',S.tag,'tag')}${ed('contact',S.contact,'contact')}
+  sheet.innerHTML=`<header class="head">${ed('name',S.name,'name')}<div class="tagw">${ed('tag',S.tag,'tag')}</div>${ed('contact',S.contact,'contact')}
   <span class="edonly" style="font-size:13px">Currency: ${ed('cur',S.cur,'')}</span></header>
   <div class="cols">${S.sections.map((s,si)=>`<section class="sec">
    <h2>${ed(`sections.${si}.title`,s.title,'t')}<button class="x edonly" data-a="delsec" data-s="${si}" aria-label="Delete section">✕ section</button></h2>
