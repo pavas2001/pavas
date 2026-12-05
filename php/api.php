@@ -34,7 +34,8 @@ function item_row(array $r): array {
     $track = (bool)settings()['stock_track'];
     return ['id' => (int)$r['id'], 'name' => $r['name'], 'desc' => $r['descr'], 'price' => (float)$r['price'], 'cat' => $r['cat'], 'diet' => $r['diet'],
             'sold_out' => feature('sold_out') && (bool)$r['sold_out'], 'photo' => $r['photo'] ? 'uploads/' . $r['photo'] : '', 'qr' => $r['qr_state'] ?? 'on',
-            'stock' => $r['stock'] === null || !$track ? null : (int)$r['stock'], 'low_stock' => (int)$r['low_stock'], 'gst' => isset($r['gst']) && $r['gst'] !== null ? (float)$r['gst'] : null];
+            'stock' => $r['stock'] === null || !$track ? null : (int)$r['stock'], 'low_stock' => (int)$r['low_stock'], 'gst' => isset($r['gst']) && $r['gst'] !== null ? (float)$r['gst'] : null,
+            'barcode' => $r['barcode'] ?? null, 'sold_by' => $r['sold_by'] ?? 'unit'];
 }
 function save_image(array $file, int $max = 900): string {
     if (($file['error'] ?? 1) !== UPLOAD_ERR_OK) fail('Upload failed. Try a smaller image (under 5 MB).');
@@ -436,7 +437,7 @@ case 'logout':
 case 'me':
     $u = staff(); if (!$u) fail('Please sign in.', 401);
     $s = settings();
-    out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(), 'disc_limit' => disc_limit($u['role']), 'fy' => fy_label(),
+    out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(), 'disc_limit' => disc_limit($u['role']), 'fy' => fy_label(), 'aggregators' => aggregators(),
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'),
          'license' => license_state(), 'ui' => ui_public(), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
@@ -489,7 +490,13 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
     $cref = isset($b['client_ref']) ? substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string)$b['client_ref']), 0, 64) : '';
     if ($cref !== '' && ($dup = q('SELECT * FROM pb_orders WHERE client_ref = ?', [$cref])->fetch())) out(staff_order($dup) + ['duplicate' => true]);   // an offline bill synced twice
     $offline = $cref !== '' && !empty($b['offline_at']);
-    $kind = in_array($b['kind'] ?? '', ['quick', 'dine_in', 'takeaway', 'delivery'], true) ? $b['kind'] : 'dine_in';   // quick: counter sale, straight to the bill (no KOT)
+    $kind = in_array($b['kind'] ?? '', ['quick', 'dine_in', 'takeaway', 'delivery', 'online'], true) ? $b['kind'] : 'dine_in';
+    $platform = null;
+    if ($kind === 'online' && empty($b['order_id'])) {   // an order from Swiggy, Zomato …: typed in from the partner app or tablet
+        if (!feature('online_orders')) fail('Online orders are switched off.', 403);
+        $names = array_column(aggregators(), 'name'); $platform = (string)($b['platform'] ?? '');
+        if (!in_array($platform, $names, true)) fail('Choose the platform: ' . implode(', ', $names));
+    }   // quick: counter sale, straight to the bill (no KOT)
     $label = mb_substr(trim((string)($b['table'] ?? '')), 0, 40);
     if ($kind === 'dine_in' && $label === '') fail('Choose a table.');
     $pdo = db(); $pdo->beginTransaction();
@@ -506,11 +513,12 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
         [$day, $num] = next_number();
         $key = token(16);
         q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, discount, source, staff_id, kots, party, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-          [$day, $num, $key, $kind === 'dine_in' ? $label : ($kind === 'delivery' ? 'Delivery' : ($kind === 'quick' ? 'Quick' : 'Takeaway')), $kind, mb_substr(trim((string)($b['customer'] ?? '')), 0, 80),
+          [$day, $num, $key, $kind === 'dine_in' ? $label : ($kind === 'delivery' ? 'Delivery' : ($kind === 'quick' ? 'Quick' : ($kind === 'online' ? $platform : 'Takeaway'))), $kind, mb_substr(trim((string)($b['customer'] ?? '')), 0, 80),
            clean_phone((string)($b['phone'] ?? '')), json_encode($lines, JSON_UNESCAPED_UNICODE), mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $sub, $tax, $total, $disc, 'pos', $u['id'], first_kots(), $newGroup ? next_party($label) : 1, now(), now()]);
         deduct_stock($lines);
         $nid = (int)q('SELECT id FROM pb_orders WHERE okey = ?', [$key])->fetchColumn();
         if ($cref !== '') q('UPDATE pb_orders SET client_ref = ?, source = ? WHERE id = ?', [$cref, $offline ? 'offline' : 'pos', $nid]);
+        if ($platform) q('UPDATE pb_orders SET platform = ?, ext_ref = ?, source = ? WHERE id = ?', [$platform, mb_substr(trim((string)($b['ext_ref'] ?? '')), 0, 40) ?: null, strtolower($platform), $nid]);
         if ($gstRate !== null) q('UPDATE pb_orders SET gst_rate = ? WHERE id = ?', [$gstRate, $nid]);
         if ($kind === 'quick') q("UPDATE pb_orders SET status = 'served', kots = ? WHERE id = ?", [json_encode(['1' => ['s' => 'served', 't' => time()]]), $nid]);   // nothing for the kitchen
         retotal($nid);
@@ -570,9 +578,10 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     if ($disc > (float)$o['discount'] + 0.009) disc_check($u, $sub, $disc, $b, bill_ref($o));
     $pays = [];
     $in = isset($b['payments']) ? (array)$b['payments'] : [['method' => (string)($b['method'] ?? ''), 'amount' => $total]];
+    $methods = bill_methods($o);
     foreach ($in as $p) {
         $m = (string)($p['method'] ?? ''); $amt = round((float)($p['amount'] ?? 0), 2);
-        if (!in_array($m, pay_methods(), true)) fail('Payment method must be one of: ' . implode(', ', pay_methods()));
+        if (!in_array($m, $methods, true)) fail('Payment method must be one of: ' . implode(', ', $methods));
         $who = mb_substr(trim((string)($p['person'] ?? '')), 0, 24);
         if ($amt > 0) $pays[] = ['method' => $m, 'amount' => $amt] + ($who !== '' ? ['person' => $who] : []);
     }
@@ -586,6 +595,14 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
         $pays = array_values(array_filter($pays, fn($p) => $p['amount'] > 0));
     }
     $methodLabel = count(array_unique(array_column($pays, 'method'))) > 1 ? 'Split' : ($pays[0]['method'] ?? '');
+    $credit = round(array_sum(array_map(fn($p) => $p['method'] === 'Credit' ? $p['amount'] : 0, $pays)), 2);
+    if ($credit > 0) {   // on the customer's Khata: we must know who
+        $cu = is_array($b['customer'] ?? null) ? $b['customer'] : [];
+        $ph = clean_phone((string)($cu['phone'] ?? '')) ?: (string)$o['phone']; $nm = trim(mb_substr((string)($cu['name'] ?? ''), 0, 80)) ?: (string)$o['customer'];
+        if ($ph === '') fail('Credit (Khata) needs the customer\'s phone number.');
+        if ($nm === '') fail('Credit (Khata) needs the customer\'s name.');
+        q('UPDATE pb_orders SET phone = ?, customer = ? WHERE id = ?', [$ph, $nm, $o['id']]); $o['phone'] = $ph; $o['customer'] = $nm;
+    }
     // dine-in guests have eaten when they pay; takeaway / delivery paid up front still has to be cooked
     $map = kot_map($o); if ($o['kind'] === 'dine_in') { foreach ($map as &$v) $v['s'] = 'served'; unset($v); }
     $pdo = db(); $pdo->beginTransaction();
@@ -593,6 +610,12 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
       [$methodLabel, json_encode($pays), $disc, $tax, $total, json_encode((object)$gstBy), now(), kot_status($map), json_encode($map), now(), $o['id']]);
     assign_invoice((int)$o['id']);   // the tax invoice number: next in this financial year
     $pdo->commit();
+    if ($credit > 0) {
+        q('INSERT INTO pb_customers (phone, name) VALUES (?, ?) ON DUPLICATE KEY UPDATE name = IF(name = \'\', VALUES(name), name)', [$o['phone'], $o['customer']]);
+        q('UPDATE pb_customers SET due = due + ? WHERE phone = ?', [$credit, $o['phone']]);
+        q('INSERT INTO pb_khata (phone, order_id, amount, method, note, staff_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$o['phone'], $o['id'], $credit, 'Credit', bill_ref($o), $u['id'], now()]);
+        audit('khata_credit', bill_ref($o), "On credit for {$o['customer']} ({$o['phone']})", $credit);
+    }
     if (!empty($b['offline_at'])) audit('offline_bill', bill_ref($o), 'Bill taken while the server was offline (' . mb_substr((string)$b['offline_at'], 0, 30) . '), synced now', $total);
     credit_customer($o['phone'] ?? '', $o['customer'] ?? '', $total);
     if ($disc > 0) { $pct = (float)$o['sub'] > 0 ? round($disc / (float)$o['sub'] * 100) : 0;
@@ -763,12 +786,15 @@ case 'report':
         exit;
     }
     $paid = array_values(array_filter($rows, fn($o) => $o['paid']));
-    $by = ['day' => [], 'item' => [], 'cat' => [], 'method' => [], 'hour' => array_fill(0, 24, 0), 'kind' => [], 'source' => []];
+    $by = ['day' => [], 'item' => [], 'cat' => [], 'method' => [], 'hour' => array_fill(0, 24, 0), 'kind' => [], 'source' => [], 'platform' => []];
+    $comm = array_column(aggregators(), 'commission', 'name');
     $dc = dish_costs(); $foodCost = 0.0; $costed = 0.0;
     foreach ($paid as $o) {
         $by['day'][$o['day']] = ($by['day'][$o['day']] ?? 0) + (float)$o['total'];
         $by['kind'][$o['kind']] = ($by['kind'][$o['kind']] ?? 0) + (float)$o['total'];
         $by['source'][$o['source']] = ($by['source'][$o['source']] ?? 0) + (float)$o['total'];
+        if (!empty($o['platform'])) { $pl = &$by['platform'][$o['platform']]; $pl = ['orders' => ($pl['orders'] ?? 0) + 1, 'sales' => round(($pl['sales'] ?? 0) + (float)$o['total'], 2)];
+            $pl['commission'] = round($pl['sales'] * (float)($comm[$o['platform']] ?? 0) / 100, 2); $pl['net'] = round($pl['sales'] - $pl['commission'], 2); unset($pl); }
         $by['hour'][(int)date('G', strtotime($o['created_at'] . ' UTC'))] += (float)$o['total'];
         foreach (payments_of($o) as $p) $by['method'][$p['method']] = ($by['method'][$p['method']] ?? 0) + (float)$p['amount'];
         foreach (json_decode($o['items'], true) as $l) {
@@ -784,6 +810,9 @@ case 'report':
          'cancelled_value' => round(array_sum(array_map(fn($o) => $o['status'] === 'cancelled' ? (float)$o['total'] : 0, $rows)), 2), 'by' => $by,
          // recipe costing: food cost of dishes that have a recipe, and the share of sales that is covered
          'food_cost' => round($foodCost, 2), 'costed_sales' => round($costed, 2),
+         'khata' => ['given' => round((float)q("SELECT COALESCE(SUM(amount), 0) FROM pb_khata WHERE amount > 0 AND at >= ? AND at < ?", [gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"))])->fetchColumn(), 2),
+                     'received' => round(-(float)q("SELECT COALESCE(SUM(amount), 0) FROM pb_khata WHERE amount < 0 AND at >= ? AND at < ?", [gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"))])->fetchColumn(), 2),
+                     'outstanding' => round((float)q('SELECT COALESCE(SUM(due), 0) FROM pb_customers')->fetchColumn(), 2)],
          'purchases' => round((float)q('SELECT COALESCE(SUM(total), 0) FROM pb_purchases WHERE day BETWEEN ? AND ?', [$from, $to])->fetchColumn(), 2),
          'waste' => round((float)q("SELECT COALESCE(SUM(cost), 0) FROM pb_stock_moves WHERE kind = 'waste' AND at >= ? AND at < ?", [gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"))])->fetchColumn(), 2)]);
 
@@ -1104,13 +1133,17 @@ case 'item_save':
     $diet = in_array($b['diet'] ?? '', ['veg', 'egg', 'nonveg'], true) ? $b['diet'] : 'veg';
     $stock = ($b['stock'] ?? '') === '' || $b['stock'] === null ? null : max(0, (int)$b['stock']);
     $igst = ($b['gst'] ?? '') === '' || $b['gst'] === null ? null : max(0, min(40, (float)$b['gst']));   // empty = the shop's normal rate
+    $bc = trim((string)($b['barcode'] ?? '')); if ($bc !== '' && !preg_match('/^[A-Za-z0-9._-]{3,40}$/', $bc)) fail('Barcode: 3–40 letters or numbers.');
+    if ($bc !== '' && q('SELECT 1 FROM pb_items WHERE barcode = ? AND id != ?', [$bc, (int)($b['id'] ?? 0)])->fetchColumn()) fail('Another dish already has this barcode.');
+    $soldBy = ($b['sold_by'] ?? 'unit') === 'weight' ? 'weight' : 'unit'; if ($soldBy === 'weight') $stock = null;   // weighed goods are not counted in pieces
     $vals = [$name, mb_substr(trim((string)($b['desc'] ?? '')), 0, 200), round($price, 2), mb_substr(trim((string)($b['cat'] ?? '')), 0, 40) ?: 'Menu', $diet,
              $stock === 0 ? 1 : ($stock !== null && $stock > 0 ? 0 : (!empty($b['sold_out']) ? 1 : 0)), $stock, max(0, (int)($b['low_stock'] ?? 5)), $igst];
     if (!empty($b['id'])) {
         $old = q('SELECT name, price FROM pb_items WHERE id = ?', [(int)$b['id']])->fetch();
+        q('UPDATE pb_items SET barcode = ?, sold_by = ? WHERE id = ?', [$bc ?: null, $soldBy, (int)$b['id']]);
         q('UPDATE pb_items SET name=?, descr=?, price=?, cat=?, diet=?, sold_out=?, stock=?, low_stock=?, gst=? WHERE id=?', [...$vals, (int)$b['id']]); $id = (int)$b['id'];
         if ($old && abs((float)$old['price'] - round($price, 2)) > 0.001) audit('price_changed', $name, 'Price ₹' . (float)$old['price'] . ' → ₹' . round($price, 2), round($price, 2));
-    } else { q('INSERT INTO pb_items (name, descr, price, cat, diet, sold_out, stock, low_stock, gst) VALUES (?,?,?,?,?,?,?,?,?)', $vals); $id = (int)db()->lastInsertId(); audit('dish_added', $name, 'New dish at ₹' . round($price, 2)); }
+    } else { q('INSERT INTO pb_items (name, descr, price, cat, diet, sold_out, stock, low_stock, gst) VALUES (?,?,?,?,?,?,?,?,?)', $vals); $id = (int)db()->lastInsertId(); q('UPDATE pb_items SET barcode = ?, sold_by = ? WHERE id = ?', [$bc ?: null, $soldBy, $id]); audit('dish_added', $name, 'New dish at ₹' . round($price, 2)); }
     out(item_row(q('SELECT * FROM pb_items WHERE id = ?', [$id])->fetch()));
 
 case 'items_import':  // paste a menu: name, price, category, diet, description — one item per line
@@ -1187,10 +1220,38 @@ case 'item_photo':
 case 'customers':
     require_staff('counter');
     $qtext = trim((string)($_GET['q'] ?? ''));
-    $rows = $qtext === '' ? q('SELECT * FROM pb_customers ORDER BY last_visit DESC LIMIT 300')->fetchAll()
-        : q('SELECT * FROM pb_customers WHERE phone LIKE ? OR name LIKE ? ORDER BY last_visit DESC LIMIT 50', ['%' . preg_replace('/\D/', '', $qtext) . '%', "%$qtext%"])->fetchAll();
-    out(array_map(fn($c) => ['phone' => $c['phone'], 'name' => $c['name'], 'visits' => (int)$c['visits'], 'spent' => (float)$c['spent'], 'points' => (int)$c['points'], 'notes' => $c['notes'],
+    $rows = !empty($_GET['due']) ? q('SELECT * FROM pb_customers WHERE due > 0 ORDER BY due DESC LIMIT 300')->fetchAll()
+        : ($qtext === '' ? q('SELECT * FROM pb_customers ORDER BY last_visit DESC LIMIT 300')->fetchAll()
+        : q('SELECT * FROM pb_customers WHERE phone LIKE ? OR name LIKE ? ORDER BY last_visit DESC LIMIT 50', ['%' . preg_replace('/\D/', '', $qtext) . '%', "%$qtext%"])->fetchAll());
+    out(array_map(fn($c) => ['phone' => $c['phone'], 'name' => $c['name'], 'visits' => (int)$c['visits'], 'spent' => (float)$c['spent'], 'points' => (int)$c['points'], 'notes' => $c['notes'], 'due' => (float)($c['due'] ?? 0),
         'last_visit' => $c['last_visit'] ? $c['last_visit'] . 'Z' : null], $rows));
+
+case 'khata':   // one customer's credit ledger
+    require_staff('counter');
+    $ph = clean_phone((string)($_GET['phone'] ?? ''));
+    $c = q('SELECT * FROM pb_customers WHERE phone = ?', [$ph])->fetch(); if (!$c) fail('Customer not found', 404);
+    $rows = q('SELECT k.*, s.name AS staff FROM pb_khata k LEFT JOIN pb_staff s ON s.id = k.staff_id WHERE k.phone = ? ORDER BY k.id DESC LIMIT 200', [$ph])->fetchAll();
+    out(['phone' => $c['phone'], 'name' => $c['name'], 'due' => (float)$c['due'],
+         'rows' => array_map(fn($r) => ['id' => (int)$r['id'], 'amount' => (float)$r['amount'], 'method' => $r['method'], 'note' => $r['note'], 'order_id' => $r['order_id'] ? (int)$r['order_id'] : null, 'staff' => $r['staff'], 'at' => $r['at'] . 'Z'], $rows)]);
+
+case 'khata_pay':   // the customer pays back (part of) what they owe
+    $u = require_staff('counter');
+    if ($method !== 'POST') fail('POST only', 405);
+    $ph = clean_phone((string)($b['phone'] ?? '')); $amt = round((float)($b['amount'] ?? 0), 2); $m = (string)($b['method'] ?? '');
+    $c = q('SELECT * FROM pb_customers WHERE phone = ?', [$ph])->fetch(); if (!$c) fail('Customer not found', 404);
+    if ($amt <= 0) fail('Enter the amount received.');
+    if ($amt > (float)$c['due'] + 0.009) fail('That is more than they owe (' . number_format((float)$c['due'], 2) . ').');
+    if (!in_array($m, pay_methods(), true)) fail('Payment method must be one of: ' . implode(', ', pay_methods()));
+    q('UPDATE pb_customers SET due = GREATEST(0, due - ?) WHERE phone = ?', [$amt, $ph]);
+    q('INSERT INTO pb_khata (phone, amount, method, note, staff_id, at) VALUES (?, ?, ?, ?, ?, ?)', [$ph, -$amt, $m, mb_substr(trim((string)($b['note'] ?? '')), 0, 200) ?: 'Payment received', $u['id'], now()]);
+    audit('khata_paid', $c['name'] ?: $ph, "Khata payment received by $m", $amt);
+    out(['ok' => true, 'due' => (float)q('SELECT due FROM pb_customers WHERE phone = ?', [$ph])->fetchColumn()]);
+
+case 'drawer_open':   // cash drawer opened without a sale: always in the audit log
+    $u = require_staff('counter');
+    if ($method !== 'POST') fail('POST only', 405);
+    audit('drawer_opened', 'Cash drawer', 'Opened without a sale by ' . $u['name'] . (trim((string)($b['reason'] ?? '')) !== '' ? ': ' . mb_substr(trim((string)$b['reason']), 0, 120) : ''), null, 1);
+    out(['ok' => true]);
 
 case 'customer_save':
     require_staff('counter');
@@ -1302,6 +1363,10 @@ case 'settings_save':
     if (isset($b['gst_mode'])) $p['gst_mode'] = $b['gst_mode'] === 'inclusive' ? 'inclusive' : 'exclusive';
     if (isset($b['inv_prefix'])) { $v = strtoupper(trim((string)$b['inv_prefix'])); if (!preg_match('/^[A-Z0-9-]{0,12}$/', $v)) fail('Invoice prefix: up to 12 letters, numbers or dashes (e.g. INV or PB-KOCHI)'); $p['inv_prefix'] = $v; }
     if (isset($b['fy_start'])) $p['fy_start'] = max(1, min(12, (int)$b['fy_start']));
+    if (isset($b['aggregators']) && is_array($b['aggregators'])) { $p['aggregators'] = [];
+        foreach (array_slice($b['aggregators'], 0, 6) as $x) { $n = trim(mb_substr((string)($x['name'] ?? ''), 0, 20)); if ($n === '') continue;
+            if (!preg_match('/^[\p{L}\p{N} .&-]{2,20}$/u', $n)) fail('Platform name: 2–20 letters (e.g. Swiggy).');
+            $p['aggregators'][] = ['name' => $n, 'commission' => max(0, min(60, (float)($x['commission'] ?? 0)))]; } }
     if (isset($b['disc_limits']) && is_array($b['disc_limits'])) { $p['disc_limits'] = [];
         foreach (['cashier', 'waiter'] as $r) $p['disc_limits'][$r] = max(0, min(100, (float)($b['disc_limits'][$r] ?? 0))); }
     $before = settings(); $ch = [];

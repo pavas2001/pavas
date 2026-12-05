@@ -20,11 +20,12 @@ const PB_DEFAULTS = [
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'license_pub' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
     'inv_prefix' => 'INV', 'fy_start' => 4,   // invoice numbers run in a financial year (April–March in India): INV/26-27/00001
-    'disc_limits' => ['cashier' => 10, 'waiter' => 0],   // highest discount (%) each role may give without a manager; admin has no limit
+    'disc_limits' => ['cashier' => 10, 'waiter' => 0],
+    'aggregators' => [['name' => 'Swiggy', 'commission' => 25], ['name' => 'Zomato', 'commission' => 25]],   // online platforms and the commission (%) each keeps   // highest discount (%) each role may give without a manager; admin has no limit
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
 /** Feature switches the developer can turn on/off (Customize screen). */
-const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true];
+const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true, 'online_orders' => true, 'khata' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
 const PB_PRODUCT = 'PIXBN Plus';   // product name shown on screens
 const PB_VERSION = '4.5.0';  // shown in the back office sidebar
@@ -59,6 +60,9 @@ function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql);
 function schema(): array {
     return [
         "CREATE TABLE IF NOT EXISTS pb_settings (k VARCHAR(64) PRIMARY KEY, v TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // Khata (credit): every amount a customer bought on credit (+) or paid back (−)
+        "CREATE TABLE IF NOT EXISTS pb_khata (id INT AUTO_INCREMENT PRIMARY KEY, phone VARCHAR(20) NOT NULL, order_id INT NULL, amount DECIMAL(12,2) NOT NULL, method VARCHAR(20) NOT NULL DEFAULT '',
+            note VARCHAR(200) NOT NULL DEFAULT '', staff_id INT NULL, at DATETIME NOT NULL, INDEX (phone), INDEX (at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_staff (id INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(60) NOT NULL UNIQUE, name VARCHAR(100) NOT NULL,
            pass_hash VARCHAR(255) NOT NULL, role VARCHAR(20) NOT NULL DEFAULT 'cashier', active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_tables (id INT AUTO_INCREMENT PRIMARY KEY, label VARCHAR(40) NOT NULL, token VARCHAR(40) NOT NULL UNIQUE, kind VARCHAR(10) NOT NULL DEFAULT 'table',
@@ -117,13 +121,14 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 16) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 17) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
-    $add = ['pb_items' => ['qr_state' => "VARCHAR(8) NOT NULL DEFAULT 'on'", 'stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
+    $add = ['pb_items' => ['barcode' => 'VARCHAR(40) NULL', 'sold_by' => "VARCHAR(8) NOT NULL DEFAULT 'unit'", 'qr_state' => "VARCHAR(8) NOT NULL DEFAULT 'on'", 'stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
             'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL', 'floor_id' => 'INT NULL'],
             'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1', 'gst_rate' => 'DECIMAL(5,2) NULL', 'gst_info' => 'TEXT NULL',
-                            'inv_no' => 'VARCHAR(40) NULL UNIQUE', 'inv_fy' => 'VARCHAR(8) NULL', 'inv_seq' => 'INT NULL', 'voids' => 'TEXT NULL', 'client_ref' => 'VARCHAR(64) NULL UNIQUE'],
+                            'inv_no' => 'VARCHAR(40) NULL UNIQUE', 'inv_fy' => 'VARCHAR(8) NULL', 'inv_seq' => 'INT NULL', 'voids' => 'TEXT NULL', 'client_ref' => 'VARCHAR(64) NULL UNIQUE', 'platform' => 'VARCHAR(20) NULL', 'ext_ref' => 'VARCHAR(40) NULL'],
+            'pb_customers' => ['due' => 'DECIMAL(12,2) NOT NULL DEFAULT 0'],
             'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL'], 'pb_staff' => ['pin_hash' => 'VARCHAR(255) NULL'],
             'pb_shifts' => ['in_dist' => 'INT NULL', 'out_dist' => 'INT NULL']];
     foreach ($add as $t => $c) { $have = $cols($t); foreach ($c as $name => $def) if (!in_array($name, $have, true)) db()->exec("ALTER TABLE $t ADD COLUMN $name $def"); }
@@ -132,7 +137,7 @@ function migrate(): void {
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
-    save_settings(['schema_v' => 16]);
+    save_settings(['schema_v' => 17]);
 }
 
 // ---------- settings ----------
@@ -304,6 +309,12 @@ function price_lines(array $in, int $kot = 1, bool $qr = false, bool $force = fa
         if (!$force && $it['sold_out'] && feature('sold_out')) fail("{$it['name']} is sold out.", 409);
         if ($qr && ($it['qr_state'] ?? 'on') !== 'on') fail("{$it['name']} is not available on the QR menu right now.", 409);
         $qty = max(1, min(50, (int)($l['qty'] ?? 1)));
+        if (($it['sold_by'] ?? 'unit') === 'weight') {   // sold by weight: the price is per kg, the line is one weighing
+            $w = round((float)($l['weight'] ?? 0), 3); if ($w < 0.005 || $w > 100) fail("Weigh {$it['name']} first (0.005–100 kg).");
+            $lines[] = ['id' => (int)$it['id'], 'name' => $it['name'] . ' (' . rtrim(rtrim(number_format($w, 3, '.', ''), '0'), '.') . ' kg)', 'price' => round((float)$it['price'] * $w, 2), 'qty' => 1, 'kot' => $kot,
+                        'note' => mb_substr(trim((string)($l['note'] ?? '')), 0, 80), 'gst' => $it['gst'] === null ? null : (float)$it['gst'], 'w' => $w];
+            continue;
+        }
         if (!$force && $track && $it['stock'] !== null && (int)$it['stock'] < $qty) fail("Only {$it['stock']} × {$it['name']} left in stock.", 409);
         $lines[] = ['id' => (int)$it['id'], 'name' => $it['name'], 'price' => (float)$it['price'], 'qty' => $qty, 'kot' => $kot,
                     'note' => mb_substr(trim((string)($l['note'] ?? '')), 0, 80), 'gst' => $it['gst'] === null ? null : (float)$it['gst']];
@@ -369,7 +380,7 @@ function staff_order(array $o): array {
             'source' => $o['source'], 'customer' => $o['customer'], 'phone' => $o['phone'] ?? '', 'kot' => (int)($o['kot'] ?? 1),
             'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'party' => (int)($o['party'] ?? 1), 'gst_rate' => isset($o['gst_rate']) && $o['gst_rate'] !== null ? (float)$o['gst_rate'] : null,
             'gst_info' => !empty($o['gst_info']) ? (json_decode($o['gst_info'], true) ?: null) : null, 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
-            'kots' => (object)kot_map($o), 'inv_no' => $o['inv_no'] ?? null, 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
+            'kots' => (object)kot_map($o), 'inv_no' => $o['inv_no'] ?? null, 'platform' => $o['platform'] ?? null, 'ext_ref' => $o['ext_ref'] ?? null, 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
 }
 
 // ---------- invoice numbers (financial year) ----------
@@ -442,6 +453,14 @@ function save_kots(int $id, array $map): void {
 function ui(): array { $u = settings()['ui']; return is_array($u) ? $u : []; }
 function feature(string $k): bool { $f = ui()['features'] ?? []; return array_key_exists($k, $f) ? (bool)$f[$k] : (PB_FEATURES[$k] ?? true); }
 function pay_methods(): array { $m = ui()['pay_methods'] ?? null; return is_array($m) && $m ? array_values($m) : PB_PAY_METHODS; }
+/** Swiggy, Zomato … as set in Setup: [{name, commission}] */
+function aggregators(): array { $a = settings()['aggregators'] ?? []; return is_array($a) ? array_values(array_filter($a, fn($x) => is_array($x) && ($x['name'] ?? '') !== '')) : []; }
+/** Methods a bill may be paid with: the café's own, Credit (Khata) when on, and the platform for its own online orders. */
+function bill_methods(array $o): array {
+    $m = pay_methods(); if (feature('khata')) $m[] = 'Credit';
+    if (!empty($o['platform'])) $m[] = $o['platform'];
+    return $m;
+}
 
 // ---------- subscription licence ----------
 // A licence key is "PBX1.<payload>.<signature>": the payload (café, website, plan, expiry) is signed with the
