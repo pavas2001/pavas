@@ -51,6 +51,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 label{display:block;font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:4px}
 input,select{width:100%;min-height:38px;padding:7px 10px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:14px var(--font)}
+input[type=range]{accent-color:var(--brand)}
 input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;accent-color:var(--brand);margin:0 6px 0 0;vertical-align:middle}
 .check{display:flex;align-items:center;font-weight:500;color:var(--text);cursor:pointer;margin:0 0 6px}
 .field{margin-bottom:12px}
@@ -129,6 +130,7 @@ td.act{text-align:right;white-space:nowrap}
     <button data-tab="make" class="on">🖨 Print labels</button>
     <button data-tab="products">📦 Label products</button>
     <button data-tab="layout">🎨 Label layout</button>
+    <button data-tab="printers">🖨️ Printers</button>
   </div>
   <div id="view"></div>
 </main>
@@ -186,6 +188,27 @@ const sizeOf = Lx => {
   const len = Math.max(s[2] + 2, Math.min(300, Math.round(+Lx.roll_len || s[1])));
   return [s[0], len, s[2], s[3], true];
 };
+// ---------- Printers ----------
+// Each printer keeps its own paper, slip length and alignment (size + position), so a label that lines up
+// on one printer also lines up on another. "dialog" printers use the browser's print dialog (any printer);
+// "direct" printers get the label as ESC/POS raster data over USB, serial (COM port) or Bluetooth,
+// which most thermal receipt printers understand, with no dialog and a cut after every slip.
+const PRINTER_FIELDS = ['size', 'roll_len', 'scale', 'offset_x', 'offset_y'];
+const DOTS = { 576: '576 dots (72 mm print width, most 80 mm printers)', 512: '512 dots (64 mm print width)', 384: '384 dots (48 mm, 58 mm printers)' };
+const newPrinter = (o = {}) => ({ id: uid(), name: 'Thermal printer', kind: 'dialog', conn: 'usb', size: '80roll', roll_len: 90, scale: 100, offset_x: 0, offset_y: 0,
+  dots: 576, cut: true, feed: 3, baud: 9600, darkness: 160, ...o });
+let printers = store.get('pbl.printers', null);
+if (!Array.isArray(printers) || !printers.length) {
+  // First run after the update: turn the old paper and alignment settings into the first printer.
+  printers = [newPrinter({ name: 'Thermal printer (3″)', size: L.size, roll_len: L.roll_len, scale: L.scale, offset_x: L.offset_x, offset_y: L.offset_y, dots: L.size === '58roll' ? 384 : 576 })];
+  store.set('pbl.printers', printers);
+}
+let activeId = store.get('pbl.printer', printers[0].id);
+const activePrinter = () => printers.find(x => x.id === activeId) || printers[0];
+const savePrinters = () => { store.set('pbl.printers', printers); store.set('pbl.printer', activePrinter().id); };
+// The layout with the chosen printer's paper and alignment applied.
+const eff = (Lx = L, P = activePrinter()) => { const o = { ...Lx }; PRINTER_FIELDS.forEach(k => { o[k] = P[k]; }); return o; };
+
 // Header code: each digit becomes its code from the code table (e.g. 3 → D, 0 → S gives "DS").
 const encode = (digits, map) => String(digits || '').replace(/\D/g, '').split('').map(n => (map && map[+n] != null && map[+n] !== '' ? map[+n] : n)).join('');
 const headerOf = (Lx, d) => (Lx.header_mode === 'code' ? encode(d.code, Lx.code_map) : Lx.header);
@@ -228,10 +251,14 @@ function pageHtml(Lx, d, zoom = 1) {
 }
 const prevZoom = Lx => +(Math.min(1.6, 80 / sizeOf(Lx)[0], 120 / sizeOf(Lx)[1])).toFixed(2);
 
+function printLabels(d, copies, P = activePrinter()) {
+  return P.kind === 'direct' ? printDirect(d, copies, P) : printDialog(d, copies, P);
+}
 // Prints through a hidden frame: one page per copy, sized to the label, so a cutter cuts between copies.
-function printLabels(d, copies) {
-  const [, h, paper] = sizeOf(L);
-  const one = pageHtml(L, d);
+function printDialog(d, copies, P) {
+  const E = eff(L, P);
+  const [, h, paper] = sizeOf(E);
+  const one = pageHtml(E, d);
   const f = $('#printer'); const doc = f.contentDocument;
   doc.open();
   doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Labels</title>${$('#font-css').outerHTML}${$('#label-css').outerHTML}<style>
@@ -241,6 +268,115 @@ function printLabels(d, copies) {
   doc.close();
   const imgs = [...doc.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }));
   Promise.all([doc.fonts.ready, ...imgs]).then(() => { f.contentWindow.focus(); f.contentWindow.print(); });
+}
+
+// ---------- Direct thermal printing (ESC/POS) ----------
+const DOTS_PER_MM = 8; // 203 dpi
+// Draws the printable strip of the paper (what the print head can reach) into a canvas, 8 dots per mm.
+async function renderDots(d, P) {
+  const E = eff(L, P);
+  const [, h, paper] = sizeOf(E);
+  const printMm = Math.min(paper, P.dots / DOTS_PER_MM);
+  const W = Math.round(printMm * DOTS_PER_MM), H = Math.round(h * DOTS_PER_MM);
+  const pxPerMm = 96 / 25.4, cssW = printMm * pxPerMm, cssH = h * pxPerMm;
+  const holder = document.createElement('div');
+  holder.innerHTML = `<div style="width:${cssW}px;height:${cssH}px;overflow:hidden;background:#fff"><div style="margin-left:${-((paper - printMm) / 2)}mm">${pageHtml(E, d)}</div></div>`;
+  const css = $('#font-css').textContent + $('#label-css').textContent;
+  const xhtml = new XMLSerializer().serializeToString(holder.firstElementChild);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${cssW} ${cssH}"><foreignObject x="0" y="0" width="${cssW}" height="${cssH}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${css.replace(/</g, '\\3c ')}</style>${xhtml.replace(/^<div xmlns="http:\/\/www.w3.org\/1999\/xhtml"/, '<div')}</div></foreignObject></svg>`;
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await img.decode();
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0, W, H);
+  return c;
+}
+// Canvas → ESC/POS: reset, raster image in bands (GS v 0), feed, cut.
+function escposBytes(canvas, P, copies) {
+  const W = canvas.width, H = canvas.height, bw = Math.ceil(W / 8);
+  const px = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+  const limit = Math.max(40, Math.min(240, +P.darkness || 160));
+  const bits = new Uint8Array(bw * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] < limit) bits[y * bw + (x >> 3)] |= 0x80 >> (x & 7);
+  }
+  const out = [];
+  const push = a => { for (const b of a) out.push(b); };
+  for (let n = 0; n < copies; n++) {
+    push([0x1b, 0x40]);                                   // ESC @  reset
+    for (let y0 = 0; y0 < H; y0 += 128) {                  // bands of 128 rows, safe for most printers
+      const rows = Math.min(128, H - y0);
+      push([0x1d, 0x76, 0x30, 0x00, bw & 255, bw >> 8, rows & 255, rows >> 8]);
+      push(bits.subarray(y0 * bw, (y0 + rows) * bw));
+    }
+    push([0x1b, 0x64, Math.max(0, Math.min(10, +P.feed || 0))]); // ESC d n  feed n lines
+    if (P.cut) push([0x1d, 0x56, 0x42, 0x00]);             // GS V B 0  feed to cutter and cut
+  }
+  return new Uint8Array(out);
+}
+// Live connections, by printer id. Browsers forget them when the page closes; USB and serial
+// printers you've allowed before are found again without asking.
+const links = {};
+const BT_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '0000ff00-0000-1000-8000-00805f9b34fb', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0000fee7-0000-1000-8000-00805f9b34fb'];
+const connSupported = c => ({ usb: 'usb' in navigator, serial: 'serial' in navigator, bluetooth: 'bluetooth' in navigator }[c]);
+const CONN_NAMES = { usb: 'USB', serial: 'Serial / COM port', bluetooth: 'Bluetooth' };
+async function connect(P, ask) {
+  if (links[P.id]) return links[P.id];
+  if (!window.isSecureContext) throw new Error('Open this file directly in Chrome or Edge to print without the dialog.');
+  if (!connSupported(P.conn)) throw new Error(`This browser can't reach ${CONN_NAMES[P.conn]} printers. Use Chrome or Edge on a computer.`);
+  if (P.conn === 'usb') {
+    let dev = (await navigator.usb.getDevices()).find(x => x.vendorId === P.vid && x.productId === P.pid);
+    if (!dev) { if (!ask) return null; dev = await navigator.usb.requestDevice({ filters: [] }); }
+    await dev.open();
+    if (!dev.configuration) await dev.selectConfiguration(1);
+    let found = null;
+    for (const itf of dev.configuration.interfaces) for (const alt of itf.alternates) {
+      const ep = alt.endpoints.find(e => e.direction === 'out' && e.type === 'bulk');
+      if (ep && (!found || alt.interfaceClass === 7)) found = { itf: itf.interfaceNumber, ep: ep.endpointNumber, cls: alt.interfaceClass };
+    }
+    if (!found) throw new Error('No print channel found on this USB device.');
+    try { await dev.claimInterface(found.itf); }
+    catch { throw new Error('The printer\'s own driver is using it. Use the Serial / COM port connection, or "Print dialog" for this printer.'); }
+    P.vid = dev.vendorId; P.pid = dev.productId; P.device = dev.productName || `USB ${dev.vendorId.toString(16)}:${dev.productId.toString(16)}`;
+    links[P.id] = { name: P.device, write: async bytes => { for (let i = 0; i < bytes.length; i += 4096) await dev.transferOut(found.ep, bytes.subarray(i, i + 4096)); }, close: () => dev.close() };
+  } else if (P.conn === 'serial') {
+    const ports = await navigator.serial.getPorts();
+    let port = ports.find(x => { const i = x.getInfo(); return P.vid ? i.usbVendorId === P.vid && i.usbProductId === P.pid : ports.length === 1; });
+    if (!port) { if (!ask) return null; port = await navigator.serial.requestPort(); }
+    await port.open({ baudRate: +P.baud || 9600 });
+    const info = port.getInfo(); P.vid = info.usbVendorId; P.pid = info.usbProductId; P.device = info.usbVendorId ? `COM port (USB ${info.usbVendorId.toString(16)}:${(info.usbProductId || 0).toString(16)})` : 'COM port';
+    links[P.id] = { name: P.device, write: async bytes => { const w = port.writable.getWriter(); try { await w.write(bytes); } finally { w.releaseLock(); } }, close: () => port.close() };
+  } else {
+    if (!ask) return null;
+    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BT_SERVICES });
+    const gatt = await dev.gatt.connect();
+    let ch = null;
+    for (const sv of BT_SERVICES) {
+      try { const svc = await gatt.getPrimaryService(sv); ch = (await svc.getCharacteristics()).find(c => c.properties.writeWithoutResponse || c.properties.write); } catch { /* not this one */ }
+      if (ch) break;
+    }
+    if (!ch) { gatt.disconnect(); throw new Error('This Bluetooth device has no print channel the app knows. Pair it in Windows and use Print dialog instead.'); }
+    P.device = dev.name || 'Bluetooth printer';
+    dev.addEventListener('gattserverdisconnected', () => { delete links[P.id]; });
+    links[P.id] = { name: P.device, write: async bytes => { for (let i = 0; i < bytes.length; i += 180) { const part = bytes.slice(i, i + 180); if (ch.properties.writeWithoutResponse) await ch.writeValueWithoutResponse(part); else await ch.writeValue(part); } }, close: () => gatt.disconnect() };
+  }
+  savePrinters();
+  return links[P.id];
+}
+async function printDirect(d, copies, P) {
+  let link;
+  try { link = await connect(P, true); }
+  catch (e) { if (e.name === 'NotFoundError') return toast('No printer chosen', 'bad'); return toast(e.message, 'bad'); }
+  try {
+    toast(`Sending to ${P.name}…`);
+    const bytes = escposBytes(await renderDots(d, P), P, copies);
+    await link.write(bytes);
+    toast(`Printed ${copies} on ${P.name}`, 'ok');
+  } catch (e) {
+    delete links[P.id];
+    toast(`Printing failed: ${e.message}. Check the printer is on, then try again.`, 'bad');
+  }
 }
 
 // ---------- Small modal ----------
@@ -265,7 +401,7 @@ $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) sho
 function show(t) {
   tab = t;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  ({ make, productsView, layout })[t === 'products' ? 'productsView' : t]();
+  ({ make, productsView, layout, printers: printersView })[t === 'products' ? 'productsView' : t]();
 }
 
 // ---------- Print tab ----------
@@ -291,7 +427,12 @@ function make() {
       <button class="btn" id="save">💾 Save as product</button>
       <button class="btn primary lg" id="print">🖨 Print</button>
     </div>
-    <p class="hint">Printing on <b>${esc(sizeOf(L)[3])}</b>, ${sizeOf(L)[2]} × ${sizeOf(L)[1]} mm per slip. In the print dialog: your thermal printer, <b>Layout: Portrait</b>, margins none, scale 100% (not “fit to page”), background graphics on.</p>
+    <div class="field" style="margin:14px 0 0"><label for="ptr">Printer</label><div class="row">
+      <select id="ptr" class="grow" style="width:auto">${printers.map(x => `<option value="${esc(x.id)}" ${x.id === activePrinter().id ? 'selected' : ''}>${esc(x.name)} · ${x.kind === 'direct' ? `direct ${CONN_NAMES[x.conn]}` : 'print dialog'}</option>`).join('')}</select>
+      <button class="btn sm" id="ptrs">Manage printers</button></div></div>
+    <p class="hint">${activePrinter().kind === 'direct'
+      ? `Prints straight to the printer with no dialog: <b>${esc(sizeOf(eff())[3])}</b>, ${sizeOf(eff())[1]} mm per slip${activePrinter().cut ? ', cut after each one' : ''}.${links[activePrinter().id] ? ` Connected: ${esc(links[activePrinter().id].name)}.` : ' The first print asks you to pick the printer.'}`
+      : `Printing on <b>${esc(sizeOf(eff())[3])}</b>, ${sizeOf(eff())[2]} × ${sizeOf(eff())[1]} mm per slip. In the print dialog: your thermal printer, <b>Layout: Portrait</b>, margins none, scale 100% (not “fit to page”), background graphics on.`}</p>
   </div><div><div class="stage drag" id="prev"></div>
     <div class="card adj" aria-label="Label size and position">
       <div class="row"><label for="sc" style="margin:0">Label size</label><span class="grow"></span><span class="num" id="scv"></span></div>
@@ -306,29 +447,31 @@ function make() {
   const sync = () => {
     if ($('#cd')) { $('#cd').value = $('#cd').value.replace(/\D/g, '').slice(0, 2); draft.code = $('#cd').value; $('#cdout').textContent = encode(draft.code, L.code_map) || '—'; }
     Object.assign(draft, { name: val('nm'), price: val('pr'), mfg: val('mfg') || today(), days: +val('days') || 0, exp: val('exp'), copies: Math.max(1, Math.min(500, +val('cp') || 1)) });
-    $('#prev').innerHTML = pageHtml(L, draft, prevZoom(L));
+    $('#prev').innerHTML = pageHtml(eff(), draft, prevZoom(eff()));
     const pos = $('#prev .lb-pos'); pos.tabIndex = 0; pos.setAttribute('aria-label', 'Label position: drag or use arrow keys');
     showAdj();
   };
   // ----- size & position -----
   let saveT;
-  const saveAdj = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('pbl.layout', L), 250); };
+  const saveAdj = () => { clearTimeout(saveT); saveT = setTimeout(savePrinters, 250); };
   const showAdj = () => {
-    const a = clampAdj(L);
+    const a = clampAdj(activePrinter());
     $('#sc').value = a.scale; $('#scv').textContent = `${a.scale}%`;
     const f = n => `${n > 0 ? '+' : ''}${n.toFixed(1)} mm`;
     $('#posv').innerHTML = `Left/right <b>${f(a.x)}</b> · Up/down <b>${f(a.y)}</b>`;
   };
   const applyAdj = (patch, live = false) => {
-    Object.assign(L, patch); const a = clampAdj(L); L.scale = a.scale; L.offset_x = +a.x.toFixed(1); L.offset_y = +a.y.toFixed(1);
-    const pos = $('#prev .lb-pos'); if (pos) pos.style.transform = adjTransform(L);
+    const P = activePrinter();
+    Object.assign(P, patch); const a = clampAdj(P); P.scale = a.scale; P.offset_x = +a.x.toFixed(1); P.offset_y = +a.y.toFixed(1);
+    const pos = $('#prev .lb-pos'); if (pos) pos.style.transform = adjTransform(P);
     showAdj(); if (!live) saveAdj();
   };
   const card = $('.adj');
   card.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.sc) applyAdj({ scale: clampAdj(L).scale + +b.dataset.sc });
-    if (b.dataset.mv) { const [dx, dy] = b.dataset.mv.split(',').map(Number); applyAdj({ offset_x: L.offset_x + dx, offset_y: L.offset_y + dy }); }
+    const P = activePrinter();
+    if (b.dataset.sc) applyAdj({ scale: clampAdj(P).scale + +b.dataset.sc });
+    if (b.dataset.mv) { const [dx, dy] = b.dataset.mv.split(',').map(Number); applyAdj({ offset_x: P.offset_x + dx, offset_y: P.offset_y + dy }); }
     if (b.hasAttribute('data-center')) applyAdj({ offset_x: 0, offset_y: 0 });
     if (b.id === 'adjreset') applyAdj({ scale: 100, offset_x: 0, offset_y: 0 });
   };
@@ -336,8 +479,8 @@ function make() {
   stage.onpointerdown = e => {
     const pos = e.target.closest('.lb-pos'); if (!pos || e.button > 0) return;
     e.preventDefault(); pos.setPointerCapture(e.pointerId); pos.classList.add('dragging'); pos.focus({ preventScroll: true });
-    const paper = stage.querySelector('.paper'); const pxPerMm = paper.getBoundingClientRect().width / sizeOf(L)[2];
-    const start = { x: e.clientX, y: e.clientY, ox: +L.offset_x || 0, oy: +L.offset_y || 0 };
+    const paper = stage.querySelector('.paper'); const pxPerMm = paper.getBoundingClientRect().width / sizeOf(eff())[2];
+    const start = { x: e.clientX, y: e.clientY, ox: +activePrinter().offset_x || 0, oy: +activePrinter().offset_y || 0 };
     const move = ev => applyAdj({ offset_x: start.ox + (ev.clientX - start.x) / pxPerMm, offset_y: start.oy + (ev.clientY - start.y) / pxPerMm }, true);
     const up = () => { pos.classList.remove('dragging'); pos.removeEventListener('pointermove', move); pos.removeEventListener('pointerup', up); pos.removeEventListener('pointercancel', up); saveAdj(); };
     pos.addEventListener('pointermove', move); pos.addEventListener('pointerup', up); pos.addEventListener('pointercancel', up);
@@ -345,8 +488,11 @@ function make() {
   stage.onkeydown = e => {
     if (!e.target.closest('.lb-pos')) return;
     const st = e.shiftKey ? 2 : 0.5; const d = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
-    if (!d) return; e.preventDefault(); applyAdj({ offset_x: L.offset_x + d[0], offset_y: L.offset_y + d[1] });
+    if (!d) return; e.preventDefault(); const P = activePrinter(); applyAdj({ offset_x: P.offset_x + d[0], offset_y: P.offset_y + d[1] });
   };
+  $('#ptr').onchange = e => { activeId = e.target.value; savePrinters(); make(); };
+  $('#ptrs').onclick = () => show('printers');
+  v.onclick = null;
   v.oninput = e => {
     if (e.target.id === 'sc') return applyAdj({ scale: +e.target.value });
     if (e.target.id === 'mfg' || e.target.id === 'days') $('#exp').value = addDays(val('mfg') || today(), val('days'));
@@ -359,13 +505,14 @@ function make() {
     $('#nm').value = p.name; $('#pr').value = p.price; $('#days').value = p.shelf_days;
     $('#exp').value = addDays(val('mfg') || today(), p.shelf_days); sync();
   };
-  $('#print').onclick = () => {
+  $('#print').onclick = async () => {
     sync();
     if (!draft.name.trim()) return toast('Enter the item name', 'bad');
     if (draft.exp && draft.exp < draft.mfg) return toast('Expiry is before the manufacture date', 'bad');
     if (L.header_mode === 'code' && draft.code.length !== 2) { toast('Enter the 2-digit code', 'bad'); return $('#cd').focus(); }
     store.set('pbl.last', { code: draft.code, name: draft.name, price: draft.price, days: draft.days, copies: draft.copies });
-    printLabels(draft, draft.copies);
+    const btn = $('#print'); btn.disabled = true;
+    try { await printLabels(draft, draft.copies); } finally { btn.disabled = false; if (tab === 'make' && activePrinter().kind === 'direct') make(); }
   };
   $('#save').onclick = () => {
     sync();
@@ -388,7 +535,7 @@ function productsView() {
     ${products.map(p => `<tr><td><b>${esc(p.name)}</b></td><td>₹${money(p.price)}</td><td>${p.shelf_days} day${p.shelf_days === 1 ? '' : 's'}</td>
       <td class="act"><button class="btn sm" data-print="${esc(p.id)}" aria-label="Print ${esc(p.name)}">🖨</button> <button class="btn sm" data-edit="${esc(p.id)}">Edit</button> <button class="btn sm danger" data-del="${esc(p.id)}">Delete</button></td></tr>`).join('')}
     </tbody></table></div>` : '<div class="card empty">No products yet. Add one, or save one from the Print tab.</div>'}
-    <p class="hint">Products and layout are saved in this browser on this computer. <b>Backup</b> downloads them as a file; <b>Restore</b> loads that file on another computer.</p>`;
+    <p class="hint">Products, layout and printers are saved in this browser on this computer. <b>Backup</b> downloads them as a file; <b>Restore</b> loads that file on another computer.</p>`;
   const edit = p => modal(p ? 'Edit product' : 'New product', `
     <div class="field"><label for="m-n">Item name</label><input id="m-n" maxlength="60" value="${esc(p?.name || '')}" required></div>
     <div class="grid g2"><div class="field"><label for="m-p">${esc(L.price_label || 'MRP')} (₹)</label><input id="m-p" type="number" min="0" step="0.01" value="${esc(p?.price ?? '')}"></div>
@@ -400,7 +547,7 @@ function productsView() {
   });
   $('#add').onclick = () => edit(null);
   $('#exp-btn').onclick = () => {
-    const blob = new Blob([JSON.stringify({ app: 'pixberry-labels', version: 1, layout: L, products }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'pixberry-labels', version: 2, layout: L, products, printers: printers.map(({ device, ...x }) => x) }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pixberry-labels-backup-${today()}.json`;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
@@ -412,6 +559,7 @@ function productsView() {
       if (!Array.isArray(data.products)) throw new Error('bad file');
       products = data.products.filter(p => p && p.name).map(p => ({ id: String(p.id || uid()), name: String(p.name).slice(0, 60), price: Number(p.price) || 0, shelf_days: Math.max(0, Math.round(+p.shelf_days || 0)) }));
       if (data.layout && typeof data.layout === 'object') { L = { ...DEFAULT_LAYOUT, ...data.layout }; store.set('pbl.layout', L); }
+      if (Array.isArray(data.printers) && data.printers.length) { printers = data.printers.map(x => newPrinter({ ...x, id: String(x.id || uid()) })); activeId = printers[0].id; savePrinters(); }
       saveProducts(); toast(`Restored ${products.length} products`, 'ok'); productsView();
     } catch { toast('That file is not a Pixberry Labels backup', 'bad'); }
   };
@@ -430,9 +578,7 @@ function layout() {
   v.onclick = null;
   const f = (id, label, val, extra = '') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${extra}></div>`;
   v.innerHTML = `<div class="wrap"><div class="card">
-    <div class="grid g2">
-      <div class="field"><label for="y-size">Printer / paper</label><select id="y-size">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === L.size ? 'selected' : ''}>${s[3]}</option>`).join('')}</select></div>
-      <div class="field" id="y-lenrow"><label for="y-len">Slip length (mm)</label><input id="y-len" type="number" min="60" max="300" value="${esc(L.roll_len)}"></div></div>
+    <p class="hint" style="margin-top:0">Paper size, slip length and alignment are set per printer under <b>Printers</b>. Previewing on: <b>${esc(activePrinter().name)}</b>.</p>
     <div class="grid g2">
       <div class="field"><label for="y-hmode">Header (top of label)</label><select id="y-hmode">
         <option value="text" ${L.header_mode !== 'code' ? 'selected' : ''}>Fixed text</option>
@@ -464,12 +610,12 @@ function layout() {
     <div class="row" style="margin-top:14px"><button class="btn ghost" id="y-reset">Reset to default</button><span class="grow"></span><button class="btn primary" id="y-save">Save layout</button></div>
   </div><div class="stage" id="y-prev"></div></div>`;
   let img = L.logo_image;
-  const read = () => ({ ...L, header: $('#y-head').value, header_mode: $('#y-hmode').value, roll_len: Math.max(60, Math.min(300, +$('#y-len').value || 90)),
-    code_map: L.code_map.map((_, i) => $(`#y-c${i}`).value.trim()), size: $('#y-size').value, price_label: $('#y-price').value, mfg_label: $('#y-mfg').value, exp_label: $('#y-exp').value,
+  const read = () => ({ ...L, header: $('#y-head').value, header_mode: $('#y-hmode').value,
+    code_map: L.code_map.map((_, i) => $(`#y-c${i}`).value.trim()), price_label: $('#y-price').value, mfg_label: $('#y-mfg').value, exp_label: $('#y-exp').value,
     date_format: $('#y-fmt').value, footer: $('#y-foot').value, brand_name: $('#y-brand').value, brand_style: document.querySelector('input[name=y-style]:checked').value,
     logo_mark: $('#y-mark').value, font: $('#y-font').value, logo_image: img, show_logo: $('#y-logo').checked, show_name: $('#y-name').checked });
   const prev = () => { const x = read(); $('#y-imgrow').hidden = x.logo_mark !== 'image';
-    $('#y-lenrow').hidden = !(SIZES[x.size] || [])[4]; $('#y-headrow').hidden = x.header_mode === 'code'; $('#y-coderow').hidden = x.header_mode !== 'code'; $('#y-prev').innerHTML = pageHtml(x, draft, prevZoom(x)); };
+    $('#y-headrow').hidden = x.header_mode === 'code'; $('#y-coderow').hidden = x.header_mode !== 'code'; const E = eff(x); $('#y-prev').innerHTML = pageHtml(E, draft, prevZoom(E)); };
   v.oninput = v.onchange = e => {
     if (e.target.id === 'y-img' && e.target.files[0]) {
       const file = e.target.files[0];
@@ -481,6 +627,85 @@ function layout() {
   $('#y-save').onclick = () => { L = read(); saveLayout(); };
   $('#y-reset').onclick = () => { if (confirm('Reset the label layout to the default?')) { L = { ...DEFAULT_LAYOUT }; saveLayout(); layout(); } };
   prev();
+}
+
+// ---------- Printers tab ----------
+function printersView() {
+  const v = $('#view');
+  v.oninput = v.onchange = null;
+  const P0 = activePrinter();
+  v.innerHTML = `<div class="toolbar"><button class="btn primary" id="padd">＋ Add printer</button><span class="grow"></span></div>
+    <div class="table-wrap"><table><thead><tr><th>Use</th><th>Printer</th><th>How it prints</th><th>Paper</th><th></th></tr></thead><tbody>
+    ${printers.map(x => `<tr><td><input type="radio" name="pact" value="${esc(x.id)}" aria-label="Use ${esc(x.name)}" ${x.id === P0.id ? 'checked' : ''}></td>
+      <td><b>${esc(x.name)}</b>${x.device ? `<div class="hint" style="margin:0">${esc(x.device)}</div>` : ''}</td>
+      <td>${x.kind === 'direct' ? `Direct · ${CONN_NAMES[x.conn]}${links[x.id] ? ' · <span style="color:var(--ok);font-weight:600">connected</span>' : ''}` : 'Print dialog'}</td>
+      <td>${esc(sizeOf(x)[3])}<div class="hint" style="margin:0">${sizeOf(x)[1]} mm · size ${clampAdj(x).scale}%</div></td>
+      <td class="act">${x.kind === 'direct' ? `<button class="btn sm" data-conn="${esc(x.id)}">${links[x.id] ? 'Reconnect' : 'Connect'}</button> ` : ''}<button class="btn sm" data-test="${esc(x.id)}">Test print</button> <button class="btn sm" data-edit="${esc(x.id)}">Edit</button> ${printers.length > 1 ? `<button class="btn sm danger" data-del="${esc(x.id)}">Delete</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="card" style="margin-top:16px"><b>Which should I choose?</b>
+      <p class="hint" style="margin:6px 0 0"><b>Print dialog</b> works with any printer installed on the computer (USB, network or Bluetooth). Pick the printer and paper in the dialog each time.</p>
+      <p class="hint" style="margin:6px 0 0"><b>Direct</b> sends the label straight to a thermal (ESC/POS) printer: no dialog, exact size, cut after every slip. Needs Chrome or Edge.
+        <b>USB</b>: works when the printer has no Windows driver holding it (otherwise use Serial or Print dialog).
+        <b>Serial / COM port</b>: for printers that show up as a COM port, including most USB thermal printers set to “virtual COM”.
+        <b>Bluetooth</b>: for Bluetooth LE thermal printers.</p>
+      <p class="hint" style="margin:6px 0 0">This browser: USB ${connSupported('usb') ? '✓' : '✕'} · Serial ${connSupported('serial') ? '✓' : '✕'} · Bluetooth ${connSupported('bluetooth') ? '✓' : '✕'}</p></div>`;
+  const edit = x => {
+    const P = x || newPrinter({ name: `Thermal printer ${printers.length + 1}` });
+    modal(x ? 'Edit printer' : 'Add printer', `
+      <div class="field"><label for="p-n">Name</label><input id="p-n" maxlength="40" value="${esc(P.name)}" required></div>
+      <div class="field"><label for="p-k">How it prints</label><select id="p-k">
+        <option value="dialog" ${P.kind !== 'direct' ? 'selected' : ''}>Print dialog (any printer)</option>
+        <option value="direct" ${P.kind === 'direct' ? 'selected' : ''}>Direct to thermal printer (ESC/POS)</option></select></div>
+      <div class="grid g2">
+        <div class="field"><label for="p-s">Paper</label><select id="p-s">${Object.entries(SIZES).map(([k, z]) => `<option value="${k}" ${k === P.size ? 'selected' : ''}>${z[3]}</option>`).join('')}</select></div>
+        <div class="field" id="p-lenrow"><label for="p-l">Slip length (mm)</label><input id="p-l" type="number" min="60" max="300" value="${esc(P.roll_len)}"></div></div>
+      <div id="p-direct">
+        <div class="grid g2">
+          <div class="field"><label for="p-c">Connection</label><select id="p-c">${Object.entries(CONN_NAMES).map(([k, n]) => `<option value="${k}" ${k === P.conn ? 'selected' : ''}>${n}${connSupported(k) ? '' : ' (not in this browser)'}</option>`).join('')}</select></div>
+          <div class="field"><label for="p-d">Print width</label><select id="p-d">${Object.entries(DOTS).map(([k, n]) => `<option value="${k}" ${+k === +P.dots ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+        <div class="grid g2">
+          <div class="field" id="p-baudrow"><label for="p-b">Speed (baud)</label><select id="p-b">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${b === +P.baud ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
+          <div class="field"><label for="p-f">Feed before cut (lines)</label><input id="p-f" type="number" min="0" max="10" value="${esc(P.feed)}"></div></div>
+        <div class="field"><label for="p-dk">Darkness</label><input id="p-dk" type="range" min="80" max="220" step="10" value="${esc(P.darkness)}" style="min-height:0;padding:0;border:0"><div class="hint" style="margin:0">Move right if grey parts print too light, left if text looks smudged.</div></div>
+        <label class="check"><input type="checkbox" id="p-cut" ${P.cut ? 'checked' : ''}>Cut after each slip</label>
+      </div>`, ov => {
+      const name = $('#p-n', ov).value.trim(); if (!name) { toast('Enter a name', 'bad'); return false; }
+      const conn = $('#p-c', ov).value;
+      const row = { ...P, name, kind: $('#p-k', ov).value, size: $('#p-s', ov).value, roll_len: Math.max(60, Math.min(300, +$('#p-l', ov).value || 90)),
+        conn, dots: +$('#p-d', ov).value, baud: +$('#p-b', ov).value, feed: Math.max(0, Math.min(10, +$('#p-f', ov).value || 0)), darkness: +$('#p-dk', ov).value, cut: $('#p-cut', ov).checked };
+      if (x && (x.conn !== conn || x.kind !== row.kind || x.baud !== row.baud)) { links[x.id]?.close?.(); delete links[x.id]; delete row.vid; delete row.pid; delete row.device; }
+      printers = x ? printers.map(p => (p.id === x.id ? row : p)) : [...printers, row];
+      if (!x) activeId = row.id;
+      savePrinters(); toast('Printer saved', 'ok'); printersView();
+    });
+    const ov = document.querySelector('.overlay');
+    const upd = () => {
+      $('#p-direct', ov).hidden = $('#p-k', ov).value !== 'direct';
+      $('#p-lenrow', ov).hidden = !(SIZES[$('#p-s', ov).value] || [])[4];
+      $('#p-baudrow', ov).hidden = $('#p-c', ov).value !== 'serial';
+    };
+    $('#p-s', ov).addEventListener('change', () => { const sz = $('#p-s', ov).value; $('#p-d', ov).value = sz === '58roll' || +(SIZES[sz] || [])[2] <= 58 ? '384' : '576'; upd(); });
+    ov.addEventListener('change', upd); upd();
+  };
+  $('#padd').onclick = () => edit(null);
+  v.onchange = e => { if (e.target.name === 'pact') { activeId = e.target.value; savePrinters(); toast(`Using ${activePrinter().name}`, 'ok'); } };
+  v.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const id = b.dataset.conn || b.dataset.test || b.dataset.edit || b.dataset.del; const P = printers.find(x => x.id === id); if (!P) return;
+    if (b.dataset.edit) edit(P);
+    if (b.dataset.del && confirm(`Delete printer “${P.name}”?`)) { links[P.id]?.close?.(); delete links[P.id]; printers = printers.filter(x => x !== P); savePrinters(); printersView(); }
+    if (b.dataset.conn) {
+      links[P.id]?.close?.(); delete links[P.id];
+      try { await connect(P, true); toast(`Connected to ${links[P.id].name}`, 'ok'); }
+      catch (err) { toast(err.name === 'NotFoundError' ? 'No printer chosen' : err.message, 'bad'); }
+      printersView();
+    }
+    if (b.dataset.test) {
+      b.disabled = true;
+      try { await printLabels({ ...draft, code: draft.code || '00', name: draft.name || 'Test print', price: draft.price === '' ? 0 : draft.price }, 1, P); }
+      finally { b.disabled = false; if (tab === 'printers') printersView(); }
+    }
+  };
 }
 
 // ---------- Theme ----------
