@@ -613,3 +613,21 @@ table.heat td { text-align: center; font-size: 11px; min-width: 26px; height: 26
 /* 4.5 parcel charge line */
 .line.parcel .nm { color: var(--muted); }
 .line.parcel.off .nm, .line.parcel.off .num { text-decoration: line-through; opacity: .6; }
+
+/* 4.5 category bar: arrows + drag on a PC */
+.slidebar { position: relative; min-width: 0; }
+.slidebar .sb-arr { position: absolute; top: 50%; transform: translateY(-60%); z-index: 2; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--surface); color: var(--fg); font: 800 20px/1 var(--font); cursor: pointer; box-shadow: var(--shadow); display: grid; place-items: center; }
+.slidebar .sb-arr.l { left: -4px; } .slidebar .sb-arr.r { right: -4px; }
+.slidebar .sb-arr[hidden] { display: none; }
+@media (hover: none) { .slidebar .sb-arr { display: none; } }
+.cats { cursor: grab; scroll-behavior: auto; } .cats.dragging { cursor: grabbing; user-select: none; } .cats.dragging button { pointer-events: none; }
+/* 4.5 POS dishes: list view */
+.vmode button { padding: 8px 12px; white-space: nowrap; }
+@media (max-width: 640px) { .vmode button span { display: none; } }
+.tiles.list { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px; }
+.tiles.list .tile { grid-template-rows: none; grid-template-columns: 52px minmax(0, 1fr); align-items: center; border-top-width: 1px; border-left: 4px solid var(--cc); border-radius: 10px; min-height: 60px; }
+.tiles.list .tile .ph { width: 52px; height: 100%; min-height: 58px; }
+.tiles.list .tile .bd { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 44px 8px 12px; }
+.tiles.list .tile .qty { top: 50%; transform: translateY(-50%); right: 10px; }
+.tiles.list .tile .stk { top: auto; bottom: 4px; left: 4px; font-size: 10px; }
+.tiles.list .cat-head { padding-top: 10px; }

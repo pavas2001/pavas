@@ -162,19 +162,19 @@
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
   $('#menuBtn').onclick = () => { if (document.body.classList.contains('navhide')) { document.body.classList.toggle('navpeek'); navLater(); } else $('#side').classList.toggle('open'); };
-  // big screens: the side panel slides away 2 seconds after the pointer leaves it; point at the left edge (or ☰) to bring it back. 📌 keeps it open.
+  // big screens: the side panel slides away as soon as the pointer leaves it; point at the left edge (or ☰) to bring it back. 📌 keeps it open.
   let navT = null;
   const wide = () => matchMedia('(min-width: 981px)').matches;
-  const navLater = () => { clearTimeout(navT); navT = setTimeout(() => { if (!$('#side').matches(':hover')) document.body.classList.remove('navpeek'); }, 2000); };
+  const navLater = (ms = 1500) => { clearTimeout(navT); navT = setTimeout(() => { if (!$('#side').matches(':hover')) document.body.classList.remove('navpeek'); }, ms); };
   function navAuto() {
     const pinned = store.get('pb.navPin', false);
     $('#navPin').classList.toggle('on', pinned); $('#navPin').title = pinned ? 'Let the menu hide by itself' : 'Keep the menu open';
     if (pinned || !wide()) { document.body.classList.remove('navhide', 'navpeek'); return; }
-    clearTimeout(navT); navT = setTimeout(() => { if (!store.get('pb.navPin', false) && wide()) { document.body.classList.add('navhide'); if (!$('#side').matches(':hover')) document.body.classList.remove('navpeek'); } }, 2000);
+    clearTimeout(navT); navT = setTimeout(() => { if (!store.get('pb.navPin', false) && wide()) { document.body.classList.add('navhide'); if (!$('#side').matches(':hover')) document.body.classList.remove('navpeek'); } }, 600);
   }
   if (!$('.nav-edge')) { const edge = document.createElement('div'); edge.className = 'nav-edge'; document.body.append(edge); edge.addEventListener('mouseenter', () => { document.body.classList.add('navpeek'); navLater(); }); }
   $('#side').addEventListener('mouseenter', () => clearTimeout(navT));
-  $('#side').addEventListener('mouseleave', () => { if (document.body.classList.contains('navhide')) navLater(); });
+  $('#side').addEventListener('mouseleave', () => { if (document.body.classList.contains('navhide')) { clearTimeout(navT); document.body.classList.remove('navpeek'); } });
   $('#side').addEventListener('click', e => { if (e.target.closest('#nav a') && document.body.classList.contains('navhide')) navLater(); });
   $('#navPin').onclick = () => { store.set('pb.navPin', !store.get('pb.navPin', false)); navAuto(); };
   addEventListener('resize', () => navAuto());
@@ -381,6 +381,21 @@
       if (!best || f.accuracy < best.accuracy) best = f; if (f.accuracy <= good) finish(); },
       e => { if (e.code === 1 || !best) finish(e); }, { enableHighAccuracy: true, timeout: wait, maximumAge: 0 });
   });
+  function slideBar(bar) {
+    if (!bar || bar._slide) return; bar._slide = true;
+    const wrap = document.createElement('div'); wrap.className = 'slidebar'; bar.before(wrap); wrap.append(bar);
+    const mk = (d, t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'sb-arr ' + (d < 0 ? 'l' : 'r'); b.setAttribute('aria-label', t); b.textContent = d < 0 ? '‹' : '›';
+      b.onclick = () => bar.scrollBy({ left: d * bar.clientWidth * .7, behavior: 'smooth' }); wrap.append(b); return b; };
+    const L = mk(-1, 'Scroll categories left'), R = mk(1, 'Scroll categories right');
+    const upd = () => { const max = bar.scrollWidth - bar.clientWidth; L.hidden = bar.scrollLeft <= 2; R.hidden = bar.scrollLeft >= max - 2; };
+    bar.addEventListener('scroll', upd, { passive: true }); new ResizeObserver(upd).observe(bar); upd();
+    bar.addEventListener('wheel', e => { if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); bar.scrollLeft += e.deltaY; }, { passive: false });
+    let x0 = null, s0 = 0, moved = false;
+    bar.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0) return; x0 = e.clientX; s0 = bar.scrollLeft; moved = false; });
+    addEventListener('pointermove', e => { if (x0 === null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 5) { moved = true; bar.classList.add('dragging'); } if (moved) bar.scrollLeft = s0 - dx; });
+    addEventListener('pointerup', () => { x0 = null; setTimeout(() => bar.classList.remove('dragging')); });
+    bar.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);   // a drag is not a tap on a category
+  }
   const calc = (sub, discount = 0) => calcLines([{ price: sub, qty: 1 }], discount);
   // parcel (packing) charge on takeaway bills: same rule as the server's parcel_charge()
   const parcelFor = (kind, lines, off) => { const p = ME.parcel; if (!p || !p.on || off || !p.kinds.includes(kind) || !lines.length) return 0;
@@ -872,12 +887,15 @@
     cleanup.push(() => { menuHook = null; });
     $('#view').innerHTML = `<div class="pos">
       <div class="grid" style="gap:12px">
-        <div class="pos-search">${icon('search')}<input id="pq" placeholder="Search dishes… (press / to focus, Enter to add)" value="${esc(S.q)}" autocomplete="off"></div>
+        <div class="row pos-tools" style="gap:8px;flex-wrap:nowrap"><div class="pos-search" style="flex:1">${icon('search')}<input id="pq" placeholder="Search dishes… (press / to focus, Enter to add)" value="${esc(S.q)}" autocomplete="off"></div>
+          <div class="seg vmode" role="group" aria-label="Show dishes as">${[['grid', '▦', 'Grid'], ['list', '☰', 'List']].map(([k, g, t]) => `<button data-vm="${k}" class="${(store.get('pb.posView', 'grid')) === k ? 'on' : ''}" title="${t} view" aria-label="${t} view">${g}<span> ${t}</span></button>`).join('')}</div></div>
         <div class="cats" id="pcats"><button data-c="" class="${S.cat ? '' : 'on'}">All <span class="n">${ITEMS.length}</span></button>${cats.map(c => `<button data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}" style="--cc:${catColor(c)}"><i></i>${esc(c)} <span class="n">${ITEMS.filter(i => i.cat === c).length}</span></button>`).join('')}</div>
-        <div class="tiles" id="tiles"></div>
+        <div class="tiles ${store.get('pb.posView', 'grid') === 'list' ? 'list' : ''}" id="tiles"></div>
       </div>
       <aside class="card ticket-panel" id="ticket"></aside><button class="btn primary lg" id="jumpBill" hidden></button></div>`;
     $('#jumpBill').onclick = () => $('#ticket').scrollIntoView({ behavior: 'smooth' });
+    slideBar($('#pcats'));
+    $$('[data-vm]').forEach(b => b.onclick = () => { store.set('pb.posView', b.dataset.vm); $$('[data-vm]').forEach(x => x.classList.toggle('on', x === b)); $('#tiles').classList.toggle('list', b.dataset.vm === 'list'); });
     const tileHtml = i => { const n = S.cart.get(i.id)?.qty || 0, cc = catColor(i.cat); const out = i.sold_out || (i.stock !== null && i.stock <= 0);
       return `<button class="tile ${out ? 'out' : ''}" data-add="${i.id}" style="--cc:${cc}" ${out ? 'disabled' : ''}><div class="ph">${pic(i)}</div><div class="bd"><div class="nm">${diet(i.diet)}<span>${esc(i.name)}</span></div><div class="pr">${money(i.price)}</div></div>
         ${n ? `<span class="qty">${n}</span>` : ''}${i.stock !== null ? `<span class="stk">${out ? 'Out' : i.stock + ' left'}</span>` : ''}</button>`; };

@@ -88,3 +88,5 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .toast.bad { background: var(--bad); color: #0b1b33; }
 .chip.bad { background: var(--bad-soft); color: var(--bad); }
 .pay-step { display: grid; gap: 8px; text-align: left; }
+
+@media (hover: hover) { .cats { cursor: grab; } }

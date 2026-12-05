@@ -96,13 +96,24 @@
       <main class="wrap" id="main"></main><div class="cartbar" id="cartbar"></div>`;
     drawLoc();
   }
+  // on a computer the category strip scrolls with the mouse wheel and can be dragged sideways
+  function slide(bar) {
+    if (!bar) return;
+    bar.addEventListener('wheel', e => { if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); bar.scrollLeft += e.deltaY; }, { passive: false });
+    let x0 = null, s0 = 0, moved = false;
+    bar.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0) return; x0 = e.clientX; s0 = bar.scrollLeft; moved = false; });
+    bar.addEventListener('pointermove', e => { if (x0 === null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 5) moved = true; if (moved) bar.scrollLeft = s0 - dx; });
+    const end = () => { x0 = null; }; bar.addEventListener('pointerup', end); bar.addEventListener('pointerleave', end);
+    bar.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  }
   function drawMenu() {
     const q = S.q.trim().toLowerCase();
     const items = S.ctx.items.filter(i => !q || i.name.toLowerCase().includes(q) || i.desc.toLowerCase().includes(q));
     const cats = [...new Set(S.ctx.items.map(i => i.cat))];
     $('#main').innerHTML = `<div class="sticky"><div class="search" id="sbox" ${S.q || S.searchOpen ? '' : 'hidden'}><input id="q" type="search" placeholder="Search the menu" value="${esc(S.q)}" aria-label="Search the menu"></div>
-      <nav class="cats">${cats.map((c, i) => `<button data-cat="${i}">${esc(c)}</button>`).join('')}</nav></div>
+      <nav class="cats" id="gcats">${cats.map((c, i) => `<button data-cat="${i}">${esc(c)}</button>`).join('')}</nav></div>
       ${cats.map((c, i) => { const list = items.filter(x => x.cat === c); return list.length ? `<section class="sec" id="cat${i}"><h2>${esc(c)}</h2>${list.map(row).join('')}</section>` : ''; }).join('') || `<p class="empty">${S.ctx.items.length ? 'No dishes match your search.' : 'The menu is being prepared. Please ask the staff.'}</p>`}`;
+    slide($('#gcats'));
     $('#q')?.addEventListener('input', e => { S.q = e.target.value; const pos = e.target.selectionStart; drawMenu(); const i = $('#q'); i.focus(); i.setSelectionRange(pos, pos); });
     drawCartBar();
   }
