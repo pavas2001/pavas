@@ -2,6 +2,17 @@
 // PIXBN Café — PHP + MySQL edition (runs on standard PHP hosting such as Hostinger: PHP 8.1+, MySQL / MariaDB).
 declare(strict_types=1);
 
+// config.php (database login) and license_key.php are written once and are not in the update zip. A safe copy is kept one
+// folder up, outside the website files, so deleting the old files before uploading a new version never asks for setup again.
+function pb_safe_copy(string $file): string { return dirname(__DIR__) . '/.pixbn-' . substr(md5(__DIR__), 0, 10) . '-' . $file; }
+function pb_keep_safe(): void {
+    foreach (['config.php', 'license_key.php'] as $f) {
+        $here = __DIR__ . '/' . $f; $safe = pb_safe_copy($f);
+        if (!is_file($here) && is_file($safe)) @copy($safe, $here);   // the file went missing with an update: put it back
+        elseif (is_file($here) && (!is_file($safe) || @filemtime($safe) < @filemtime($here))) @copy($here, $safe);
+    }
+}
+pb_keep_safe();
 if (!is_file(__DIR__ . '/config.php')) {
     if (basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'install.php') { header('Location: install.php'); exit; }
 } else {

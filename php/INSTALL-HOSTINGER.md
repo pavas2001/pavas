@@ -99,6 +99,10 @@ const PB_TZ = 'Asia/Kolkata';
 File Manager → public_html → **Upload** the new zip → **Extract** → overwrite when asked → delete the zip and `install.php`.
 Your `config.php`, `license_key.php`, database, photos and settings are kept. The database upgrades itself when you next open PIXBN.
 
+**Don't delete the old files first.** Extracting over them is enough. Since 4.5.0 PIXBN keeps a safe copy of `config.php` and `license_key.php`
+one folder up (outside the website files), so even if they get deleted, they come back by themselves. If the setup page still appears,
+enter only the 4 MySQL details and press Install: your café, logins and bills are kept. Dish photos live in the `uploads` folder: don't delete it.
+
 ### New in 3.7.1
 - **An activated licence stays activated after updates.** PIXBN remembers the licence-checking key in the database the first time a licence is activated, so a missing or replaced `license_key.php` can no longer send the café back to the trial. Fake keys are still refused.
 - If a saved licence key can't be checked, the banner now says why instead of just showing "Free trial".
