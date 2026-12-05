@@ -77,6 +77,7 @@ function createApp() {
   app.get(['/kds', '/kds/'], (_req, res) => res.sendFile(path.join(pub, 'kds', 'index.html')));
   app.get(['/signal', '/signal/'], (_req, res) => res.sendFile(path.join(pub, 'signal', 'index.html')));
   app.get(['/signal/app', '/signal/app/'], (_req, res) => res.sendFile(path.join(pub, 'signal', 'app.html')));
+  app.get(['/portion', '/portion/'], (_req, res) => res.sendFile(path.join(pub, 'portion', 'index.html')));
   app.get('/', (_req, res) => res.redirect('/admin'));
 
   // ---------- Errors ----------

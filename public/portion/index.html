@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portion Pricing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a busy hotel counter tool, quick and exact.
+   IDEA: the waiter's guest-check pad: tap a portion, it lands on the bill.
+   PICTURE: the bill itself, with its grand total large.
+   COLOUR and TYPE: chili red band, white paper, turmeric accent; Sora + Inter.
+   LAYOUT: menu with Full/Half/Quarter buttons left, bill right; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#140b0c);--ink:light-dark(#1b1212,#f6eeee);--mut:light-dark(#6b5a5a,#b9a7a7);
+--red:#b3122e;--redd:light-dark(#8e0d23,#e0566c);--yel:#f2b705;--card:light-dark(#fff,#1f1314);--line:light-dark(#ead9d9,#3a2527);--soft:light-dark(#fbf1f1,#2a191b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:Sora,Inter,sans-serif}
+header{background:var(--red);color:#fff;padding:22px max(5vw,16px) 26px}
+header h1{margin:0;font-size:clamp(28px,5vw,44px);line-height:1.05}
+header p{margin:6px 0 0;opacity:.9;max-width:60ch}
+.rates{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.rates span{background:rgba(255,255,255,.14);border-radius:10px;padding:6px 12px;white-space:nowrap}
+.rates b{color:var(--yel)}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;padding:24px max(5vw,16px);max-width:1240px;margin:auto}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}.bill{order:-1}}
+h2{font-size:20px;margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+input,select{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px}
+input:focus-visible,button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button.ghost{border-color:transparent;background:none;color:var(--mut)}
+.search{flex:1 1 200px}
+.items{display:grid;gap:10px;margin-top:12px}
+.item{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--card)}
+.item h3{margin:0 0 8px;font-size:17px}
+.por{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.por button{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px;min-height:58px;background:var(--soft);border-color:transparent}
+.por button small{font-weight:500;color:var(--mut);font-size:13px}
+.por button span{font-size:16px;white-space:nowrap}
+.por button:active{transform:scale(.97)}
+.bill{background:var(--card);border:1px solid var(--line);border-top:8px solid var(--red);border-radius:14px;padding:16px;align-self:start;position:sticky;top:12px;box-shadow:0 10px 30px -18px rgba(80,0,10,.35)}
+@media(max-width:820px){.bill{position:static}}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:8px 4px;border-bottom:1px dashed var(--line);text-align:left}
+th{font-size:13px;color:var(--mut);font-weight:500}
+.r{text-align:right;white-space:nowrap}
+.qty{display:inline-flex;align-items:center;gap:4px}
+.qty button{min-height:32px;width:32px;padding:0}
+.empty{color:var(--mut);padding:18px 0;text-align:center}
+.sums{margin-top:10px;display:grid;gap:6px}
+.sums label{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--mut)}
+.sums input{width:90px;min-height:38px;padding:6px 8px;text-align:right}
+.total{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);margin-top:10px;padding-top:10px}
+.big{font-size:clamp(30px,5vw,44px);font-weight:700;color:var(--redd);white-space:nowrap}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.acts button{flex:1 1 120px}
+details{margin-top:22px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--card)}
+summary{font-weight:600;cursor:pointer;min-height:32px}
+.ed{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) 112px;gap:6px;align-items:center;margin-top:8px}
+.ed input{min-height:40px;padding:6px 8px}
+@media(max-width:520px){.ed{grid-template-columns:repeat(3,minmax(0,1fr)) 112px}.ed .nm{grid-column:1/-1}}
+.hint{color:var(--mut);font-size:13px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{header,.menu,.acts,details,.toast{display:none!important}main{display:block;padding:0}.bill{border:0;box-shadow:none}.sums input{border:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Hotel food portion pricing</h1>
+  <p>Tap Full, Half or Quarter to add a plate to the bill. Prices for every dish can be changed below.</p>
+  <div class="rates" id="rates"></div>
+</header>
+<main>
+  <section class="menu">
+    <div class="row"><h2>Menu</h2><input class="search" id="q" type="search" placeholder="Search dish" aria-label="Search dish"></div>
+    <div class="items" id="items"></div>
+    <details id="edit">
+      <summary>Edit dishes and prices</summary>
+      <p class="hint">Type a Full price and press “Auto” to fill Half (55%) and Quarter (32.5%), the same ratio as 4000 / 2200 / 1300. You can still type any price by hand.</p>
+      <div class="ed hint"><span class="nm">Dish</span><span>Full</span><span>Half</span><span>Quarter</span><span></span></div>
+      <div id="rows"></div>
+      <div class="acts"><button id="add">Add dish</button><button id="reset" class="ghost">Restore default menu</button></div>
+      <div class="row" style="margin-top:10px"><label class="hint" for="cur">Currency sign</label><input id="cur" style="width:90px" maxlength="4"></div>
+    </details>
+  </section>
+  <aside class="bill" aria-live="polite">
+    <div class="row"><h2>Bill</h2><input id="tbl" placeholder="Table / room" aria-label="Table or room" style="width:150px"></div>
+    <table><thead><tr><th>Item</th><th>Qty</th><th class="r">Amount</th></tr></thead><tbody id="lines"></tbody></table>
+    <div class="sums">
+      <label>Subtotal <b id="sub" class="r"></b></label>
+      <label for="disc">Discount % <input id="disc" type="number" min="0" max="100" step="0.5" inputmode="decimal"></label>
+      <label for="tax">Tax / service % <input id="tax" type="number" min="0" max="100" step="0.5" inputmode="decimal"></label>
+    </div>
+    <div class="total"><span>Grand total</span><span class="big" id="tot"></span></div>
+    <div class="acts"><button class="pri" id="copy">Copy bill</button><button id="print">Print</button><button id="clear" class="ghost">New bill</button></div>
+  </aside>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+{
+const P = [['full','Full'],['half','Half'],['qtr','Quarter']];
+const DEF = { cur:'Rs', items:[{name:'Hotel special',full:4000,half:2200,qtr:1300}], tax:0, disc:0 };
+const KEY = 'portion-pricing-v1';
+let st, bill = [];
+try { st = JSON.parse(localStorage.getItem(KEY)) || null; } catch(e) { st = null; }
+if (!st || !Array.isArray(st.items)) st = JSON.parse(JSON.stringify(DEF));
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const n = Number(v); return isFinite(n) && n >= 0 ? n : 0; };
+const fmt = n => st.cur + ' ' + Math.round(n).toLocaleString('en-IN');
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e) {} };
+const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1600); };
+
+function renderRates() {
+  const it = st.items[0];
+  $('rates').innerHTML = it ? P.map(([k, l]) => `<span>${l} <b>${esc(fmt(it[k]))}</b></span>`).join('') : '';
+}
+function renderMenu() {
+  const q = $('q').value.trim().toLowerCase();
+  const list = st.items.map((it, i) => ({ it, i })).filter(x => x.it.name.toLowerCase().includes(q));
+  $('items').innerHTML = list.length ? list.map(({ it, i }) => `<div class="item"><h3>${esc(it.name)}</h3><div class="por">${
+    P.map(([k, l]) => `<button data-i="${i}" data-p="${k}" aria-label="Add ${esc(l)} ${esc(it.name)}"><small>${l}</small><span>${esc(fmt(it[k]))}</span></button>`).join('')
+  }</div></div>`).join('') : '<p class="empty">No dish found.</p>';
+}
+function renderRows() {
+  $('rows').innerHTML = st.items.map((it, i) => `<div class="ed" data-i="${i}">
+    <input class="nm" data-f="name" value="${esc(it.name)}" aria-label="Dish name">
+    ${P.map(([k, l]) => `<input data-f="${k}" type="number" min="0" inputmode="numeric" value="${esc(it[k])}" aria-label="${l} price">`).join('')}
+    <span style="display:flex;gap:4px"><button data-auto="${i}" title="Fill Half and Quarter from Full">Auto</button><button data-del="${i}" class="ghost" aria-label="Delete dish">✕</button></span></div>`).join('');
+}
+function renderBill() {
+  const tb = $('lines');
+  tb.innerHTML = bill.length ? bill.map((b, i) => `<tr><td>${esc(b.name)}<div class="hint">${esc(b.label)} · ${esc(fmt(b.price))}</div></td>
+    <td><span class="qty"><button data-q="${i}" data-d="-1" aria-label="Less">−</button><b>${b.qty}</b><button data-q="${i}" data-d="1" aria-label="More">+</button></span></td>
+    <td class="r">${esc(fmt(b.price * b.qty))}</td></tr>`).join('') : '<tr><td colspan="3" class="empty">Tap a portion to start the bill.</td></tr>';
+  const t = totals();
+  $('sub').textContent = fmt(t.sub);
+  $('tot').textContent = fmt(t.total);
+}
+function totals() {
+  const sub = bill.reduce((s, b) => s + b.price * b.qty, 0);
+  const disc = sub * num(st.disc) / 100;
+  const tax = (sub - disc) * num(st.tax) / 100;
+  return { sub, disc, tax, total: sub - disc + tax };
+}
+function all() { renderRates(); renderMenu(); renderBill(); }
+
+$('items').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-p]'); if (!btn) return;
+  const it = st.items[+btn.dataset.i], k = btn.dataset.p, label = P.find(p => p[0] === k)[1];
+  const ex = bill.find(b => b.name === it.name && b.label === label && b.price === num(it[k]));
+  if (ex) ex.qty++; else bill.push({ name: it.name, label, price: num(it[k]), qty: 1 });
+  renderBill(); toast(`${label} ${it.name} added`);
+});
+$('lines').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-q]'); if (!btn) return;
+  const b = bill[+btn.dataset.q]; b.qty += +btn.dataset.d;
+  if (b.qty <= 0) bill.splice(+btn.dataset.q, 1);
+  renderBill();
+});
+$('rows').addEventListener('input', e => {
+  const row = e.target.closest('.ed'); if (!row) return;
+  const it = st.items[+row.dataset.i], f = e.target.dataset.f;
+  it[f] = f === 'name' ? e.target.value : num(e.target.value);
+  save(); renderRates(); renderMenu();
+});
+$('rows').addEventListener('click', e => {
+  const a = e.target.closest('button[data-auto]'), d = e.target.closest('button[data-del]');
+  if (a) { const it = st.items[+a.dataset.auto]; it.half = Math.round(it.full * 0.55 / 10) * 10; it.qtr = Math.round(it.full * 0.325 / 10) * 10; }
+  else if (d) { st.items.splice(+d.dataset.del, 1); }
+  else return;
+  save(); renderRows(); all();
+});
+$('add').addEventListener('click', () => {
+  st.items.push({ name: 'New dish', full: 4000, half: 2200, qtr: 1300 });
+  save(); renderRows(); all();
+  const ins = $('rows').querySelectorAll('.nm'); ins[ins.length - 1].select();
+});
+$('reset').addEventListener('click', () => { st.items = JSON.parse(JSON.stringify(DEF.items)); save(); renderRows(); all(); toast('Default menu restored'); });
+$('cur').addEventListener('input', e => { st.cur = e.target.value; save(); all(); });
+$('disc').addEventListener('input', e => { st.disc = num(e.target.value); save(); renderBill(); });
+$('tax').addEventListener('input', e => { st.tax = num(e.target.value); save(); renderBill(); });
+$('q').addEventListener('input', renderMenu);
+$('clear').addEventListener('click', () => { bill = []; $('tbl').value = ''; renderBill(); toast('New bill'); });
+$('copy').addEventListener('click', async () => {
+  if (!bill.length) return toast('The bill is empty');
+  const t = totals(), tbl = $('tbl').value.trim();
+  const txt = [ 'BILL' + (tbl ? ' - ' + tbl : ''), new Date().toLocaleString(), '' ]
+    .concat(bill.map(b => `${b.qty} x ${b.name} (${b.label}) @ ${fmt(b.price)} = ${fmt(b.price * b.qty)}`))
+    .concat(['', 'Subtotal: ' + fmt(t.sub)])
+    .concat(t.disc ? ['Discount ' + num(st.disc) + '%: -' + fmt(t.disc)] : [])
+    .concat(t.tax ? ['Tax ' + num(st.tax) + '%: +' + fmt(t.tax)] : [])
+    .concat(['TOTAL: ' + fmt(t.total)]).join('\n');
+  try { await navigator.clipboard.writeText(txt); toast('Bill copied'); } catch (err) { toast('Copy not allowed here'); }
+});
+let framed = true; try { framed = window.top !== window; } catch(e) {}
+if (framed) $('print').hidden = true;
+$('print').addEventListener('click', () => { try { window.print(); } catch(e) {} });
+
+$('cur').value = st.cur; $('disc').value = st.disc || ''; $('tax').value = st.tax || '';
+renderRows(); all();
+}
+</script>
+</body>
+</html>
