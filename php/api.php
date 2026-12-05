@@ -154,7 +154,7 @@ function accept_qr(int $id, ?int $uid, $target = null): array {
         if ($qo['phone'] !== '' && $o['phone'] === '') q('UPDATE pb_orders SET phone = ? WHERE id = ?', [$qo['phone'], $o['id']]);
     } else {
         [$lines, $subtotal] = price_lines($in);
-        [$sub, $tax, $total] = bill($subtotal, 0, $lines);
+        [$sub, $tax, $total] = bill($subtotal, 0, bill_lines(['parcel' => parcel_charge($qo['kind'], $lines)], $lines));
         [$day, $num] = next_number();
         $key = token(16); $prepaid = $qo['kind'] === 'takeaway';
         q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, distance_m, source, kots, paid, method, payments, paid_at, staff_id, party, created_at, updated_at)
@@ -262,7 +262,7 @@ case 'menu':
          // takeaway is paid online before ordering (no cash on delivery); table orders are paid to the staff, so no payment here
          'upi' => $counter && $s['upi_id'] ? ['id' => $s['upi_id'], 'name' => $s['cafe_name']] : null,
          'ordering' => ['enabled' => $why === '', 'why' => $why, 'confirm' => feature('qr_confirm'), 'prepay' => $counter],
-         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']],
+         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'parcel' => $t['kind'] === 'counter' && parcel_charge('takeaway', [['qty' => 1]]) > 0 ? parcel_cfg() : null,
          'geofence' => ['enabled' => (bool)$s['geofence'], 'radius_m' => (int)$s['radius_m'], 'configured' => $s['lat'] !== null],
          'items' => $items]);
 
@@ -291,7 +291,7 @@ case 'order':   // a guest's QR order waits in "Table orders" until a waiter con
         if (q('SELECT 1 FROM pb_qr_orders WHERE utr = ?', [$utr])->fetchColumn()) fail('This UPI transaction ID was already used for another order.', 409);
     }
     [$lines, $subtotal] = price_lines((array)($b['items'] ?? []), 1, true);
-    [, , $total] = bill($subtotal, 0, $lines);
+    [, , $total] = bill($subtotal, 0, bill_lines(['parcel' => parcel_charge($counter ? 'takeaway' : 'dine_in', $lines)], $lines));
     $key = token(16);
     $dev = preg_match('/^[A-Za-z0-9_-]{8,40}$/', (string)($b['device'] ?? '')) ? (string)$b['device'] : null;   // random id kept on the guest's phone
     q('INSERT INTO pb_qr_orders (okey, client_ref, table_label, kind, customer, phone, items, note, total, utr, distance_m, device, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -438,7 +438,7 @@ case 'me':
     $u = staff(); if (!$u) fail('Please sign in.', 401);
     $s = settings();
     out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(), 'disc_limit' => disc_limit($u['role']), 'fy' => fy_label(), 'aggregators' => aggregators(),
-         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'),
+         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'), 'parcel' => parcel_cfg(),
          'license' => license_state(), 'ui' => ui_public(), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
 
@@ -563,6 +563,17 @@ case 'order_gst':   // GST for this one bill: null = normal (per dish), or a rat
     retotal((int)$o['id']);
     out(staff_order(order_or_404((int)$o['id'])));
 
+case 'order_parcel':   // waive the parcel charge on this bill (customer brought a box …), or put it back
+    $u = require_staff('counter');
+    if ($method !== 'POST') fail('POST only', 405);
+    $o = order_or_404((int)($b['id'] ?? 0));
+    if ($o['paid'] || $o['status'] === 'cancelled') fail('This bill is already closed.', 409);
+    $off = !empty($b['off']);
+    q('UPDATE pb_orders SET parcel_off = ?, updated_at = ? WHERE id = ?', [$off ? 1 : 0, now(), $o['id']]);
+    retotal((int)$o['id']);
+    if ($off) audit('parcel_waived', bill_ref($o), 'Parcel charge removed from ' . $o['table_label'], (float)$o['parcel'], 0);
+    out(staff_order(order_or_404((int)$o['id'])));
+
 case 'order_customer':
     require_staff('waiter');
     $o = order_or_404((int)($b['id'] ?? 0));
@@ -574,7 +585,7 @@ case 'pay':  // settle a bill: optional discount, one or more payments (split bi
     $o = order_or_404((int)($b['id'] ?? 0));
     if ($o['paid'] || $o['status'] === 'cancelled') fail('This order is already closed.', 409);
     $disc = isset($b['discount']) ? (float)$b['discount'] : (float)$o['discount'];
-    [$sub, $tax, $total, $disc, $gstBy] = bill((float)$o['sub'], $disc, json_decode($o['items'], true) ?: [], $o['gst_rate']);
+    [$sub, $tax, $total, $disc, $gstBy] = bill((float)$o['sub'], $disc, bill_lines($o), $o['gst_rate']);
     if ($disc > (float)$o['discount'] + 0.009) disc_check($u, $sub, $disc, $b, bill_ref($o));
     $pays = [];
     $in = isset($b['payments']) ? (array)$b['payments'] : [['method' => (string)($b['method'] ?? ''), 'amount' => $total]];
@@ -1425,6 +1436,12 @@ case 'settings_save':
     if (isset($b['inv_prefix'])) { $v = strtoupper(trim((string)$b['inv_prefix'])); if (!preg_match('/^[A-Z0-9-]{0,12}$/', $v)) fail('Invoice prefix: up to 12 letters, numbers or dashes (e.g. INV or PB-KOCHI)'); $p['inv_prefix'] = $v; }
     if (isset($b['fy_start'])) $p['fy_start'] = max(1, min(12, (int)$b['fy_start']));
     if (isset($b['owner_wa'])) $p['owner_wa'] = clean_phone((string)$b['owner_wa']);
+    if (isset($b['parcel']) && is_array($b['parcel'])) { $x = $b['parcel'];
+        $amt = round((float)($x['amount'] ?? 0), 2); if ($amt < 0 || $amt > 1000) fail('Parcel charge: 0 to 1000.');
+        $label = trim(mb_substr((string)($x['label'] ?? ''), 0, 30));
+        $kinds = array_values(array_intersect((array)($x['kinds'] ?? []), ['takeaway', 'delivery', 'quick', 'online']));
+        if (!empty($x['on']) && !$kinds) fail('Parcel charge: choose at least one order type.');
+        $p['parcel'] = ['on' => !empty($x['on']), 'mode' => ($x['mode'] ?? '') === 'item' ? 'item' : 'bill', 'amount' => $amt, 'label' => $label ?: 'Parcel charge', 'kinds' => $kinds ?: ['takeaway']]; }
     if (isset($b['aggregators']) && is_array($b['aggregators'])) { $p['aggregators'] = [];
         foreach (array_slice($b['aggregators'], 0, 6) as $x) { $n = trim(mb_substr((string)($x['name'] ?? ''), 0, 20)); if ($n === '') continue;
             if (!preg_match('/^[\p{L}\p{N} .&-]{2,20}$/u', $n)) fail('Platform name: 2–20 letters (e.g. Swiggy).');

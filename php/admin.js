@@ -373,6 +373,11 @@
     return { sub, discount, tax, total, by };
   }
   const calc = (sub, discount = 0) => calcLines([{ price: sub, qty: 1 }], discount);
+  // parcel (packing) charge on takeaway bills: same rule as the server's parcel_charge()
+  const parcelFor = (kind, lines, off) => { const p = ME.parcel; if (!p || !p.on || off || !p.kinds.includes(kind) || !lines.length) return 0;
+    return p.mode === 'item' ? Math.round(p.amount * lines.reduce((a, l) => a + l.qty, 0) * 100) / 100 : p.amount; };
+  const pLine = amt => amt > 0 ? [{ id: 0, name: ME.parcel?.label || 'Parcel charge', price: amt, qty: 1, gst: null, charge: true }] : [];
+  const billLines = o => [...(o.items || []), ...pLine(+o.parcel || 0)];   // dishes + parcel charge: what the bill is totalled and printed on
   const gstLabel = by => { const ks = Object.keys(by || {}).sort((a, b) => a - b); return ks.length ? 'GST ' + ks.map(k => k + '%').join(' + ') : 'GST'; };
   // the bill's GST lines: per rate, as CGST + SGST halves (or one GST line)
   const gstRows = (o, split) => { if (!gstOn() || !o.tax) return [];
@@ -431,8 +436,8 @@
   function billHtml(o, over) {
     const c = printCfg('bill', over), b = ME.bill || {}, gst = ME.gst || {};
     const items = c.item_style === 'one_line'
-      ? `<table><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amt</th></tr>${o.items.map(l => `<tr><td>${esc(l.name)}</td><td class="r">${l.qty}</td><td class="r">${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('')}</table>`
-      : `<table>${o.items.map(l => `<tr><td>${esc(l.name)}<br>${l.qty} × ${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('')}</table>`;
+      ? `<table><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amt</th></tr>${billLines(o).map(l => `<tr><td>${esc(l.name)}</td><td class="r">${l.qty}</td><td class="r">${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('')}</table>`
+      : `<table>${billLines(o).map(l => `<tr><td>${esc(l.name)}<br>${l.qty} × ${money2(l.price)}</td><td class="r">${money2(l.qty * l.price)}</td></tr>`).join('')}</table>`;
     const tax = gstRows(o, c.gst_split).map(([l, v]) => `<tr><td>${l}</td><td class="r">${money2(v)}</td></tr>`).join('');
     const parts = {
       logo: b.logo ? `<img class="logo" src="${location.href.replace(/admin\.php.*$/, '') + esc(b.logo)}" alt="">` : '',
@@ -501,8 +506,8 @@
       info: () => { T.raw(ESC.left).pair('Bill #' + o.number, fmtDate(o.created_at)).pair(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table + (o.party > 1 ? ' G' + o.party : '') : ''), o.paid ? 'PAID' : 'UNPAID'); if (o.inv_no) T.ln('Invoice No: ' + o.inv_no); else if (o.offline) T.ln('OFFLINE BILL - invoice no. when synced'); if (o.part) T.raw(ESC.bold(true)).ln('Split bill: ' + o.part).raw(ESC.bold(false)); },
       customer: () => { if (!(o.customer || o.phone)) return false; T.raw(ESC.left).ln([o.customer, o.phone].filter(Boolean).join(' ')); },
       items: () => { T.raw(ESC.left);
-        if (pc.item_style === 'one_line') { T.pair('Item', 'Qty      Amt'); o.items.forEach(l => T.pair(l.name, String(l.qty).padStart(3) + ' ' + m2(l.qty * l.price).padStart(Math.max(8, T.cols > 40 ? 10 : 8)))); }
-        else o.items.forEach(l => { T.wrap(l.name).forEach(x => T.ln(x)); T.pair('  ' + l.qty + ' x ' + m2(l.price), m2(l.qty * l.price)); }); },
+        if (pc.item_style === 'one_line') { T.pair('Item', 'Qty      Amt'); billLines(o).forEach(l => T.pair(l.name, String(l.qty).padStart(3) + ' ' + m2(l.qty * l.price).padStart(Math.max(8, T.cols > 40 ? 10 : 8)))); }
+        else billLines(o).forEach(l => { T.wrap(l.name).forEach(x => T.ln(x)); T.pair('  ' + l.qty + ' x ' + m2(l.price), m2(l.qty * l.price)); }); },
       totals: () => { T.raw(ESC.left).pair('Subtotal', m2(o.sub)); if (o.discount) T.pair('Discount', '-' + m2(o.discount));
         gstRows(o, pc.gst_split).forEach(([l, v]) => T.pair(l, m2(v)));
         T.raw(ESC.bold(true)).raw(ESC.size(0x01)).pair('TOTAL', m2(o.total)).raw(ESC.size(0)).raw(ESC.bold(false)); if (gst.mode === 'inclusive' && o.tax) T.ln('(prices include GST)'); },
@@ -639,7 +644,7 @@
   }
 
   function waLink(o) {
-    const text = `${ME.cafe}\nBill #${o.number}${o.inv_no ? ' · Invoice ' + o.inv_no : ''} · ${fmtDate(o.created_at)}\n` + o.items.map(l => `${l.qty} × ${l.name} — ${money2(l.qty * l.price)}`).join('\n') +
+    const text = `${ME.cafe}\nBill #${o.number}${o.inv_no ? ' · Invoice ' + o.inv_no : ''} · ${fmtDate(o.created_at)}\n` + billLines(o).map(l => `${l.qty} × ${l.name} — ${money2(l.qty * l.price)}`).join('\n') +
       `\n${o.discount ? `Discount: −${money2(o.discount)}\n` : ''}GST: ${money2(o.tax)}\nTotal: ${money2(o.total)}${o.paid ? ' (paid)' : ''}` +
       (!o.paid && ME.upi_id ? `\nPay by UPI: ${ME.upi_id}` : '') + `\n${ME.bill?.footer || 'Thank you!'}`;
     return `https://wa.me/${o.phone ? '91' + o.phone : ''}?text=${encodeURIComponent(text)}`;
@@ -876,8 +881,9 @@
       const newLines = [...S.cart].map(([id, v]) => cartLine(id, v));
       const sub = sent.reduce((s, l) => s + l.price * l.qty, 0) + newLines.reduce((s, l) => s + l.price * l.qty, 0);
       const disc = S.discType === 'pct' ? Math.round(sub * Math.min(100, S.discVal) / 100 * 100) / 100 : Math.min(S.discVal, sub);
-      const gr = o ? o.gst_rate : S.gstRate;
-      const c = calcLines([...sent, ...newLines], disc, gr);
+      const gr = o ? o.gst_rate : S.gstRate, pk = o ? o.kind : S.kind;
+      const pFull = parcelFor(pk, [...sent, ...newLines]), pAmt = o?.parcel_off ? 0 : pFull;
+      const c = calcLines([...sent, ...newLines, ...pLine(pAmt)], disc, gr);
       $('#ticket').innerHTML = `
         <div id="runbar"></div>
         ${S.last ? `<div class="lastbill"><span>✓ Bill #${S.last.order.number} paid · <b>${money2(S.last.order.total)}</b>${S.last.change ? ` · give back <b>${money2(S.last.change)}</b>` : ''}</span><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-lastp>${icon('print')} Print again</button>${S.last.order.phone ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(waLink(S.last.order))}">WhatsApp</a>` : ''}<button class="btn sm ghost" data-lastx aria-label="Hide">✕</button></span></div>` : ''}
@@ -895,6 +901,7 @@
         <div class="lines">
           ${sent.map((l, idx) => `<div class="line sent"><div><div class="nm">${esc(l.name)}</div><div class="sub">${o.kind === 'quick' ? '' : `KOT ${l.kot || 1} · `}${money(l.price)} each</div></div>${canPay ? `<button class="ldel" data-sdel="${idx}" title="Remove from the bill" aria-label="Remove ${esc(l.name)}">${icon('trash')}</button>` : '<span></span>'}<span class="step"><button data-sq="${idx}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-sq="${idx}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
           ${newLines.map(l => `<div class="line"><div><div class="nm">${esc(l.name)} <span class="chip new">new</span></div><div class="sub">${money(l.price)} each${l.note ? ' · ' + esc(l.note) : ''} · <a href="#" data-note="${l.id}">${l.note ? 'edit note' : 'add note'}</a></div></div><button class="ldel" data-ndel="${l.id}" title="Remove" aria-label="Remove ${esc(l.name)}">${icon('trash')}</button><span class="step"><button data-nq="${l.id}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-nq="${l.id}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
+          ${pFull ? `<div class="line parcel${pAmt ? '' : ' off'}"><div><div class="nm">📦 ${esc(ME.parcel.label)}</div><div class="sub">${pAmt ? (ME.parcel.mode === 'item' ? `${money2(ME.parcel.amount)} × ${pFull / ME.parcel.amount} item(s)` : 'per bill') : 'removed from this bill'}${o && canPay ? ` · <a href="#" data-parcel="${pAmt ? 1 : 0}">${pAmt ? 'remove' : 'add back'}</a>` : ''}</div></div><span></span><span></span><b class="num">${pAmt ? money(pAmt) : '—'}</b></div>` : ''}
           ${!sent.length && !newLines.length ? '<div class="empty">Tap dishes to add them to the bill.</div>' : ''}
         </div>
         ${canPay && gstOn() && !simple() ? `<label class="row" style="grid-auto-flow:column;justify-content:start;gap:8px">GST for this bill<select id="pgst" style="width:auto">${[['', 'Normal (as per menu)'], ['0', 'No GST'], ['5', '5%'], ['12', '12%'], ['18', '18%'], ['28', '28%']].map(([v, l]) => `<option value="${v}" ${String(gr ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
@@ -905,7 +912,7 @@
           : canPay ? `<div class="g2"><button class="btn violet lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send KOT</button><button class="btn primary lg" id="payBtn" ${sent.length || newLines.length ? '' : 'disabled'}>Settle ${money(c.total)}</button></div>`
           : `<button class="btn primary lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send to kitchen (KOT)</button><p class="hint" style="margin:0">The cashier settles the bill.</p>`}
         <div class="row">${o ? `<button class="btn sm" id="pPrint">${icon('print')} Print bill</button>${o.kind === 'quick' ? '' : `<button class="btn sm" id="pKot">${icon('print')} Reprint KOT</button>`}` : ''}<button class="btn sm ghost" id="pClear">${o ? 'Start a new bill' : 'Clear'}</button>${canPay && prn().bill.drawer && prn().bill.mode !== 'browser' ? `<button class="btn sm ghost" id="pDrawer" title="Open the cash drawer (no sale)">💰 Drawer</button>` : ''}${canPay && cdChan && innerWidth > 900 ? `<button class="btn sm ghost" id="pCd" title="Open the customer-facing screen (drag it to the second monitor)">🖥 Customer display</button>` : ''}</div>`;
-      if (canPay) cdSend(!o && !S.cart.size ? { t: 'idle' } : { t: 'bill', lines: [...sent, ...newLines].map(l => ({ name: l.name, qty: l.qty, amt: Math.round(l.price * l.qty * 100) / 100 })), sub: c.sub, discount: c.discount, tax: c.tax, total: c.total });
+      if (canPay) cdSend(!o && !S.cart.size ? { t: 'idle' } : { t: 'bill', lines: [...sent, ...newLines, ...pLine(pAmt)].map(l => ({ name: l.name, qty: l.qty, amt: Math.round(l.price * l.qty * 100) / 100 })), sub: c.sub, discount: c.discount, tax: c.tax, total: c.total });
       S._disc = disc; drawRun();
       const n = sent.length + newLines.reduce((a, l) => a + l.qty, 0), jb = $('#jumpBill');
       if (jb) { jb.hidden = !n; jb.innerHTML = `<span>${newLines.length ? newLines.reduce((a, l) => a + l.qty, 0) + ' new item(s)' : 'Bill #' + (o?.number || '')}</span><span>${money2(c.total)} · View bill ↓</span>`; }
@@ -923,7 +930,7 @@
     // the server can't be reached: take the payment, print the bill, keep it on this device and send it when the server is back
     function offlineBill() {
       const lines = [...S.cart].map(([id, v]) => { const l = cartLine(id, v); return { id, name: l.name, price: l.price, qty: l.qty, note: v.note || '', gst: l.gst ?? null, kot: 1 }; });
-      const disc = S._disc || 0, c = calcLines(lines, disc, S.gstRate), PM = UI().pay_methods || ['Cash', 'UPI', 'Card'];
+      const pAmt = parcelFor(S.kind, lines), disc = S._disc || 0, c = calcLines([...lines, ...pLine(pAmt)], disc, S.gstRate), PM = UI().pay_methods || ['Cash', 'UPI', 'Card'];
       let mode = PM.includes('Cash') ? 'Cash' : PM[0];
       const m = modal(`<h2>Server not reachable</h2><p class="banner warn" style="margin:0">The internet or the server is down. Take this bill <b>offline</b>: it prints now, is kept on this device, and is sent to the server by itself when the connection is back (the invoice number is given then).</p>
         <div class="totals"><div class="grand"><span>To collect</span><span class="num">${money2(c.total)}</span></div></div>
@@ -937,7 +944,7 @@
         const body = { kind: S.kind, table: S.table, platform: S.platform, ext_ref: S.ext || '', items: [...S.cart].map(([id, v]) => ({ id, qty: v.qty, note: v.note || '', weight: v.weight })), phone: $('#pphone')?.value || '', customer: $('#pname')?.value || '',
           note: [S.note, `Offline bill ${num} · ${fmtDate(at)}`].filter(Boolean).join(' · '), gst_rate: S.gstRate, client_ref: ref, offline_at: at };
         store.set('pb.offq', [...offQ(), { ref, at, num, total: c.total, body, pay: { discount: disc, payments } }]);
-        const o = { number: num, items: lines, sub: c.sub, discount: c.discount, tax: c.tax, total: c.total, gst_info: c.by, paid: true, payments, created_at: at, kind: S.kind, table: S.table, party: 1, customer: body.customer, phone: body.phone, offline: true };
+        const o = { number: num, items: lines, parcel: pAmt, sub: c.sub, discount: c.discount, tax: c.tax, total: c.total, gst_info: c.by, paid: true, payments, created_at: at, kind: S.kind, table: S.table, party: 1, customer: body.customer, phone: body.phone, offline: true };
         m.close(); printBill(o, { auto: true }); toast(`Offline bill ${num} saved on this device · ${money2(c.total)}`, 'ok');
         openPos({ kind: S.kind === 'dine_in' ? 'dine_in' : S.kind });
       };
@@ -1004,6 +1011,9 @@
       if (t.closest('[data-lastp]')) { printBill(S.last.order); return; }
       if (t.closest('[data-lastx]')) { S.last = null; drawTicket(); return; }
       const nd = t.closest('[data-ndel]'); if (nd) { S.cart.delete(Number(nd.dataset.ndel)); drawTiles(); drawTicket(); return; }
+      const pc = t.closest('[data-parcel]'); if (pc) { e.preventDefault(); const off = pc.dataset.parcel === '1';
+        if (off && !confirm(`Remove the ${ME.parcel.label.toLowerCase()} from bill #${S.order.number}?`)) return;
+        S.order = await api('order_parcel', { id: S.order.id, off }); drawTicket(); toast(off ? 'Parcel charge removed' : 'Parcel charge added back'); return; }
       const sd = t.closest('[data-sdel]'); if (sd) { const idx = Number(sd.dataset.sdel), l = S.order.items[idx]; if (!confirm(`Remove ${l.qty} × ${l.name} from bill #${S.order.number}?`)) return;
         S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: 0 } }); printVoid(S.order, S.order.voided); ITEMS = await api('items'); drawTiles(); drawTicket(); toast('Item removed from the bill'); return; }
       const add = t.closest('[data-add]'); if (add) { addItem(Number(add.dataset.add)); return; }
@@ -1056,7 +1066,7 @@
     const label = i => (names[i] || '').trim() || `Person ${i + 1}`;
     // each person's share of the bill (discount and GST shared in proportion)
     const shares = () => {
-      const c = calcLines(o.items, disc, o.gst_rate), cents = Math.round(c.total * 100);
+      const c = calcLines(billLines(o), disc, o.gst_rate), cents = Math.round(c.total * 100);
       let base;
       if (by === 'equal') base = Array.from({ length: people }, () => 1);
       else { base = Array(people).fill(0); units.forEach(u => { const a = assign[u.key]; if (a != null && a < people) base[a] += u.price; }); }
@@ -1071,14 +1081,14 @@
     const slip = (i, paid) => { const { c, out, base, sum } = shares(), r = c.total ? out[i] / c.total : 0;
       const items = by === 'items' ? Object.values(units.filter(u => assign[u.key] === i).reduce((acc, u) => { (acc[u.li] = acc[u.li] || { ...o.items[u.li], qty: 0 }).qty++; return acc; }, {}))
         : [{ name: `Equal share of bill #${o.number} (${people} people)`, qty: 1, price: Math.round(c.sub / people * 100) / 100 }];
-      return { ...o, items, sub: Math.round(c.sub * r * 100) / 100, discount: Math.round(c.discount * r * 100) / 100, tax: Math.round(c.tax * r * 100) / 100, total: out[i], paid,
+      return { ...o, items, sub: Math.round(c.sub * r * 100) / 100, discount: Math.round(c.discount * r * 100) / 100, tax: Math.round(c.tax * r * 100) / 100, total: out[i], paid, parcel: 0,
         gst_info: Object.fromEntries(Object.entries(c.by).map(([k, v]) => [k, Math.round(v * r * 100) / 100])), part: `${label(i)} · ${i + 1} of ${people}`, payments: paid ? [{ method: pm[i] || defM, amount: out[i] }] : [] }; };
     // Credit (Khata): the bill goes on the customer's account, so we need who they are
     const crBox = () => `<div class="crbox"><b>On credit (Khata)</b><div class="g2"><label>Customer phone<input id="crP" inputmode="tel" maxlength="14" value="${esc(crPhone)}"></label><label>Name<input id="crN" maxlength="80" value="${esc(crName)}"></label></div><div class="hint" id="crDue"></div></div>`;
     const crLook = async () => { const ph = (crPhone || '').replace(/\D/g, ''); const h = $('#crDue', m.el); if (!h) return; if (ph.length < 10) { h.textContent = ''; return; }
       try { const [cu] = await api('customers', null, { query: '&q=' + ph }); h.textContent = cu ? `${cu.name || 'Customer'} already owes ${money2(cu.due || 0)}` : 'New customer: a Khata account is opened for them.'; if (cu && !crName) { crName = cu.name; $('#crN', m.el).value = cu.name; } } catch { /* ignore */ } };
     const draw = () => {
-      const c = calcLines(o.items, disc, o.gst_rate);
+      const c = calcLines(billLines(o), disc, o.gst_rate);
       const head = `<div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}${gstOn() && c.tax ? `<div class="muted"><span>${gstLabel(c.by)}</span><span class="num">${money2(c.tax)}</span></div>` : ''}<div class="grand"><span>To collect</span><span class="num">${money2(c.total)}</span></div></div>
         <div class="seg pay-how" role="tablist">${[['one', 'One payment'], ['methods', 'Split by method'], ['people', 'Split per person']].map(([k, l]) => `<button data-how="${k}" class="${how === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       let body = '';
@@ -1115,7 +1125,7 @@
       const pmb = t.closest('[data-pm]'); if (pmb) { pm[Number(pmb.dataset.pm)] = pmb.dataset.k; draw(); return; }
       const sl = t.closest('[data-slip]'); if (sl) { printBill(slip(Number(sl.dataset.slip), false)); return; }
       if (t.id === 'confirmPay') {
-        const c = calcLines(o.items, disc, o.gst_rate);
+        const c = calcLines(billLines(o), disc, o.gst_rate);
         let payments;
         if (how === 'methods') payments = $$('[data-split]', m.el).map(i => ({ method: i.dataset.split, amount: Number(i.value) || 0 })).filter(p => p.amount > 0);
         else if (how === 'people') { const { out } = shares(); payments = out.map((a, i) => ({ method: pm[i] || defM, amount: a, person: label(i) })).filter(p => p.amount > 0); }
@@ -1142,7 +1152,7 @@
       }
     }));
     m.el.addEventListener('input', e => {
-      const c = calcLines(o.items, disc, o.gst_rate);
+      const c = calcLines(billLines(o), disc, o.gst_rate);
       if (e.target.id === 'tendered') $('#change', m.el).textContent = money2(Math.max(0, (Number(e.target.value) || 0) - c.total));
       if (e.target.dataset.split) { const s2 = $$('[data-split]', m.el).reduce((a, i) => a + (Number(i.value) || 0), 0); $('#splitHint', m.el).textContent = s2 >= c.total - 0.009 ? `Covered ✓ ${s2 > c.total ? '· change ' + money2(s2 - c.total) : ''}` : `Remaining: ${money2(c.total - s2)}`; }
       if (e.target.dataset.name != null) names[Number(e.target.dataset.name)] = e.target.value;
@@ -1966,6 +1976,11 @@
               <label>UPI ID (for payment QR)<input id="supi" value="${esc(s.upi_id)}" placeholder="yourcafe@okaxis"></label><label>Loyalty points per ₹100<input id="sloy" type="number" min="0" max="100" value="${s.loyalty_per_100}"></label>
               <label>GSTIN (printed on bill)<input id="sgstin" maxlength="20" value="${esc(s.gstin)}"></label><label>Phone (printed on bill)<input id="sphone" maxlength="20" value="${esc(s.phone)}"></label></div>
             <label>Address (printed on bill)<input id="saddr" maxlength="200" value="${esc(s.address)}"></label><label>Bill footer<input id="sfoot" maxlength="120" value="${esc(s.bill_footer)}"></label>
+            <h3 style="margin:6px 0 0;font-size:14px">Parcel charge (packing)</h3>
+            ${(() => { const p = s.parcel || {}, k = p.kinds || ['takeaway']; return `<label class="row" style="grid-auto-flow:column;justify-content:start;gap:8px"><input type="checkbox" id="spOn" ${p.on ? 'checked' : ''}> Add a parcel charge to takeaway bills</label>
+            <div class="g2"><label>Charge (${esc(ME.currency || '₹')})<input id="spAmt" type="number" min="0" max="1000" step="any" value="${p.amount ?? 10}"></label><label>Charged<select id="spMode"><option value="bill" ${p.mode !== 'item' ? 'selected' : ''}>Once per bill</option><option value="item" ${p.mode === 'item' ? 'selected' : ''}>Per item (× quantity)</option></select></label></div>
+            <div class="g2"><label>Name on the bill<input id="spLbl" maxlength="30" value="${esc(p.label || 'Parcel charge')}"></label><div><div class="hint">Charge it on</div><div class="row" style="gap:12px">${[['takeaway', 'Takeaway'], ['delivery', 'Delivery'], ['quick', 'Quick bills'], ['online', 'Online (Swiggy …)']].map(([v, l]) => `<label class="row" style="grid-auto-flow:column;gap:4px;font-weight:500"><input type="checkbox" data-pk="${v}" ${k.includes(v) ? 'checked' : ''}> ${l}</label>`).join('')}</div></div></div>
+            <p class="hint" style="margin:0">GST is added at the bill's normal rate. It never goes to the kitchen. The cashier can remove it from one bill (e.g. the customer brought their own box).</p>`; })()}
             <h3 style="margin:6px 0 0;font-size:14px">Invoice numbers</h3>
             <div class="g2"><label>Invoice prefix<input id="sinv" maxlength="12" value="${esc(s.inv_prefix ?? 'INV')}" placeholder="INV"></label><label>Financial year starts in<select id="sfy">${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((mn, i) => `<option value="${i + 1}" ${Number(s.fy_start ?? 4) === i + 1 ? 'selected' : ''}>${mn}</option>`).join('')}</select></label></div>
             <p class="hint" style="margin:0">Every paid bill gets the next number of the financial year, with no gaps: <b id="invEx"></b>. Numbering starts again at 00001 each new year.</p>
@@ -2017,6 +2032,7 @@
         await api('settings_save', { lat: $('#slat').value, lng: $('#slng').value, radius_m: $('#srad').value, tolerance_m: $('#stol').value, max_accuracy_m: $('#smax').value, late_min: $('#slate').value, geofence: $('#sgeo').checked, clock_geo: $('#scgeo').checked, clock_radius_m: $('#scrad').value,
           gst: $('#sgst').value, gst_on: $('#sgston').checked, gst_mode: $('#smode').value, upi_id: $('#supi').value, loyalty_per_100: $('#sloy').value, gstin: $('#sgstin').value, phone: $('#sphone').value, address: $('#saddr').value, bill_footer: $('#sfoot').value,
           aggregators: $$('[data-agn]').map(x => ({ name: x.value.trim(), commission: Number($(`[data-agc="${x.dataset.agn}"]`).value) || 0 })).filter(a => a.name),
+          parcel: { on: $('#spOn').checked, amount: Number($('#spAmt').value) || 0, mode: $('#spMode').value, label: $('#spLbl').value, kinds: $$('[data-pk]').filter(x => x.checked).map(x => x.dataset.pk) },
           inv_prefix: $('#sinv').value, owner_wa: $('#sowa').value, fy_start: Number($('#sfy').value), disc_limits: { cashier: Number($('#sdc').value), waiter: Number($('#sdw').value) },
           cafe_name: $('#sname').value, title: $('#stitle').value, accent: $('#saccent').value, welcome: $('#swel').value, tagline: $('#stag').value, instagram: $('#sig').value });
         ME = await api('me'); $('#cafeName').textContent = ME.cafe; toast('Setup saved', 'ok');

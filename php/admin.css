@@ -609,3 +609,7 @@ body.kiosk .tokens { min-height: 100vh; padding: 20px 28px; }
 .tcard .resv { font-size: 12px; color: var(--violet, #7c3aed); font-weight: 600; margin-top: 2px; }
 table.heat { border-collapse: separate; border-spacing: 3px; } table.heat th { font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; padding: 2px; border: 0; }
 table.heat td { text-align: center; font-size: 11px; min-width: 26px; height: 26px; padding: 0; border-radius: 6px; border: 0; background: color-mix(in srgb, var(--violet, #2563eb) calc(var(--a) * 100%), var(--bg)); color: var(--ink); }
+
+/* 4.5 parcel charge line */
+.line.parcel .nm { color: var(--muted); }
+.line.parcel.off .nm, .line.parcel.off .num { text-decoration: line-through; opacity: .6; }

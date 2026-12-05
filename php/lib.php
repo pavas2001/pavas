@@ -33,6 +33,8 @@ const PB_DEFAULTS = [
     'inv_prefix' => 'INV', 'fy_start' => 4,   // invoice numbers run in a financial year (April–March in India): INV/26-27/00001
     'disc_limits' => ['cashier' => 10, 'waiter' => 0],
     'owner_wa' => '',   // owner's WhatsApp number for the daily summary
+    // packing charge on takeaway bills: per bill, or per item (each dish counted by quantity)
+    'parcel' => ['on' => false, 'mode' => 'bill', 'amount' => 10, 'label' => 'Parcel charge', 'kinds' => ['takeaway']],
     'aggregators' => [['name' => 'Swiggy', 'commission' => 25], ['name' => 'Zomato', 'commission' => 25]],   // online platforms and the commission (%) each keeps   // highest discount (%) each role may give without a manager; admin has no limit
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
@@ -136,13 +138,14 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 18) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 19) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['barcode' => 'VARCHAR(40) NULL', 'sold_by' => "VARCHAR(8) NOT NULL DEFAULT 'unit'", 'qr_state' => "VARCHAR(8) NOT NULL DEFAULT 'on'", 'stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
             'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL', 'floor_id' => 'INT NULL'],
             'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1', 'gst_rate' => 'DECIMAL(5,2) NULL', 'gst_info' => 'TEXT NULL',
-                            'inv_no' => 'VARCHAR(40) NULL UNIQUE', 'inv_fy' => 'VARCHAR(8) NULL', 'inv_seq' => 'INT NULL', 'voids' => 'TEXT NULL', 'client_ref' => 'VARCHAR(64) NULL UNIQUE', 'platform' => 'VARCHAR(20) NULL', 'ext_ref' => 'VARCHAR(40) NULL'],
+                            'inv_no' => 'VARCHAR(40) NULL UNIQUE', 'inv_fy' => 'VARCHAR(8) NULL', 'inv_seq' => 'INT NULL', 'voids' => 'TEXT NULL', 'client_ref' => 'VARCHAR(64) NULL UNIQUE', 'platform' => 'VARCHAR(20) NULL', 'ext_ref' => 'VARCHAR(40) NULL',
+                            'parcel' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'parcel_off' => 'TINYINT(1) NOT NULL DEFAULT 0'],
             'pb_customers' => ['due' => 'DECIMAL(12,2) NOT NULL DEFAULT 0'],
             'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL'], 'pb_staff' => ['pin_hash' => 'VARCHAR(255) NULL'],
             'pb_shifts' => ['in_dist' => 'INT NULL', 'out_dist' => 'INT NULL']];
@@ -152,7 +155,7 @@ function migrate(): void {
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
-    save_settings(['schema_v' => 18]);
+    save_settings(['schema_v' => 19]);
 }
 
 // ---------- settings ----------
@@ -308,10 +311,28 @@ function bill(float $sub, float $discount = 0, ?array $lines = null, $orderRate 
     $total = $s['gst_mode'] === 'inclusive' ? round($sub - $discount, 2) : round($sub - $discount + $tax, 2);
     return [$sub, $tax, $total, $discount, $byRate];
 }
+/** Parcel (packing) settings, checked: on, mode bill|item, amount, label, kinds. */
+function parcel_cfg(): array {
+    $p = settings()['parcel'] ?? []; $p = is_array($p) ? $p : [];
+    return ['on' => (bool)($p['on'] ?? false), 'mode' => ($p['mode'] ?? 'bill') === 'item' ? 'item' : 'bill', 'amount' => max(0, round((float)($p['amount'] ?? 0), 2)),
+            'label' => trim((string)($p['label'] ?? '')) ?: 'Parcel charge', 'kinds' => array_values(array_intersect((array)($p['kinds'] ?? ['takeaway']), ['takeaway', 'delivery', 'quick', 'online']))];
+}
+/** The parcel charge a bill of this kind carries for these dishes (0 when off or not a parcel kind). */
+function parcel_charge(string $kind, array $lines): float {
+    $p = parcel_cfg(); if (!$p['on'] || !in_array($kind, $p['kinds'], true) || !$lines) return 0.0;
+    return $p['mode'] === 'item' ? round($p['amount'] * array_sum(array_map(fn($l) => (int)$l['qty'], $lines)), 2) : $p['amount'];
+}
+/** The lines a bill is totalled on: its dishes plus the parcel charge (taxed at the bill's normal rate). */
+function bill_lines(array $o, ?array $items = null): array {
+    $items = $items ?? (json_decode($o['items'], true) ?: []);
+    $amt = (float)($o['parcel'] ?? 0);
+    return $amt > 0 ? array_merge($items, [['id' => 0, 'name' => parcel_cfg()['label'], 'price' => $amt, 'qty' => 1, 'gst' => null, 'charge' => true]]) : $items;
+}
 /** Recalculate a saved bill's totals and GST breakdown from its items (after any change to it). */
 function retotal(int $id): void {
     $o = q('SELECT * FROM pb_orders WHERE id = ?', [$id])->fetch(); if (!$o) return;
-    [$sub, $tax, $total, $disc, $by] = bill(0, (float)$o['discount'], json_decode($o['items'], true) ?: [], $o['gst_rate']);
+    if (!$o['paid']) { $o['parcel'] = $o['parcel_off'] ? 0 : parcel_charge($o['kind'], json_decode($o['items'], true) ?: []); q('UPDATE pb_orders SET parcel = ? WHERE id = ?', [$o['parcel'], $id]); }
+    [$sub, $tax, $total, $disc, $by] = bill(0, (float)$o['discount'], bill_lines($o), $o['gst_rate']);
     q('UPDATE pb_orders SET sub = ?, tax = ?, total = ?, discount = ?, gst_info = ? WHERE id = ?', [$sub, $tax, $total, $disc, json_encode((object)$by), $id]);
 }
 /** Price cart lines from the database (never from the browser). Returns [lines, subtotal]. */
@@ -395,7 +416,8 @@ function staff_order(array $o): array {
             'source' => $o['source'], 'customer' => $o['customer'], 'phone' => $o['phone'] ?? '', 'kot' => (int)($o['kot'] ?? 1),
             'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'party' => (int)($o['party'] ?? 1), 'gst_rate' => isset($o['gst_rate']) && $o['gst_rate'] !== null ? (float)$o['gst_rate'] : null,
             'gst_info' => !empty($o['gst_info']) ? (json_decode($o['gst_info'], true) ?: null) : null, 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
-            'kots' => (object)kot_map($o), 'inv_no' => $o['inv_no'] ?? null, 'platform' => $o['platform'] ?? null, 'ext_ref' => $o['ext_ref'] ?? null, 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
+            'kots' => (object)kot_map($o), 'inv_no' => $o['inv_no'] ?? null, 'platform' => $o['platform'] ?? null, 'ext_ref' => $o['ext_ref'] ?? null,
+            'parcel' => (float)($o['parcel'] ?? 0), 'parcel_off' => (bool)($o['parcel_off'] ?? false), 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
 }
 
 // ---------- invoice numbers (financial year) ----------
