@@ -64,6 +64,13 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 .ed input{min-height:40px;padding:6px 8px}
 @media(max-width:520px){.ed{grid-template-columns:repeat(3,minmax(0,1fr)) 112px}.ed .nm{grid-column:1/-1}}
 .hint{color:var(--mut);font-size:13px}
+.calc{border:2px solid var(--red);border-radius:14px;padding:14px;margin:0 0 18px;background:var(--soft)}
+.calc .in{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.calc .in input{flex:1 1 140px}
+.calc .out{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.calc .out div{background:var(--card);border-radius:10px;padding:8px;text-align:center}
+.calc .out small{display:block;color:var(--mut);font-size:13px}
+.calc .out b{font-family:Sora,Inter,sans-serif;font-size:clamp(18px,3vw,24px);white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -78,11 +85,21 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 </header>
 <main>
   <section class="menu">
+    <div class="calc">
+      <h2>Rate calculator</h2>
+      <div class="in">
+        <select id="cfrom" aria-label="Price you know"><option value="qtr">Quarter price</option><option value="half">Half price</option><option value="full">Full price</option></select>
+        <input id="cval" type="number" min="0" inputmode="numeric" placeholder="e.g. 1300" aria-label="Price">
+        <button class="pri" id="cadd">Add as dish</button>
+      </div>
+      <div class="out" id="cout"></div>
+      <p class="hint" style="margin:8px 0 0">Uses the 4000 / 2200 / 1300 ratio: Full = Quarter × 40/13, Half = Quarter × 22/13, rounded to the nearest 10.</p>
+    </div>
     <div class="row"><h2>Menu</h2><input class="search" id="q" type="search" placeholder="Search dish" aria-label="Search dish"></div>
     <div class="items" id="items"></div>
     <details id="edit">
       <summary>Edit dishes and prices</summary>
-      <p class="hint">Type a Full price and press “Auto” to fill Half (55%) and Quarter (32.5%), the same ratio as 4000 / 2200 / 1300. You can still type any price by hand.</p>
+      <p class="hint">Type any one price (Full, Half or Quarter) and press “Auto”: the other two are filled from it at the 4000 / 2200 / 1300 ratio. You can still type any price by hand.</p>
       <div class="ed hint"><span class="nm">Dish</span><span>Full</span><span>Half</span><span>Quarter</span><span></span></div>
       <div id="rows"></div>
       <div class="acts"><button id="add">Add dish</button><button id="reset" class="ghost">Restore default menu</button></div>
@@ -107,6 +124,10 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 const P = [['full','Full'],['half','Half'],['qtr','Quarter']];
 const DEF = { cur:'Rs', items:[{name:'Hotel special',full:4000,half:2200,qtr:1300}], tax:0, disc:0 };
 const KEY = 'portion-pricing-v1';
+const R = { full: 4000, half: 2200, qtr: 1300 };
+const r10 = n => Math.round(n / 10) * 10;
+const fromPrice = (k, v) => { const f = v / R[k]; return { full: k === 'full' ? v : r10(R.full * f), half: k === 'half' ? v : r10(R.half * f), qtr: k === 'qtr' ? v : r10(R.qtr * f) }; };
+const lastEdited = {};
 let st, bill = [];
 try { st = JSON.parse(localStorage.getItem(KEY)) || null; } catch(e) { st = null; }
 if (!st || !Array.isArray(st.items)) st = JSON.parse(JSON.stringify(DEF));
@@ -132,7 +153,7 @@ function renderRows() {
   $('rows').innerHTML = st.items.map((it, i) => `<div class="ed" data-i="${i}">
     <input class="nm" data-f="name" value="${esc(it.name)}" aria-label="Dish name">
     ${P.map(([k, l]) => `<input data-f="${k}" type="number" min="0" inputmode="numeric" value="${esc(it[k])}" aria-label="${l} price">`).join('')}
-    <span style="display:flex;gap:4px"><button data-auto="${i}" title="Fill Half and Quarter from Full">Auto</button><button data-del="${i}" class="ghost" aria-label="Delete dish">✕</button></span></div>`).join('');
+    <span style="display:flex;gap:4px"><button data-auto="${i}" title="Fill the other two prices from the one you typed">Auto</button><button data-del="${i}" class="ghost" aria-label="Delete dish">✕</button></span></div>`).join('');
 }
 function renderBill() {
   const tb = $('lines');
@@ -168,11 +189,12 @@ $('rows').addEventListener('input', e => {
   const row = e.target.closest('.ed'); if (!row) return;
   const it = st.items[+row.dataset.i], f = e.target.dataset.f;
   it[f] = f === 'name' ? e.target.value : num(e.target.value);
+  if (f !== 'name') lastEdited[row.dataset.i] = f;
   save(); renderRates(); renderMenu();
 });
 $('rows').addEventListener('click', e => {
   const a = e.target.closest('button[data-auto]'), d = e.target.closest('button[data-del]');
-  if (a) { const it = st.items[+a.dataset.auto]; it.half = Math.round(it.full * 0.55 / 10) * 10; it.qtr = Math.round(it.full * 0.325 / 10) * 10; }
+  if (a) { const i = +a.dataset.auto, it = st.items[i], k = lastEdited[i] || 'full'; Object.assign(it, fromPrice(k, num(it[k]))); }
   else if (d) { st.items.splice(+d.dataset.del, 1); }
   else return;
   save(); renderRows(); all();
@@ -187,6 +209,18 @@ $('cur').addEventListener('input', e => { st.cur = e.target.value; save(); all()
 $('disc').addEventListener('input', e => { st.disc = num(e.target.value); save(); renderBill(); });
 $('tax').addEventListener('input', e => { st.tax = num(e.target.value); save(); renderBill(); });
 $('q').addEventListener('input', renderMenu);
+function calc() {
+  const k = $('cfrom').value, v = num($('cval').value), o = fromPrice(k, v);
+  $('cout').innerHTML = P.map(([pk, l]) => `<div><small>${l}</small><b>${v ? esc(fmt(o[pk])) : '—'}</b></div>`).join('');
+  return v ? o : null;
+}
+$('cfrom').addEventListener('change', calc);
+$('cval').addEventListener('input', calc);
+$('cadd').addEventListener('click', () => {
+  const o = calc(); if (!o) return toast('Enter a price first');
+  st.items.push(Object.assign({ name: 'New dish' }, o)); save(); renderRows(); all();
+  $('edit').open = true; const ins = $('rows').querySelectorAll('.nm'); ins[ins.length - 1].select(); toast('Dish added: type its name');
+});
 $('clear').addEventListener('click', () => { bill = []; $('tbl').value = ''; renderBill(); toast('New bill'); });
 $('copy').addEventListener('click', async () => {
   if (!bill.length) return toast('The bill is empty');
@@ -204,7 +238,7 @@ if (framed) $('print').hidden = true;
 $('print').addEventListener('click', () => { try { window.print(); } catch(e) {} });
 
 $('cur').value = st.cur; $('disc').value = st.disc || ''; $('tax').value = st.tax || '';
-renderRows(); all();
+renderRows(); all(); calc();
 }
 </script>
 </body>
