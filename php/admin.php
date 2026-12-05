@@ -16,7 +16,7 @@ try { $s = settings(); } catch (Throwable $e) {   // database down: say so (and 
 @keyframes btPop{from{opacity:0;transform:scale(.75)}}@keyframes btUp{from{opacity:0;transform:translateY(12px)}}@keyframes btBar{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
 @media (prefers-reduced-motion:reduce){#pbBoot *{animation:none!important}}</style>
 <link rel="stylesheet" href="admin.css?v=<?= @filemtime(__DIR__ . '/admin.css') ?>">
-<script>try { const t = JSON.parse(localStorage.getItem('pb.theme') || 'null'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script></head>
+<script>try { const t = JSON.parse(localStorage.getItem('pb.theme') || 'null'); document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (e) {}</script></head>
 <body>
 <div id="pbBoot" aria-hidden="true"><div class="bt-in"><div class="bt-mark"><svg viewBox="0 0 24 24"><path d="M5 22V11a6 6 0 0 1 6-6h11" fill="none" stroke="#2563eb" stroke-width="5.2"/></svg></div>
   <div class="bt-name">PIXBN <span>Plus</span></div><div class="bt-by">Café ERP · by Pixberry</div><div class="bt-bar"><i></i></div></div></div>

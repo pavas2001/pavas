@@ -605,3 +605,7 @@ body.kiosk .tokens { min-height: 100vh; padding: 20px 28px; }
 .cd-tot { border-top: 2px solid var(--line); padding-top: 12px; display: grid; gap: 6px; } .cd-tot .big { font-size: 1.6em; font-weight: 800; }
 .cd-pay { display: flex; gap: 40px; align-items: center; flex-wrap: wrap; justify-content: center; text-align: center; font-size: clamp(18px, 2.4vw, 28px); }
 .cd-pay .big { font-size: clamp(44px, 8vw, 96px); font-weight: 800; } .cd-pay .qr { background: #fff; padding: 16px; border-radius: 18px; } .cd-pay .qr svg { width: min(40vw, 320px); height: auto; display: block; }
+
+.tcard .resv { font-size: 12px; color: var(--violet, #7c3aed); font-weight: 600; margin-top: 2px; }
+table.heat { border-collapse: separate; border-spacing: 3px; } table.heat th { font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; padding: 2px; border: 0; }
+table.heat td { text-align: center; font-size: 11px; min-width: 26px; height: 26px; padding: 0; border-radius: 6px; border: 0; background: color-mix(in srgb, var(--violet, #2563eb) calc(var(--a) * 100%), var(--bg)); color: var(--ink); }

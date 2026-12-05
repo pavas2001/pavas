@@ -651,8 +651,10 @@ case 'floor':
     $open = q("SELECT * FROM pb_orders WHERE paid = 0 AND status != 'cancelled' AND kind = 'dine_in' ORDER BY id")->fetchAll();
     $byT = []; $allT = []; foreach ($open as $o) { $byT[$o['table_label']] = staff_order($o); $allT[$o['table_label']][] = staff_order($o); }
     $pend = array_column(q("SELECT table_label, COUNT(*) n FROM pb_qr_orders WHERE status = 'pending' GROUP BY table_label")->fetchAll(), 'n', 'table_label');
+    $resv = []; foreach (q("SELECT * FROM pb_reservations WHERE status = 'booked' AND table_label IS NOT NULL AND at >= ? AND at < ? ORDER BY at", [date('Y-m-d H:i:s', time() - 1800), date('Y-m-d H:i:s', time() + 3 * 3600)])->fetchAll() as $r)
+        $resv[$r['table_label']] = $resv[$r['table_label']] ?? ['id' => (int)$r['id'], 'name' => $r['name'], 'people' => (int)$r['people'], 'at' => $r['at'], 'phone' => $r['phone']];
     out(['tables' => array_map(fn($t) => ['label' => $t['label'], 'order' => $byT[$t['label']] ?? null, 'call' => (bool)$t['call_at'], 'bill' => (bool)$t['bill_at'],
-            'orders' => $allT[$t['label']] ?? [],
+            'orders' => $allT[$t['label']] ?? [], 'resv' => $resv[$t['label']] ?? null,
             'dirty' => (bool)$t['dirty_at'] && !isset($byT[$t['label']]), 'pending' => (int)($pend[$t['label']] ?? 0), 'floor' => $t['floor_id'] ? (int)$t['floor_id'] : null,
             'cube' => $t['cube_seen'] !== null ? (time() - (int)$t['cube_seen'] < 60 ? 'online' : 'offline') : null], $tables),
          'floors' => floors_list(),
@@ -788,6 +790,7 @@ case 'report':
     $paid = array_values(array_filter($rows, fn($o) => $o['paid']));
     $by = ['day' => [], 'item' => [], 'cat' => [], 'method' => [], 'hour' => array_fill(0, 24, 0), 'kind' => [], 'source' => [], 'platform' => []];
     $comm = array_column(aggregators(), 'commission', 'name');
+    $heat = array_fill(0, 7, array_fill(0, 24, 0));   // bills by weekday (Mon = 0) and hour
     $dc = dish_costs(); $foodCost = 0.0; $costed = 0.0;
     foreach ($paid as $o) {
         $by['day'][$o['day']] = ($by['day'][$o['day']] ?? 0) + (float)$o['total'];
@@ -796,6 +799,7 @@ case 'report':
         if (!empty($o['platform'])) { $pl = &$by['platform'][$o['platform']]; $pl = ['orders' => ($pl['orders'] ?? 0) + 1, 'sales' => round(($pl['sales'] ?? 0) + (float)$o['total'], 2)];
             $pl['commission'] = round($pl['sales'] * (float)($comm[$o['platform']] ?? 0) / 100, 2); $pl['net'] = round($pl['sales'] - $pl['commission'], 2); unset($pl); }
         $by['hour'][(int)date('G', strtotime($o['created_at'] . ' UTC'))] += (float)$o['total'];
+        $ts = strtotime($o['created_at'] . ' UTC'); $heat[(int)date('N', $ts) - 1][(int)date('G', $ts)]++;
         foreach (payments_of($o) as $p) $by['method'][$p['method']] = ($by['method'][$p['method']] ?? 0) + (float)$p['amount'];
         foreach (json_decode($o['items'], true) as $l) {
             $k = $l['name']; $by['item'][$k] = ['qty' => ($by['item'][$k]['qty'] ?? 0) + $l['qty'], 'sales' => ($by['item'][$k]['sales'] ?? 0) + $l['qty'] * $l['price']];
@@ -809,7 +813,7 @@ case 'report':
          'avg' => $paid ? round($sumf('total') / count($paid), 2) : 0, 'cancelled' => count(array_filter($rows, fn($o) => $o['status'] === 'cancelled')),
          'cancelled_value' => round(array_sum(array_map(fn($o) => $o['status'] === 'cancelled' ? (float)$o['total'] : 0, $rows)), 2), 'by' => $by,
          // recipe costing: food cost of dishes that have a recipe, and the share of sales that is covered
-         'food_cost' => round($foodCost, 2), 'costed_sales' => round($costed, 2),
+         'food_cost' => round($foodCost, 2), 'costed_sales' => round($costed, 2), 'heat' => $heat,
          'khata' => ['given' => round((float)q("SELECT COALESCE(SUM(amount), 0) FROM pb_khata WHERE amount > 0 AND at >= ? AND at < ?", [gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"))])->fetchColumn(), 2),
                      'received' => round(-(float)q("SELECT COALESCE(SUM(amount), 0) FROM pb_khata WHERE amount < 0 AND at >= ? AND at < ?", [gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"))])->fetchColumn(), 2),
                      'outstanding' => round((float)q('SELECT COALESCE(SUM(due), 0) FROM pb_customers')->fetchColumn(), 2)],
@@ -1247,6 +1251,63 @@ case 'khata_pay':   // the customer pays back (part of) what they owe
     audit('khata_paid', $c['name'] ?: $ph, "Khata payment received by $m", $amt);
     out(['ok' => true, 'due' => (float)q('SELECT due FROM pb_customers WHERE phone = ?', [$ph])->fetchColumn()]);
 
+// ================= Reservations =================
+case 'reservations':
+    require_staff('waiter');
+    $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['day'] ?? '')) ? $_GET['day'] : date('Y-m-d');
+    $rows = q('SELECT r.*, s.name AS staff FROM pb_reservations r LEFT JOIN pb_staff s ON s.id = r.staff_id WHERE r.at >= ? AND r.at < ? ORDER BY r.at', [$d . ' 00:00:00', $d . ' 23:59:59'])->fetchAll();
+    $up = (int)q("SELECT COUNT(*) FROM pb_reservations WHERE status = 'booked' AND at >= ? AND at < ?", [date('Y-m-d H:i:s', time() - 1800), date('Y-m-d') . ' 23:59:59'])->fetchColumn();
+    out(['day' => $d, 'upcoming_today' => $up, 'rows' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'phone' => $r['phone'], 'people' => (int)$r['people'], 'at' => $r['at'], 'table' => $r['table_label'],
+        'note' => $r['note'], 'status' => $r['status'], 'staff' => $r['staff']], $rows)]);
+
+case 'reservation_save':
+    $u = require_staff('waiter');
+    if ($method !== 'POST') fail('POST only', 405);
+    $name = trim(mb_substr((string)($b['name'] ?? ''), 0, 80)); if ($name === '') fail('Enter the guest\'s name.');
+    $at = strtotime((string)($b['at'] ?? '')); if (!$at) fail('Choose the date and time.');
+    if (empty($b['id']) && $at < time() - 3600) fail('That time has already passed.');
+    $tl = trim((string)($b['table'] ?? '')); if ($tl !== '' && !q('SELECT 1 FROM pb_tables WHERE label = ? AND active = 1', [$tl])->fetchColumn()) fail('Unknown table.');
+    if ($tl !== '' && ($cl = q("SELECT name, at FROM pb_reservations WHERE table_label = ? AND status = 'booked' AND id != ? AND ABS(TIMESTAMPDIFF(MINUTE, at, ?)) < 90", [$tl, (int)($b['id'] ?? 0), date('Y-m-d H:i:s', $at)])->fetch()))
+        fail("Table $tl is already booked for {$cl['name']} at " . date('g:i A', strtotime($cl['at'])) . '.', 409);
+    $v = [$name, clean_phone((string)($b['phone'] ?? '')), max(1, min(100, (int)($b['people'] ?? 2))), date('Y-m-d H:i:s', $at), $tl ?: null, mb_substr(trim((string)($b['note'] ?? '')), 0, 200)];
+    if (!empty($b['id'])) q('UPDATE pb_reservations SET name=?, phone=?, people=?, at=?, table_label=?, note=? WHERE id=?', [...$v, (int)$b['id']]);
+    else q('INSERT INTO pb_reservations (name, phone, people, at, table_label, note, staff_id, created_at) VALUES (?,?,?,?,?,?,?,?)', [...$v, $u['id'], now()]);
+    out(['ok' => true]);
+
+case 'reservation_status':
+    require_staff('waiter');
+    if ($method !== 'POST') fail('POST only', 405);
+    $st = in_array($b['status'] ?? '', ['booked', 'seated', 'cancelled', 'no_show'], true) ? $b['status'] : fail('Unknown status');
+    q('UPDATE pb_reservations SET status = ?, table_label = COALESCE(?, table_label) WHERE id = ?', [$st, ($b['table'] ?? '') !== '' ? (string)$b['table'] : null, (int)($b['id'] ?? 0)]);
+    out(['ok' => true]);
+
+// ================= Alerts and the daily summary =================
+case 'alerts':   // running-low dishes and ingredients, checked every minute by stock-keeping screens
+    $u = staff(); if (!$u) fail('Please sign in.', 401);
+    $ar = PB_ROLES[$u['role']] ?? [];
+    $low = settings()['stock_track'] && array_intersect(['menu', 'counter'], $ar) ? q('SELECT id, name, stock FROM pb_items WHERE stock IS NOT NULL AND stock <= low_stock ORDER BY stock LIMIT 20')->fetchAll() : [];
+    $ing = in_array('menu', $ar, true) ? q('SELECT id, name, unit, stock FROM pb_ingredients WHERE active = 1 AND stock <= low ORDER BY stock / GREATEST(low, 0.001) LIMIT 20')->fetchAll() : [];
+    out(['items' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'stock' => (int)$r['stock']], $low),
+         'ingredients' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'unit' => $r['unit'], 'stock' => (float)$r['stock']], $ing),
+         'resv' => in_array('waiter', $ar, true) ? (int)q("SELECT COUNT(*) FROM pb_reservations WHERE status = 'booked' AND at >= ? AND at < ?", [date('Y-m-d H:i:s', time() - 1800), date('Y-m-d') . ' 23:59:59'])->fetchColumn() : 0]);
+
+case 'summary':   // the day in numbers, for the owner's WhatsApp
+    require_staff('sales');
+    $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['day'] ?? '')) ? $_GET['day'] : date('Y-m-d');
+    $rows = q('SELECT * FROM pb_orders WHERE day = ?', [$d])->fetchAll(); $paid = array_filter($rows, fn($o) => $o['paid']);
+    $meth = []; $items = []; $plat = [];
+    foreach ($paid as $o) { foreach (payments_of($o) as $p) $meth[$p['method']] = round(($meth[$p['method']] ?? 0) + $p['amount'], 2);
+        foreach (json_decode($o['items'], true) ?: [] as $l) { $k = preg_replace('/ \([\d.]+ kg\)$/', '', $l['name']); $items[$k] = ($items[$k] ?? 0) + $l['qty']; }
+        if (!empty($o['platform'])) $plat[$o['platform']] = round(($plat[$o['platform']] ?? 0) + (float)$o['total'], 2); }
+    arsort($items); arsort($meth);
+    $canc = array_filter($rows, fn($o) => $o['status'] === 'cancelled');
+    out(['day' => $d, 'cafe' => settings()['cafe_name'], 'owner_wa' => settings()['owner_wa'], 'bills' => count($paid), 'sales' => round(array_sum(array_column($paid, 'total')), 2),
+         'discount' => round(array_sum(array_column($paid, 'discount')), 2), 'tax' => round(array_sum(array_column($paid, 'tax')), 2), 'methods' => $meth, 'platforms' => $plat,
+         'top' => array_slice($items, 0, 5, true), 'cancelled' => count($canc), 'cancelled_value' => round(array_sum(array_column($canc, 'total')), 2),
+         'open' => (int)q("SELECT COUNT(*) FROM pb_orders WHERE paid = 0 AND status != 'cancelled'")->fetchColumn(),
+         'khata' => round((float)q('SELECT COALESCE(SUM(amount), 0) FROM pb_khata WHERE amount > 0 AND at >= ? AND at < ?', [gmdate('Y-m-d H:i:s', strtotime("$d 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$d 00:00:00 +1 day"))])->fetchColumn(), 2),
+         'low' => array_column(q('SELECT name FROM pb_items WHERE stock IS NOT NULL AND stock <= low_stock LIMIT 10')->fetchAll(), 'name')]);
+
 case 'drawer_open':   // cash drawer opened without a sale: always in the audit log
     $u = require_staff('counter');
     if ($method !== 'POST') fail('POST only', 405);
@@ -1363,6 +1424,7 @@ case 'settings_save':
     if (isset($b['gst_mode'])) $p['gst_mode'] = $b['gst_mode'] === 'inclusive' ? 'inclusive' : 'exclusive';
     if (isset($b['inv_prefix'])) { $v = strtoupper(trim((string)$b['inv_prefix'])); if (!preg_match('/^[A-Z0-9-]{0,12}$/', $v)) fail('Invoice prefix: up to 12 letters, numbers or dashes (e.g. INV or PB-KOCHI)'); $p['inv_prefix'] = $v; }
     if (isset($b['fy_start'])) $p['fy_start'] = max(1, min(12, (int)$b['fy_start']));
+    if (isset($b['owner_wa'])) $p['owner_wa'] = clean_phone((string)$b['owner_wa']);
     if (isset($b['aggregators']) && is_array($b['aggregators'])) { $p['aggregators'] = [];
         foreach (array_slice($b['aggregators'], 0, 6) as $x) { $n = trim(mb_substr((string)($x['name'] ?? ''), 0, 20)); if ($n === '') continue;
             if (!preg_match('/^[\p{L}\p{N} .&-]{2,20}$/u', $n)) fail('Platform name: 2–20 letters (e.g. Swiggy).');

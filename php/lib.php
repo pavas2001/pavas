@@ -21,6 +21,7 @@ const PB_DEFAULTS = [
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'license_pub' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
     'inv_prefix' => 'INV', 'fy_start' => 4,   // invoice numbers run in a financial year (April–March in India): INV/26-27/00001
     'disc_limits' => ['cashier' => 10, 'waiter' => 0],
+    'owner_wa' => '',   // owner's WhatsApp number for the daily summary
     'aggregators' => [['name' => 'Swiggy', 'commission' => 25], ['name' => 'Zomato', 'commission' => 25]],   // online platforms and the commission (%) each keeps   // highest discount (%) each role may give without a manager; admin has no limit
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
@@ -60,6 +61,9 @@ function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql);
 function schema(): array {
     return [
         "CREATE TABLE IF NOT EXISTS pb_settings (k VARCHAR(64) PRIMARY KEY, v TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // table reservations
+        "CREATE TABLE IF NOT EXISTS pb_reservations (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, phone VARCHAR(20) NOT NULL DEFAULT '', people INT NOT NULL DEFAULT 2, at DATETIME NOT NULL,
+            table_label VARCHAR(40) NULL, note VARCHAR(200) NOT NULL DEFAULT '', status VARCHAR(12) NOT NULL DEFAULT 'booked', staff_id INT NULL, created_at DATETIME NOT NULL, INDEX (at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // Khata (credit): every amount a customer bought on credit (+) or paid back (−)
         "CREATE TABLE IF NOT EXISTS pb_khata (id INT AUTO_INCREMENT PRIMARY KEY, phone VARCHAR(20) NOT NULL, order_id INT NULL, amount DECIMAL(12,2) NOT NULL, method VARCHAR(20) NOT NULL DEFAULT '',
             note VARCHAR(200) NOT NULL DEFAULT '', staff_id INT NULL, at DATETIME NOT NULL, INDEX (phone), INDEX (at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
@@ -121,7 +125,7 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 17) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 18) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['barcode' => 'VARCHAR(40) NULL', 'sold_by' => "VARCHAR(8) NOT NULL DEFAULT 'unit'", 'qr_state' => "VARCHAR(8) NOT NULL DEFAULT 'on'", 'stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
@@ -137,7 +141,7 @@ function migrate(): void {
     $first = (int)q('SELECT id FROM pb_floors WHERE active = 1 ORDER BY sort, id LIMIT 1')->fetchColumn();
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
-    save_settings(['schema_v' => 17]);
+    save_settings(['schema_v' => 18]);
 }
 
 // ---------- settings ----------

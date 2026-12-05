@@ -68,6 +68,7 @@
   // ---------- icons ----------
   const P = {
     dashboard: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 7h6V4h-6z"/>',
+    reservations: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 14h3"/>',
     tokens: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4M8 9v4M12 9h3v2h-3v2h3"/>',
     cdisplay: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     pos: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/>',
@@ -108,7 +109,7 @@
 
   // ---------- navigation ----------
   const VIEWS = [
-    ['dashboard', 'Home', 'sales', 'Run'], ['tableorders', 'Table orders', 'waiter', 'Run'], ['pos', 'Take order / POS', 'waiter', 'Run'], ['floor', 'Tables', 'waiter', 'Run'],
+    ['dashboard', 'Home', 'sales', 'Run'], ['tableorders', 'Table orders', 'waiter', 'Run'], ['pos', 'Take order / POS', 'waiter', 'Run'], ['floor', 'Tables', 'waiter', 'Run'], ['reservations', 'Reservations', 'waiter', 'Run'],
     ['kitchen', 'Kitchen', 'kitchen', 'Run'], ['tokens', 'Token display', 'kitchen', 'Run'], ['bills', 'Bills & history', 'counter', 'Run'], ['cdisplay', 'Customer display', 'counter', 'Run', true],
     ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['inventory', 'Ingredients & recipes', 'menu', 'Manage'], ['purchases', 'Purchases', 'menu', 'Manage'], ['attendance', 'Attendance', 'setup', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'], ['printers', 'Printer setup', 'kitchen', 'Manage'],
     ['reports', 'Reports', 'sales', 'Grow'], ['audit', 'Audit log', 'setup', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['apps', 'Download app', 'kitchen', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
@@ -139,6 +140,7 @@
     $('#tabMore').onclick = () => $('#side').classList.add('open');
   }
   addEventListener('hashchange', route);
+  document.addEventListener('click', e => { if (e.target.closest('#waSum')) sendSummary().catch(err => toast(err.message, 'bad')); });
   // where each login starts: cashier → POS, waiter → POS (dine-in), kitchen → Kitchen; owners → Home
   const LAND = { cashier: 'pos', waiter: 'pos', kitchen: 'kitchen' };
   const homeView = () => { const l = LAND[ME.user.role]; return l && allowed().some(v => v[0] === l) ? l : allowed()[0][0]; };
@@ -156,7 +158,7 @@
     $$('.overlay').forEach(o => o.remove());   // a pop-up from the last screen never stays over the new one
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
     document.body.classList.toggle('kiosk', view === 'cdisplay' || (view === 'tokens' && document.body.classList.contains('kiosk-on')));
-    ({ dashboard, tableorders, pos, floor, kitchen, tokens, cdisplay, bills, menu, stock, inventory, purchases, attendance, audit, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
+    ({ dashboard, tableorders, pos, floor, reservations, kitchen, tokens, cdisplay, bills, menu, stock, inventory, purchases, attendance, audit, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
   $('#menuBtn').onclick = () => { if (document.body.classList.contains('navhide')) { document.body.classList.toggle('navpeek'); navLater(); } else $('#side').classList.toggle('open'); };
@@ -347,7 +349,14 @@
     b.innerHTML = `<span><b>Can't reach the server.</b> Today's orders saved on this device are still available.</span><a class="btn sm" href="offline.html">Open today's backup</a>`;
     $('#licBanner').after(b);
   }
-  function watchOrders() { refreshOrders().catch(() => {}); setTimeout(soundHint, 1500); setInterval(() => { refreshOrders().catch(() => {}); }, 5000); }
+  let lowSeen = null;
+  async function watchAlerts() {
+    try { const a = await api('alerts'); setB('stock', a.items.length); setB('inventory', a.ingredients.length); setB('reservations', a.resv);
+      const now = [...a.items.map(i => `${i.name} (${i.stock} left)`), ...a.ingredients.map(i => `${i.name} (${+i.stock.toFixed(2)} ${i.unit})`)];
+      if (lowSeen) { const fresh = now.filter(x => !lowSeen.some(y => y.split(' (')[0] === x.split(' (')[0])); if (fresh.length) toast('Running low: ' + fresh.slice(0, 3).join(', ') + (fresh.length > 3 ? ` +${fresh.length - 3} more` : ''), 'bad'); }
+      lowSeen = now; } catch { /* offline: try again later */ }
+  }
+  function watchOrders() { watchAlerts(); setInterval(() => { if (!document.hidden) watchAlerts(); }, 60000); refreshOrders().catch(() => {}); setTimeout(soundHint, 1500); setInterval(() => { refreshOrders().catch(() => {}); }, 5000); }
 
   // ---------- money rules (mirror of the server) ----------
   const gstOn = () => ME.gst?.on !== false;
@@ -630,7 +639,7 @@
   }
 
   function waLink(o) {
-    const text = `${ME.cafe}\nBill #${o.number} · ${fmtDate(o.created_at)}\n` + o.items.map(l => `${l.qty} × ${l.name} — ${money2(l.qty * l.price)}`).join('\n') +
+    const text = `${ME.cafe}\nBill #${o.number}${o.inv_no ? ' · Invoice ' + o.inv_no : ''} · ${fmtDate(o.created_at)}\n` + o.items.map(l => `${l.qty} × ${l.name} — ${money2(l.qty * l.price)}`).join('\n') +
       `\n${o.discount ? `Discount: −${money2(o.discount)}\n` : ''}GST: ${money2(o.tax)}\nTotal: ${money2(o.total)}${o.paid ? ' (paid)' : ''}` +
       (!o.paid && ME.upi_id ? `\nPay by UPI: ${ME.upi_id}` : '') + `\n${ME.bill?.footer || 'Thank you!'}`;
     return `https://wa.me/${o.phone ? '91' + o.phone : ''}?text=${encodeURIComponent(text)}`;
@@ -653,7 +662,13 @@
     ov.innerHTML = `<div class="palette"><input placeholder="Jump to a screen, table, bill number or dish…" aria-label="Search"><ul></ul></div>`;
     document.body.append(ov);
     const inp = $('input', ov), ul = $('ul', ov);
-    let items = allowed().map(([k, l]) => ({ label: l, hint: 'Screen', go: () => { location.hash = k; } }));
+    let items = allowed().filter(v => !v[4]).map(([k, l]) => ({ label: l, hint: 'Screen', go: () => { location.hash = k; } }));
+    // quick actions
+    items.push({ label: document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode', hint: 'Action', go: () => $('#themeBtn').click() });
+    if (ME.areas.includes('sales')) items.push({ label: "Send today's summary on WhatsApp", hint: 'Action', go: () => sendSummary().catch(err => toast(err.message, 'bad')) });
+    if (ME.areas.includes('counter')) items.push({ label: 'Open customer display', hint: 'Action', go: () => window.open('admin.php#cdisplay', 'pbcd', 'popup,width=1024,height=700') },
+      { label: 'Customers who owe (Khata)', hint: 'Customers', go: () => { location.hash = 'customers?due'; } }, { label: 'Pending bills', hint: 'Bills', go: () => { location.hash = 'bills?open'; } });
+    if (ME.areas.includes('waiter')) items.push({ label: 'New table booking', hint: 'Reservations', go: () => { location.hash = 'reservations'; } });
     let sel = 0, list = items, pendingEnter = false, loading = ME.areas.includes('counter');
     const draw = () => { ul.innerHTML = list.slice(0, 12).map((x, i) => `<li data-i="${i}" class="${i === sel ? 'on' : ''}">${esc(x.label)}<small>${esc(x.hint)}</small></li>`).join('') || `<li>${loading ? 'Loading tables…' : 'No matches'}</li>`; };
     const pick = i => { const x = list[i]; if (!x && loading) { pendingEnter = true; return; } ov.remove(); if (x) x.go(); };
@@ -669,7 +684,8 @@
     // tables load in the background; results refresh (and a waiting Enter completes) when they arrive
     if (loading) api('floor').then(f => {
       items = items.concat(f.tables.map(t => ({ label: `Table ${t.label}`, hint: t.order ? `Open bill · ${money(t.order.total)}` : 'Free', go: () => openPos({ table: t.label }) })),
-        [{ label: 'New takeaway bill', hint: 'POS', go: () => openPos({ kind: 'takeaway' }) }, { label: 'New delivery bill', hint: 'POS', go: () => openPos({ kind: 'delivery' }) }]);
+        [{ label: 'New takeaway bill', hint: 'POS', go: () => openPos({ kind: 'takeaway' }) }, { label: 'New delivery bill', hint: 'POS', go: () => openPos({ kind: 'delivery' }) },
+         ...(ME.aggregators || []).map(a => ({ label: `New ${a.name} order`, hint: 'POS', go: () => openPos({ kind: 'online', platform: a.name }) }))]);
     }).catch(() => {}).finally(() => { loading = false; if (!document.body.contains(ov)) return; filter(); if (pendingEnter) pick(sel); });
   }
   $('#palBtn').onclick = palette;
@@ -704,6 +720,18 @@
     return `<div class="donut"><svg viewBox="0 0 42 42" role="img" aria-label="Top products"><circle r="15.915" cx="21" cy="21" fill="none" stroke="var(--surface-2)" stroke-width="7"/>${arcs}<text x="21" y="22.5" text-anchor="middle">${total}</text><text x="21" y="27" text-anchor="middle" class="s">sold</text></svg>
       <ul>${entries.map(([k, v], i) => `<li><i style="background:${PIE[i]}"></i><span>${esc(k)}</span><b class="num">${v}</b></li>`).join('')}</ul></div>`;
   }
+  async function sendSummary() {
+    const s = await api('summary'), m2 = n => money2(n);
+    const lines = [`*${s.cafe}* · ${new Date(s.day + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}`, '',
+      `Sales: *${m2(s.sales)}* from ${s.bills} bills${s.bills ? ` (avg ${m2(s.sales / s.bills)})` : ''}`, ...Object.entries(s.methods).map(([k, v]) => `  ${k}: ${m2(v)}`),
+      ...(Object.keys(s.platforms).length ? ['Online: ' + Object.entries(s.platforms).map(([k, v]) => `${k} ${m2(v)}`).join(', ')] : []),
+      `GST: ${m2(s.tax)} · Discounts: ${m2(s.discount)}`, ...(s.khata ? [`Given on credit: ${m2(s.khata)}`] : []),
+      ...(s.cancelled ? [`Cancelled: ${s.cancelled} bill(s), ${m2(s.cancelled_value)}`] : []), ...(s.open ? [`Still open: ${s.open} bill(s)`] : []),
+      ...(Object.keys(s.top).length ? ['', 'Top sellers: ' + Object.entries(s.top).map(([k, v]) => `${k} ×${v}`).join(', ')] : []),
+      ...(s.low.length ? ['Running low: ' + s.low.join(', ')] : []), '', '— PIXBN Plus'];
+    if (!s.owner_wa) toast('Tip: add the owner\'s WhatsApp number in Setup to send this straight to them.', 'ok');
+    window.open(`https://wa.me/${s.owner_wa ? '91' + s.owner_wa : ''}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
+  }
   function dashboard() {
     const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
     const spark = (vals, w = 300, h = 74) => {   // smooth area line of the week's sales
@@ -725,7 +753,7 @@
         <div class="dash-top">
           <section class="hero-card">
             <svg class="hc-corner" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 26V11a6 6 0 0 1 6-6h15" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-            <div class="hc-head"><div><div class="hc-greet">${greet()}, ${esc((ME.user.name || '').split(' ')[0])}</div><div class="hc-date">Here's how ${esc(ME.cafe)} is doing today</div></div><span class="live"><i></i>Live</span></div>
+            <div class="hc-head"><div><div class="hc-greet">${greet()}, ${esc((ME.user.name || '').split(' ')[0])}</div><div class="hc-date">Here's how ${esc(ME.cafe)} is doing today</div></div><span class="row" style="gap:8px"><button class="btn sm" id="waSum" title="Send today's summary to the owner on WhatsApp">${icon('wa')} Day summary</button><span class="live"><i></i>Live</span></span></div>
             <div class="hc-body"><div><div class="hc-l">Sales today</div><div class="hc-v num">${money(d.today.sales)}</div>
               <div class="hc-d">${pct === null ? 'No sales yesterday to compare' : `<span class="delta ${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '↑' : '↓'} ${Math.abs(pct)}%</span> vs yesterday · ${money(d.yesterday.sales)}`}</div></div>
               <div class="hc-spark">${spark(d.week.map(w => w.sales))}<div class="hc-sl">Last 7 days</div></div></div>
@@ -1136,7 +1164,7 @@
         <div class="row"><button class="btn" data-new="takeaway">${icon('plus')} Takeaway</button><button class="btn" data-new="delivery">${icon('plus')} Delivery</button></div></div>
         ${f.floors.length > 1 ? `<div class="seg ftabs" role="tablist">${[{ id: 0, name: 'All floors' }, ...f.floors].map(fl => { const ts = f.tables.filter(t => !fl.id || t.floor === fl.id), busy = ts.filter(t => t.order).length;
           return `<button role="tab" data-ftab="${fl.id}" class="${curFloor === fl.id ? 'on' : ''}">${esc(fl.name)} <span class="faint">${busy}/${ts.length}</span></button>`; }).join('')}</div>` : ''}
-        ${(() => { const card = t => { const [cls, label] = st(t.order, t); return `<button class="tcard ${cls}" data-t="${esc(t.label)}"><div class="row between"><span class="lb">${esc(t.label)}</span><span class="faint num">${t.cube ? `<span title="Table cube ${t.cube}" style="color:${t.cube === 'online' ? 'var(--ok)' : 'var(--faint)'}">◆</span> ` : ''}${t.order ? `${ago(t.order.created_at)}m` : ''}</span></div><div class="st">${label}</div>${(t.orders || []).length > 1 ? `<div class="amt">${t.orders.length} bills · ${money(t.orders.reduce((a, x) => a + x.total, 0))}</div>` : t.order ? `<div class="amt">${money(t.order.total)} · #${t.order.number}</div>` : t.dirty ? '<div class="faint">Tap when cleaned</div>' : '<div class="faint">Tap to start a bill</div>'}</button>`; };
+        ${(() => { const card = t => { const [cls, label] = st(t.order, t); return `<button class="tcard ${cls}" data-t="${esc(t.label)}"><div class="row between"><span class="lb">${esc(t.label)}</span><span class="faint num">${t.cube ? `<span title="Table cube ${t.cube}" style="color:${t.cube === 'online' ? 'var(--ok)' : 'var(--faint)'}">◆</span> ` : ''}${t.order ? `${ago(t.order.created_at)}m` : ''}</span></div><div class="st">${label}</div>${t.resv ? `<div class="resv">📅 ${esc(fmtTime(t.resv.at.replace(' ', 'T')))} · ${esc(t.resv.name)} (${t.resv.people})</div>` : ''}${(t.orders || []).length > 1 ? `<div class="amt">${t.orders.length} bills · ${money(t.orders.reduce((a, x) => a + x.total, 0))}</div>` : t.order ? `<div class="amt">${money(t.order.total)} · #${t.order.number}</div>` : t.dirty ? '<div class="faint">Tap when cleaned</div>' : '<div class="faint">Tap to start a bill</div>'}</button>`; };
           const groups = f.floors.length > 1 && !curFloor ? f.floors.map(fl => [fl.name, f.tables.filter(t => t.floor === fl.id)]) : [[null, f.tables.filter(t => !curFloor || t.floor === curFloor)]];
           return groups.map(([name, ts]) => `${name ? `<h3 class="fhead">${esc(name)}</h3>` : ''}<div class="floor">${ts.map(card).join('') || '<div class="empty">No tables on this floor. Add them in QR codes.</div>'}</div>`).join(''); })()}
         <div class="card"><h2>Takeaway & delivery in progress</h2>${f.others.length ? `<div class="tbl"><table><tbody>${f.others.map(o => `<tr class="click" data-o="${o.id}"><td><b>#${o.number}</b> ${esc(kindLabel(o.kind))}</td><td>${esc(o.customer || o.phone || '')}</td><td><span class="chip ${o.status}">${o.status}</span></td><td class="r num"><b>${money(o.total)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="faint">None right now.</p>'}</div></div>`;
@@ -1180,6 +1208,43 @@
       const b = e.target.closest('[data-st]'); if (!b) return; b.disabled = true; await api('order_status', { id: Number(b.dataset.id), kot: Number(b.dataset.k), status: b.dataset.st }); draw();
     });
     draw(); every(draw, 6000);
+  }
+
+  // =========================================================== RESERVATIONS
+  async function reservations() {
+    let day = ME.today, tables = [];
+    try { tables = (await api('floor')).tables.map(t => t.label); } catch { /* ignore */ }
+    const ST = { booked: ['Booked', 'new'], seated: ['Seated', 'ok'], cancelled: ['Cancelled', 'cancelled'], no_show: ['No-show', 'alert'] };
+    $('#view').innerHTML = `<div class="split"><div class="card"><div class="card-h"><h2>Bookings</h2><div class="row" style="flex-wrap:nowrap;gap:6px"><button class="btn sm" id="rvPrev" aria-label="Day before">‹</button><input type="date" id="rvDay" value="${day}" style="width:auto"><button class="btn sm" id="rvNext" aria-label="Next day">›</button></div></div><div id="rvList"></div></div>
+      <form class="card" id="rvf"><h2 id="rvT">New booking</h2><input type="hidden" id="rvId">
+        <div class="g2"><label>Guest name<input id="rvN" required maxlength="80"></label><label>Phone<input id="rvP" inputmode="tel" maxlength="14"></label></div>
+        <div class="g3"><label>Date<input id="rvD" type="date" required value="${day}" min="${ME.today}"></label><label>Time<input id="rvH" type="time" required value="19:30"></label><label>People<input id="rvC" type="number" min="1" max="100" value="2"></label></div>
+        <label>Table (optional)<select id="rvTb"><option value="">Choose later</option>${tables.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
+        <label>Note<input id="rvO" maxlength="200" placeholder="e.g. birthday, window seat, high chair"></label>
+        <div class="row"><button class="btn primary" id="rvSave">Save booking</button><button class="btn" type="button" id="rvCancel" hidden>Cancel edit</button></div>
+        <p class="hint" style="margin:0">Booked tables show the guest's name on Tables from 3 hours before. A table can't be booked twice within 90 minutes.</p></form></div>`;
+    let rows = [];
+    const draw = guard(async () => {
+      const r = await api('reservations', null, { query: '&day=' + day }); rows = r.rows; $('#rvDay').value = day;
+      $('#rvList').innerHTML = rows.length ? `<div class="tbl"><table><tbody>${rows.map(x => `<tr class="${x.status !== 'booked' ? 'muted' : ''}"><td class="num"><b>${esc(fmtTime(x.at.replace(' ', 'T')))}</b></td><td><b>${esc(x.name)}</b> <span class="faint">· ${x.people} people${x.phone ? ' · ' + esc(x.phone) : ''}</span>${x.note ? `<div class="faint">${esc(x.note)}</div>` : ''}</td>
+        <td>${x.table ? `<span class="chip">${esc(x.table)}</span>` : '<span class="faint">no table</span>'}</td><td><span class="chip ${ST[x.status][1]}">${ST[x.status][0]}</span></td>
+        <td class="r"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${x.status === 'booked' ? `<button class="btn sm primary" data-seat="${x.id}">Seat</button><button class="btn sm" data-rs="no_show" data-id="${x.id}">No-show</button><button class="btn sm" data-ed="${x.id}">Edit</button><button class="btn sm danger" data-rs="cancelled" data-id="${x.id}">Cancel</button>` : `<button class="btn sm ghost" data-rs="booked" data-id="${x.id}">Undo</button>`}${x.phone ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/91${esc(x.phone)}?text=${encodeURIComponent(`Hello ${x.name}, your table for ${x.people} at ${ME.cafe} is booked for ${new Date(x.at.replace(' ', 'T')).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. See you soon!`)}">${icon('wa')}</a>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No bookings for this day.</div>';
+    });
+    const reset = () => { $('#rvf').reset(); $('#rvId').value = ''; $('#rvD').value = day; $('#rvT').textContent = 'New booking'; $('#rvCancel').hidden = true; };
+    const shift = n => { const d = new Date(day + 'T12:00'); d.setDate(d.getDate() + n); day = d.toLocaleDateString('en-CA'); draw(); };
+    $('#rvPrev').onclick = () => shift(-1); $('#rvNext').onclick = () => shift(1); $('#rvDay').onchange = e => { day = e.target.value || ME.today; draw(); };
+    $('#rvCancel').onclick = reset;
+    $('#rvf').onsubmit = guard(async e => { e.preventDefault();
+      await api('reservation_save', { id: Number($('#rvId').value) || null, name: $('#rvN').value, phone: $('#rvP').value, people: Number($('#rvC').value), at: $('#rvD').value + ' ' + $('#rvH').value + ':00', table: $('#rvTb').value, note: $('#rvO').value });
+      toast('Booking saved', 'ok'); day = $('#rvD').value; reset(); draw(); });
+    $('#rvList').onclick = guard(async e => {
+      const st = e.target.closest('[data-rs]'); if (st) { await api('reservation_status', { id: Number(st.dataset.id), status: st.dataset.rs }); draw(); return; }
+      const ed = e.target.closest('[data-ed]'); if (ed) { const x = rows.find(y => y.id === Number(ed.dataset.ed)); $('#rvId').value = x.id; $('#rvN').value = x.name; $('#rvP').value = x.phone; $('#rvC').value = x.people; $('#rvD').value = x.at.slice(0, 10); $('#rvH').value = x.at.slice(11, 16); $('#rvTb').value = x.table || ''; $('#rvO').value = x.note; $('#rvT').textContent = 'Edit booking'; $('#rvCancel').hidden = false; return; }
+      const se = e.target.closest('[data-seat]'); if (se) { const x = rows.find(y => y.id === Number(se.dataset.seat)); let tb = x.table;
+        if (!tb) { tb = prompt(`Which table for ${x.name} (${x.people})?\n${tables.join(', ')}`, tables[0] || ''); if (!tb) return; if (!tables.includes(tb)) return toast('Unknown table', 'bad'); }
+        await api('reservation_status', { id: x.id, status: 'seated', table: tb }); toast(`${x.name} seated at ${tb}`, 'ok'); openPos({ kind: 'dine_in', table: tb, customer: x.name, phone: x.phone, note: x.note }); }
+    });
+    draw(); every(draw, 30000);
   }
 
   // =========================================================== TOKEN DISPLAY (TV for takeaway customers, with voice)
@@ -1772,7 +1837,12 @@
         <div class="g3"><div class="card"><h2>Payment methods</h2>${hbars(Object.entries(r.by.method), money)}</div><div class="card"><h2>By category</h2>${hbars(Object.entries(r.by.cat), money)}</div>
           <div class="card"><h2>Order type & source</h2>${hbars(Object.entries(r.by.kind).map(([k, v]) => [kindLabel(k), v]), money)}<hr style="border:0;border-top:1px solid var(--line)">${hbars(Object.entries(r.by.source).map(([k, v]) => [k === 'qr' ? 'Guest QR menu' : k === 'offline' ? 'Offline bills' : k === 'pos' ? 'Staff POS' : k[0].toUpperCase() + k.slice(1), v]), money)}</div></div>
         <div class="split"><div class="card"><h2>Dish-wise sales</h2><div class="tbl"><table><thead><tr><th>Dish</th><th class="r">Qty</th><th class="r">Sales</th></tr></thead><tbody>${Object.entries(r.by.item).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r num">${v.qty}</td><td class="r num">${money(v.sales)}</td></tr>`).join('') || '<tr><td colspan="3" class="faint">Nothing sold.</td></tr>'}</tbody></table></div></div>
-          <div class="card"><h2>Busy hours</h2>${bars(hours, { h: 150, fmt: money })}<p class="hint">Plan staff shifts around your peak hours.</p></div></div>`;
+          <div class="card"><h2>Busy hours</h2>${bars(hours, { h: 150, fmt: money })}<p class="hint">Plan staff shifts around your peak hours.</p></div></div>
+        ${(() => { const H = r.heat || [], max = Math.max(1, ...H.flat()), hrs = [...Array(24).keys()].filter(h => H.some(d => d[h])); if (!hrs.length) return '';
+          const lo = Math.min(...hrs), hi = Math.max(...hrs), cols = [...Array(hi - lo + 1).keys()].map(i => i + lo);
+          return `<div class="card"><h2>Busy hours by day of the week</h2><div class="tbl"><table class="heat"><thead><tr><th></th>${cols.map(h => `<th>${(h % 12) || 12}${h < 12 ? 'a' : 'p'}</th>`).join('')}</tr></thead><tbody>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((dn, d) => `<tr><th>${dn}</th>${cols.map(h => { const n = H[d][h]; return `<td title="${dn} ${(h % 12) || 12}${h < 12 ? 'am' : 'pm'}: ${n} bills" style="--a:${n ? 0.15 + 0.85 * n / max : 0}">${n || ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div><p class="hint">Number of bills. Darker = busier: put more staff on these hours.</p></div>`; })()}
+        ${(() => { const rows = Object.entries(r.by.item).filter(([, v]) => v.cost != null).map(([k, v]) => [k, v.sales, v.cost, v.sales - v.cost]).sort((a, b) => b[3] - a[3]); if (!rows.length) return '';
+          return `<div class="card"><h2>Profit by dish</h2><div class="tbl"><table><thead><tr><th>Dish</th><th class="r">Sales</th><th class="r">Food cost</th><th class="r">Profit</th><th class="r">Margin</th></tr></thead><tbody>${rows.map(([k, s2, c2, p2]) => `<tr><td>${esc(k)}</td><td class="r num">${money(s2)}</td><td class="r num">${money(c2)}</td><td class="r num" style="color:${p2 >= 0 ? 'var(--ok)' : 'var(--bad)'}"><b>${money(p2)}</b></td><td class="r num">${s2 ? Math.round(p2 / s2 * 100) : 0}%</td></tr>`).join('')}</tbody></table></div><p class="hint">Dishes with a recipe (Ingredients &amp; recipes). Sales are before GST and discount.</p></div>`; })()}`;
     });
     $('#rp').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; $$('#rp button').forEach(x => x.classList.toggle('on', x === b)); setRange(b.dataset.p); draw(); };
     $('#rf').onchange = $('#rt').onchange = () => { $$('#rp button').forEach(x => x.classList.remove('on')); draw(); };
@@ -1899,6 +1969,7 @@
             <h3 style="margin:6px 0 0;font-size:14px">Invoice numbers</h3>
             <div class="g2"><label>Invoice prefix<input id="sinv" maxlength="12" value="${esc(s.inv_prefix ?? 'INV')}" placeholder="INV"></label><label>Financial year starts in<select id="sfy">${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((mn, i) => `<option value="${i + 1}" ${Number(s.fy_start ?? 4) === i + 1 ? 'selected' : ''}>${mn}</option>`).join('')}</select></label></div>
             <p class="hint" style="margin:0">Every paid bill gets the next number of the financial year, with no gaps: <b id="invEx"></b>. Numbering starts again at 00001 each new year.</p>
+            <label>Owner's WhatsApp (for the day summary)<input id="sowa" inputmode="tel" maxlength="14" value="${esc(s.owner_wa || '')}" placeholder="10-digit number"></label>
             <h3 style="margin:6px 0 0;font-size:14px">Online orders (Swiggy, Zomato …)</h3>
             <div id="aggs" class="grid" style="gap:6px">${[...(s.aggregators || []), { name: '', commission: '' }].map((a, i) => `<div class="g2"><input data-agn="${i}" maxlength="20" value="${esc(a.name)}" placeholder="Platform name"><input data-agc="${i}" type="number" min="0" max="60" step="0.5" value="${a.commission}" placeholder="Commission %"></div>`).join('')}</div>
             <p class="hint" style="margin:0">Staff take these orders in POS with <b>🛵 Online</b> and the platform's order ID. Reports show each platform's sales, its commission and what reaches you. (Orders are typed in from the partner app: an automatic link needs the platform's partner approval.)</p>
@@ -1946,7 +2017,7 @@
         await api('settings_save', { lat: $('#slat').value, lng: $('#slng').value, radius_m: $('#srad').value, tolerance_m: $('#stol').value, max_accuracy_m: $('#smax').value, late_min: $('#slate').value, geofence: $('#sgeo').checked, clock_geo: $('#scgeo').checked, clock_radius_m: $('#scrad').value,
           gst: $('#sgst').value, gst_on: $('#sgston').checked, gst_mode: $('#smode').value, upi_id: $('#supi').value, loyalty_per_100: $('#sloy').value, gstin: $('#sgstin').value, phone: $('#sphone').value, address: $('#saddr').value, bill_footer: $('#sfoot').value,
           aggregators: $$('[data-agn]').map(x => ({ name: x.value.trim(), commission: Number($(`[data-agc="${x.dataset.agn}"]`).value) || 0 })).filter(a => a.name),
-          inv_prefix: $('#sinv').value, fy_start: Number($('#sfy').value), disc_limits: { cashier: Number($('#sdc').value), waiter: Number($('#sdw').value) },
+          inv_prefix: $('#sinv').value, owner_wa: $('#sowa').value, fy_start: Number($('#sfy').value), disc_limits: { cashier: Number($('#sdc').value), waiter: Number($('#sdw').value) },
           cafe_name: $('#sname').value, title: $('#stitle').value, accent: $('#saccent').value, welcome: $('#swel').value, tagline: $('#stag').value, instagram: $('#sig').value });
         ME = await api('me'); $('#cafeName').textContent = ME.cafe; toast('Setup saved', 'ok');
       });
