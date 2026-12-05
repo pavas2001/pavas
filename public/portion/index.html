@@ -70,6 +70,13 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 .calc .out{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .calc .out div{background:var(--card);border-radius:10px;padding:8px;text-align:center}
 .calc .out small{display:block;color:var(--mut);font-size:13px}
+.rat{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 18px;background:var(--card)}
+.rat .in3{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:520px){.rat .in3{grid-template-columns:repeat(3,minmax(0,1fr))}.rat .in3 .nm{grid-column:1/-1}}
+.rat .res{margin:10px 0;min-height:1.5em;}.rat .res:not(.hint){font-family:Sora,Inter,sans-serif;font-size:clamp(18px,3vw,22px)}
+.rlist{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px}
+.rlist li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px dashed var(--line);padding-top:6px}
+.rlist li.on b::after{content:" (in use)";color:var(--redd);font-weight:500;font-size:13px}
 .calc .out b{font-family:Sora,Inter,sans-serif;font-size:clamp(18px,3vw,24px);white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
@@ -87,19 +94,32 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
   <section class="menu">
     <div class="calc">
       <h2>Rate calculator</h2>
+      <div class="in" style="margin-bottom:8px"><label class="hint" for="cratio">Ratio</label><select id="cratio" style="flex:1 1 200px"></select></div>
       <div class="in">
         <select id="cfrom" aria-label="Price you know"><option value="qtr">Quarter price</option><option value="half">Half price</option><option value="full">Full price</option></select>
         <input id="cval" type="number" min="0" inputmode="numeric" placeholder="e.g. 1300" aria-label="Price">
         <button class="pri" id="cadd">Add as dish</button>
       </div>
       <div class="out" id="cout"></div>
-      <p class="hint" style="margin:8px 0 0">Uses the 4000 / 2200 / 1300 ratio: Full = Quarter × 40/13, Half = Quarter × 22/13, rounded to the nearest 10.</p>
+      <p class="hint" style="margin:8px 0 0" id="cnote"></p>
+    </div>
+    <div class="rat">
+      <h2>Find a ratio from 3 rates</h2>
+      <div class="in3">
+        <input class="nm" id="rname" placeholder="Ratio name, e.g. Biryani" aria-label="Ratio name" maxlength="40">
+        <input id="rfull" type="number" min="0" inputmode="numeric" placeholder="Full" aria-label="Full rate">
+        <input id="rhalf" type="number" min="0" inputmode="numeric" placeholder="Half" aria-label="Half rate">
+        <input id="rqtr" type="number" min="0" inputmode="numeric" placeholder="Quarter" aria-label="Quarter rate">
+      </div>
+      <div class="res hint" id="rres">Enter Full, Half and Quarter rates</div>
+      <button class="pri" id="rsave">Save ratio</button>
+      <ul class="rlist" id="rlist"></ul>
     </div>
     <div class="row"><h2>Menu</h2><input class="search" id="q" type="search" placeholder="Search dish" aria-label="Search dish"></div>
     <div class="items" id="items"></div>
     <details id="edit">
       <summary>Edit dishes and prices</summary>
-      <p class="hint">Type any one price (Full, Half or Quarter) and press “Auto”: the other two are filled from it at the 4000 / 2200 / 1300 ratio. You can still type any price by hand.</p>
+      <p class="hint">Type any one price (Full, Half or Quarter) and press “Auto”: the other two are filled from it using the ratio chosen in the Rate calculator. You can still type any price by hand.</p>
       <div class="ed hint"><span class="nm">Dish</span><span>Full</span><span>Half</span><span>Quarter</span><span></span></div>
       <div id="rows"></div>
       <div class="acts"><button id="add">Add dish</button><button id="reset" class="ghost">Restore default menu</button></div>
@@ -124,13 +144,18 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 const P = [['full','Full'],['half','Half'],['qtr','Quarter']];
 const DEF = { cur:'Rs', items:[{name:'Hotel special',full:4000,half:2200,qtr:1300}], tax:0, disc:0 };
 const KEY = 'portion-pricing-v1';
-const R = { full: 4000, half: 2200, qtr: 1300 };
+const STD = { name: 'Standard', full: 4000, half: 2200, qtr: 1300 };
+const pct = (a, b) => b ? +(a / b * 100).toFixed(1) : 0;
+const ratioText = r => `Full 100% : Half ${pct(r.half, r.full)}% : Quarter ${pct(r.qtr, r.full)}%`;
 const r10 = n => Math.round(n / 10) * 10;
 const fromPrice = (k, v) => { const f = v / R[k]; return { full: k === 'full' ? v : r10(R.full * f), half: k === 'half' ? v : r10(R.half * f), qtr: k === 'qtr' ? v : r10(R.qtr * f) }; };
 const lastEdited = {};
 let st, bill = [];
 try { st = JSON.parse(localStorage.getItem(KEY)) || null; } catch(e) { st = null; }
 if (!st || !Array.isArray(st.items)) st = JSON.parse(JSON.stringify(DEF));
+if (!Array.isArray(st.ratios) || !st.ratios.length) st.ratios = [Object.assign({}, STD)];
+if (!(st.ratio >= 0 && st.ratio < st.ratios.length)) st.ratio = 0;
+let R = st.ratios[st.ratio];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => { const n = Number(v); return isFinite(n) && n >= 0 ? n : 0; };
@@ -209,6 +234,38 @@ $('cur').addEventListener('input', e => { st.cur = e.target.value; save(); all()
 $('disc').addEventListener('input', e => { st.disc = num(e.target.value); save(); renderBill(); });
 $('tax').addEventListener('input', e => { st.tax = num(e.target.value); save(); renderBill(); });
 $('q').addEventListener('input', renderMenu);
+function renderRatios() {
+  R = st.ratios[st.ratio];
+  $('cratio').innerHTML = st.ratios.map((r, i) => `<option value="${i}"${i === st.ratio ? ' selected' : ''}>${esc(r.name)} (${pct(r.half, r.full)}% / ${pct(r.qtr, r.full)}%)</option>`).join('');
+  $('cnote').textContent = `Using “${R.name}”: ${ratioText(R)} (from ${R.full} / ${R.half} / ${R.qtr}). Rounded to the nearest 10.`;
+  $('rlist').innerHTML = st.ratios.map((r, i) => `<li class="${i === st.ratio ? 'on' : ''}"><span><b>${esc(r.name)}</b><br><span class="hint">${esc(ratioText(r))} · ${esc(r.full + ' / ' + r.half + ' / ' + r.qtr)}</span></span>
+    <span style="display:flex;gap:4px"><button data-use="${i}">Use</button>${st.ratios.length > 1 ? `<button data-rdel="${i}" class="ghost" aria-label="Delete ratio">✕</button>` : ''}</span></li>`).join('');
+}
+function ratioPreview() {
+  const f = num($('rfull').value), h = num($('rhalf').value), q = num($('rqtr').value);
+  $('rres').textContent = f && h && q ? `${ratioText({ full: f, half: h, qtr: q })}  ·  1 Full = ${(f / h).toFixed(2)} Half = ${(f / q).toFixed(2)} Quarter` : 'Enter Full, Half and Quarter rates';
+  $('rres').classList.toggle('hint', !(f && h && q));
+  return f && h && q ? { full: f, half: h, qtr: q } : null;
+}
+['rfull', 'rhalf', 'rqtr'].forEach(id => $(id).addEventListener('input', ratioPreview));
+$('rsave').addEventListener('click', () => {
+  const r = ratioPreview(); if (!r) return toast('Enter all 3 rates');
+  const name = $('rname').value.trim() || 'Ratio ' + (st.ratios.length + 1);
+  const ex = st.ratios.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+  r.name = name;
+  if (ex >= 0) st.ratios[ex] = r; else st.ratios.push(r);
+  st.ratio = ex >= 0 ? ex : st.ratios.length - 1;
+  save(); renderRatios(); calc(); toast(ex >= 0 ? `Ratio “${name}” updated` : `Ratio “${name}” saved`);
+  $('rname').value = $('rfull').value = $('rhalf').value = $('rqtr').value = ''; ratioPreview();
+});
+$('rlist').addEventListener('click', e => {
+  const u = e.target.closest('button[data-use]'), d = e.target.closest('button[data-rdel]');
+  if (u) st.ratio = +u.dataset.use;
+  else if (d) { const i = +d.dataset.rdel; st.ratios.splice(i, 1); if (st.ratio >= i && st.ratio > 0) st.ratio--; }
+  else return;
+  save(); renderRatios(); calc();
+});
+$('cratio').addEventListener('change', e => { st.ratio = +e.target.value; save(); renderRatios(); calc(); });
 function calc() {
   const k = $('cfrom').value, v = num($('cval').value), o = fromPrice(k, v);
   $('cout').innerHTML = P.map(([pk, l]) => `<div><small>${l}</small><b>${v ? esc(fmt(o[pk])) : '—'}</b></div>`).join('');
@@ -238,7 +295,7 @@ if (framed) $('print').hidden = true;
 $('print').addEventListener('click', () => { try { window.print(); } catch(e) {} });
 
 $('cur').value = st.cur; $('disc').value = st.disc || ''; $('tax').value = st.tax || '';
-renderRows(); all(); calc();
+renderRows(); all(); renderRatios(); calc();
 }
 </script>
 </body>
