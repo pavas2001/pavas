@@ -1,0 +1,29 @@
+# Pixberry kiosk settings
+# This file sits on the SD card's boot partition ("bootfs"). You can edit it on any
+# Windows or Mac computer: put the SD card in, open the "bootfs" drive, edit this
+# file in Notepad, save, and put the card back in the Pi.
+# Changes take effect at the next power-on.
+
+# The café's Pixberry address. The Pi opens this full screen at power-on.
+# Example: URL=https://budcafe.pixberry.in/admin.php
+URL=https://pixberry.in/admin.php
+
+# Optional: Wi-Fi print agent. Paste the print key from
+# Pixberry > Printer setup > Wi-Fi print agent, and this Pi will send tickets to
+# the café's Wi-Fi printers (the same job as the Windows print bridge).
+# Leave it empty if you don't use Wi-Fi printers.
+PRINT_KEY=
+
+# Screen zoom. 1 = normal, 0.8 = smaller text (more on screen), 1.25 = bigger.
+ZOOM=1
+
+# Screen rotation: normal, 90, 180 or 270 (for a portrait or upside-down screen).
+ROTATE=normal
+
+# yes = print bills straight to the Pi's default printer (set up in CUPS) with no
+# print dialog. Only needed for "Browser print". USB-direct thermal printers don't need it.
+SILENT_PRINT=no
+
+# Other web addresses the kiosk may open, separated by spaces (for example
+# wa.me api.whatsapp.com for sharing bills on WhatsApp). Every other website is blocked.
+ALLOW=wa.me api.whatsapp.com

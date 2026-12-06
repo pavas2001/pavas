@@ -1,0 +1,51 @@
+#!/bin/bash
+# Runs as root just before the kiosk starts: writes the browser's lock-down policy
+# for the café address in pixberry.txt, and clears Chromium's "didn't shut down
+# correctly" flag (a café Pi is often switched off at the plug).
+set -u
+. /usr/local/lib/pixberry/pixberry-config.sh
+KIOSK_USER=$(cat /usr/local/lib/pixberry/kiosk-user 2>/dev/null || echo pi)
+KIOSK_HOME=$(getent passwd "$KIOSK_USER" | cut -d: -f6)
+
+# Address allowlist: the café's site plus the extra ALLOW entries. Everything else is blocked.
+allow="\"$PB_HOST\", \"about:blank\", \"blob:*\", \"data:*\""
+for a in $PB_ALLOW; do
+    a=$(printf '%s' "$a" | tr -d '"\\')
+    [ -n "$a" ] && allow="$allow, \"$a\""
+done
+
+policy=$(cat <<EOF
+{
+  "URLBlocklist": ["*"],
+  "URLAllowlist": [$allow],
+  "DeveloperToolsAvailability": 2,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "TranslateEnabled": false,
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "BrowserAddPersonEnabled": false,
+  "BrowserGuestModeEnabled": false,
+  "IncognitoModeAvailability": 1,
+  "DefaultBrowserSettingEnabled": false,
+  "MetricsReportingEnabled": false,
+  "PromptForDownloadLocation": false,
+  "DownloadDirectory": "$KIOSK_HOME/Downloads",
+  "AutoplayAllowed": true,
+  "WebUsbAskForUrls": ["$PB_SITE"],
+  "SerialAskForUrls": ["$PB_SITE"]
+}
+EOF
+)
+for d in /etc/chromium/policies/managed /etc/chromium-browser/policies/managed; do
+    mkdir -p "$d"
+    printf '%s\n' "$policy" > "$d/pixberry.json"
+done
+
+# Clear the crash flag so no "Restore pages?" bubble appears after a power cut.
+for p in "$KIOSK_HOME"/.config/chromium/Default/Preferences "$KIOSK_HOME"/.config/chromium-browser/Default/Preferences; do
+    [ -f "$p" ] && sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$p"
+done
+mkdir -p "$KIOSK_HOME/Downloads" && chown "$KIOSK_USER": "$KIOSK_HOME/Downloads"
+exit 0

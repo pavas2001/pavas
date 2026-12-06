@@ -1,0 +1,40 @@
+#!/bin/bash
+# Started by cage (the full-screen kiosk display) as the kiosk user.
+# Opens the café's Pixberry address full screen, with no address bar or tabs.
+. /usr/local/lib/pixberry/pixberry-config.sh
+
+# Portrait or upside-down screen.
+if [ "$PB_ROTATE" != "normal" ] && command -v wlr-randr >/dev/null; then
+    out=$(wlr-randr 2>/dev/null | awk 'NR==1{print $1}')
+    [ -n "$out" ] && wlr-randr --output "$out" --transform "$PB_ROTATE" || true
+fi
+
+# Wait up to 60 s for the internet, so the first screen isn't an error page.
+# (Pixberry's own "Today's backup" page takes over if the internet stays down.)
+for _ in $(seq 1 30); do
+    getent hosts "${PB_HOST%%:*}" >/dev/null 2>&1 && break
+    sleep 2
+done
+
+BROWSER=$(command -v chromium-browser || command -v chromium)
+flags=(
+    --kiosk
+    --ozone-platform=wayland
+    --noerrdialogs
+    --disable-infobars
+    --no-first-run
+    --no-default-browser-check
+    --disable-session-crashed-bubble
+    --hide-crash-restore-bubble
+    --disable-features=Translate,TranslateUI,MediaRouter
+    --autoplay-policy=no-user-gesture-required
+    --overscroll-history-navigation=0
+    --disable-pinch
+    --password-store=basic
+    --check-for-update-interval=31536000
+    --force-device-scale-factor="$PB_ZOOM"
+    --disk-cache-size=52428800
+)
+case "$PB_SILENT_PRINT" in yes|YES|Yes|1|true) flags+=(--kiosk-printing) ;; esac
+
+exec "$BROWSER" "${flags[@]}" "$PB_URL"

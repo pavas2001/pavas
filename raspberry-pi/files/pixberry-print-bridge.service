@@ -1,0 +1,13 @@
+[Unit]
+Description=Pixberry Wi-Fi print agent (sends Pixberry tickets to network printers)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__KIOSK_USER__
+ExecStart=/usr/bin/python3 /usr/local/lib/pixberry/pixberry-print-bridge.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
