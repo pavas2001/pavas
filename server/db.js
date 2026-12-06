@@ -239,6 +239,12 @@ addColumn('service_requests', 'claimed_by', 'INTEGER');
 addColumn('service_requests', 'claimed_at', 'TEXT');
 addColumn('service_requests', 'resolved_by', 'INTEGER');
 addColumn('service_requests', 'escalation', 'INTEGER NOT NULL DEFAULT 0'); // 0 none, 1 whole floor, 2 manager
+// Button cubes that reach us through a radio hub (ESP-NOW) have no key of their own: they are known by their radio MAC.
+addColumn('signal_devices', 'mac', 'TEXT');          // 12 hex digits, upper case
+addColumn('signal_devices', 'hub_id', 'INTEGER');    // the hub that last heard it
+addColumn('signal_devices', 'pressed_at', 'TEXT');   // last button press ("Pressed now" when pairing)
+addColumn('signal_devices', 'ping_at', 'TEXT');      // "Flash" test started
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sd_mac ON signal_devices(branch_id, mac) WHERE mac IS NOT NULL AND active = 1');
 
 function all(sql, ...p) { return db.prepare(sql).all(...p).map(plain); }
 function get(sql, ...p) { const r = db.prepare(sql).get(...p); return r ? plain(r) : null; }

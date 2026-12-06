@@ -267,3 +267,76 @@ test('screens are served', async () => {
     assert.equal(r.status, 200, p);
   }
 });
+
+test('a radio hub syncs button cubes: new cubes appear, presses become requests, lights come back', async () => {
+  const origHours = U.getSetting('hours');
+  const allOpen = {}; for (let d = 0; d < 7; d++) allOpen[d] = { open: '00:00', close: '23:59', closed: false };
+  U.setSetting('hours', allOpen);
+  try {
+    const p = await call('POST', '/api/signal/devices', { kind: 'hub', name: 'Signal Hub' });
+    assert.equal(p.status, 201);
+    const hubKey = p.body.key;
+    const MAC = '24DCC3A19B7E';
+
+    // a cube key cannot use the hub endpoint, and an unknown key is refused
+    const cubeKey = (await call('POST', '/api/signal/devices', { kind: 'cube', table_id: tableId('T8') })).body.key;
+    assert.equal((await call('POST', '/api/device/hub-sync', { cubes: [] }, { key: cubeKey })).status, 400);
+    assert.equal((await call('POST', '/api/device/hub-sync', { cubes: [] }, { key: 'pbd_nope' })).status, 401);
+
+    // a new cube introduces itself and shows "unpaired"; bad MACs are ignored
+    let s = await call('POST', '/api/device/hub-sync', { cubes: [{ m: MAC.toLowerCase(), s: 1, b: 3900 }, { m: 'zz' }], press: [] }, { key: hubKey });
+    assert.equal(s.status, 200);
+    assert.deepEqual(s.body, { cubes: { [MAC]: 'unpaired' }, poll: 3 });
+    const cube = get('SELECT * FROM signal_devices WHERE mac = ? AND active = 1', MAC);
+    assert.equal(cube.kind, 'cube');
+    assert.equal(cube.battery, 67);
+
+    // pressing an unpaired cube only marks it "pressed" (no request)
+    s = await call('POST', '/api/device/hub-sync', { cubes: [], press: [{ m: MAC, t: 'waiter' }] }, { key: hubKey });
+    assert.equal(s.body.cubes[MAC], 'unpaired');
+    const list = await call('GET', '/api/signal/devices');
+    assert.ok(list.body.find(d => d.mac === MAC).pressed_at);
+
+    // pair it to T7, flash it, then a press calls a waiter
+    assert.equal((await call('PUT', `/api/signal/devices/${cube.id}`, { table_id: tableId('T7') })).status, 200);
+    assert.equal((await call('POST', `/api/signal/devices/${cube.id}/flash`)).status, 200);
+    s = await call('POST', '/api/device/hub-sync', { cubes: [{ m: MAC, s: 0 }] }, { key: hubKey });
+    assert.equal(s.body.cubes[MAC], 'test');
+    run('UPDATE signal_devices SET ping_at = NULL WHERE id = ?', cube.id);
+    run(`UPDATE service_requests SET status = 'done' WHERE table_id = ? AND status = 'open'`, tableId('T7'));   // start from a quiet table
+    s = await call('POST', '/api/device/hub-sync', { cubes: [{ m: MAC, s: 0 }] }, { key: hubKey });
+    assert.ok(['free', 'active', 'ready'].includes(s.body.cubes[MAC]));
+
+    s = await call('POST', '/api/device/hub-sync', { cubes: [{ m: MAC, s: 0 }], press: [{ m: MAC, t: 'waiter' }] }, { key: hubKey });
+    assert.equal(s.body.cubes[MAC], 'requested');
+    const r = get(`SELECT * FROM service_requests WHERE table_id = ? AND type = 'waiter' AND status = 'open'`, tableId('T7'));
+    assert.equal(r.source, 'cube');
+    assert.equal(r.device_id, cube.id);
+
+    // holding for the bill → purple; a waiter claiming everything → "seen"; done → free again
+    s = await call('POST', '/api/device/hub-sync', { press: [{ m: MAC, t: 'bill' }] }, { key: hubKey });
+    assert.equal(s.body.cubes[MAC], 'bill');
+    for (const q of JSON.parse(get(`SELECT json_group_array(id) AS ids FROM service_requests WHERE table_id = ? AND status = 'open'`, tableId('T7')).ids))
+      assert.equal((await call('POST', `/api/signal/requests/${q}/claim`, null, { as: 'waiter' })).status, 200);
+    s = await call('POST', '/api/device/hub-sync', {}, { key: hubKey });
+    assert.equal(s.body.cubes[MAC], 'seen');
+    for (const q of JSON.parse(get(`SELECT json_group_array(id) AS ids FROM service_requests WHERE table_id = ? AND status = 'open'`, tableId('T7')).ids))
+      await call('POST', `/api/signal/requests/${q}/done`, null, { as: 'waiter' });
+    s = await call('POST', '/api/device/hub-sync', {}, { key: hubKey });
+    assert.ok(['free', 'active', 'ready'].includes(s.body.cubes[MAC]));
+
+    // removing the cube forgets it; it comes back as a new, unpaired cube next time it is heard
+    assert.equal((await call('DELETE', `/api/signal/devices/${cube.id}`)).status, 200);
+    s = await call('POST', '/api/device/hub-sync', { cubes: [{ m: MAC, s: 0 }] }, { key: hubKey });
+    assert.equal(s.body.cubes[MAC], 'unpaired');
+  } finally {
+    U.setSetting('hours', origHours);
+  }
+});
+
+test('hub battery: millivolts become a percentage', () => {
+  assert.equal(S.battPercent(0), null);
+  assert.equal(S.battPercent(4200), 100);
+  assert.equal(S.battPercent(3300), 0);
+  assert.equal(S.battPercent(3750), 50);
+});

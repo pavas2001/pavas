@@ -77,6 +77,28 @@ Guests ask for something by flipping a **Signal Cube** on their table (Service, 
 
 Every call returns what the cube's light should do: `{ "light": "off" | "request" | "acknowledged" | "late" | "candle", "request": { "type", "acknowledged", "late" } | null, "evening_mode", "table" }`.
 
+### Button cubes through a radio hub (PIXBN hub firmware)
+
+The PIXBN hub (ESP32 or ESP8266) and its one-button cubes also work with this app. The cubes talk to the hub by ESP-NOW radio, and only the hub uses Wi-Fi. When you join the hub's Wi-Fi (`PIXBN-Hub-XXXX`) from a phone, the setup page asks **Connect to PIXBN** or **Connect to Pixberry app**.
+
+1. In the staff app, open **Cubes › Pair a hub** and copy the key.
+2. On the hub's setup page, choose **Connect to Pixberry app**. Enter the café Wi-Fi (2.4 GHz), this app's address (for example `https://pos.mycafe.in`, or `http://192.168.1.20:3000` on the café network), and the key.
+3. Switch on the cubes. Each appears in **Cubes** by itself (named by the last 4 digits of its radio address). Press a cube to highlight it (**Pressed now**), choose its table, and check it with **Flash** (rainbow for 10 seconds).
+
+A short press makes a **Service** request and holding for 2 seconds makes a **Bill** request. The cube's light shows:
+
+| Light | Meaning |
+| --- | --- |
+| Blue, blinking | Request waiting |
+| Purple | Bill requested |
+| Fast blue | Someone is on the way (the request was claimed) |
+| Green | Food ready |
+| Soft white | Bill open |
+| Off | Free |
+| Orange | No table yet |
+
+The hub calls `POST /api/device/hub-sync` with its key in `X-Device-Key`. Its JSON body is the same one it sends to PIXBN: `{ "cubes": [{ "m": "<MAC>", "s": <seconds since heard>, "b": <battery mV> }], "press": [{ "m": "<MAC>", "t": "waiter" | "bill" }] }`. The reply is `{ "cubes": { "<MAC>": "free" | "active" | "ready" | "requested" | "seen" | "bill" | "test" | "unpaired" }, "poll": 3 }`. Removing a cube forgets it. If that cube is heard again, it comes back as a new cube with no table.
+
 **No hardware yet?** `npm run seed` prints a demo key for each table's cube. Then:
 
 ```bash

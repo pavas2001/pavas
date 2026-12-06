@@ -181,8 +181,10 @@ function drawSheet() {
   o.querySelectorAll('.scrim,.sheet').forEach(x => x.remove());
   if (S.newKey) {
     o.insertAdjacentHTML('beforeend', `<div class="scrim" data-a="closekey"></div><div class="sheet"><span class="grab"></span>
-      <h2 style="margin:0">Cube paired</h2>
-      <p style="margin:0;color:var(--p-mut)">Enter this key into the cube during setup. It is shown only once. If it's lost, remove the cube and pair it again.</p>
+      <h2 style="margin:0">${S.newKind === 'hub' ? 'Hub paired' : 'Cube paired'}</h2>
+      <p style="margin:0;color:var(--p-mut)">${S.newKind === 'hub'
+        ? `On your phone, join the hub's Wi-Fi (<b>PIXBN-Hub-…</b>), choose <b>Connect to Pixberry app</b>, and enter this key and the address <b>${esc(location.origin)}</b>.`
+        : 'Enter this key into the cube during setup.'} It is shown only once. If it's lost, remove it and pair again.</p>
       <div class="key" id="keytxt">${esc(S.newKey)}</div>
       <div class="kv" style="grid-template-columns:1fr 1fr"><button class="btn2" data-a="copykey">Copy key</button><button class="btn2 pri" data-a="closekey">Done</button></div></div>`);
     return;
@@ -204,15 +206,19 @@ function cubesTab() {
   const tables = S.board.tables;
   const opts = sel => `<option value="">No table</option>${tables.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}`;
   const pair = m.can_manage ? `<div class="card"><div class="item" style="display:grid;gap:10px"><span><b>Pair a new cube</b><small>Choose its table. You'll get a key to enter into the cube.</small></span>
-      <div class="row2"><select class="sel" id="pairTable">${opts(null)}</select><button class="act" data-a="pair">Pair cube</button></div></div></div>` : '';
+      <div class="row2"><select class="sel" id="pairTable">${opts(null)}</select><button class="act" data-a="pair">Pair cube</button></div></div>
+    <div class="item" style="display:grid;gap:10px"><span><b>Pair a hub</b><small>For button cubes that talk by radio to a Pixberry hub. Enter the key on the hub's setup page under <i>Connect to Pixberry app</i>. Its cubes then appear here by themselves: press one, then choose its table.</small></span>
+      <button class="act" data-a="pairhub">Pair hub</button></div></div>` : '';
   if (!S.devices.length) return `${pair}<div class="empty">No cubes paired yet.</div>`;
   return pair + S.devices.map(d => {
     const warn = d.problems.map(p => ({ offline: 'Offline', off_coaster: 'Off coaster', low_battery: 'Low battery' }[p])).join(' · ');
     const batt = d.battery ?? 0;
-    return `<div class="cube ${d.problems.length ? 'bad' : ''}"><div class="h"><b>${d.kind === 'hub' ? 'Signal Hub' : esc(d.table_label || 'No table')}</b><span style="font-variant-numeric:tabular-nums">${d.battery != null ? `${batt}%` : '—'}</span></div>
+    const pressed = d.pressed_at && ageS(d.pressed_at) < 15;
+    const title = d.kind === 'hub' ? 'Signal Hub' : d.mac ? `${esc(d.table_label || 'No table')} <small style="font-weight:400;color:var(--p-mut)">· ${esc(d.mac.slice(-4))}</small>` : esc(d.table_label || 'No table');
+    return `<div class="cube ${d.problems.length ? 'bad' : ''}" ${pressed ? 'style="outline:3px solid var(--p-accent)"' : ''}><div class="h"><b>${title}${pressed ? ' <span class="badge">Pressed now</span>' : ''}</b><span style="font-variant-numeric:tabular-nums">${d.battery != null ? `${batt}%` : '—'}</span></div>
       <div class="batt"><i class="${batt < 25 ? 'low' : ''}" style="width:${batt}%"></i></div>
-      <small class="${warn ? 'warn' : ''}">${warn || `On coaster${d.rssi != null ? ` · signal ${d.rssi} dBm` : ''}`}${d.last_seen ? ` · seen ${mmss(ageS(d.last_seen))} ago` : ''}</small>
-      ${m.can_manage ? `<div class="row2"><select class="sel" data-a="move" data-id="${d.id}" aria-label="Table">${opts(d.table_id)}</select><button class="btn2 danger" style="padding:8px 12px" data-a="remove" data-id="${d.id}">Remove</button></div>` : ''}</div>`;
+      <small class="${warn ? 'warn' : ''}">${warn || (d.kind === 'hub' ? 'Online' : d.mac ? 'Button cube · via hub' : `On coaster${d.rssi != null ? ` · signal ${d.rssi} dBm` : ''}`)}${d.last_seen ? ` · seen ${mmss(ageS(d.last_seen))} ago` : ''}</small>
+      ${m.can_manage ? `<div class="row2">${d.kind === 'hub' ? '<span></span>' : `<select class="sel" data-a="move" data-id="${d.id}" aria-label="Table">${opts(d.table_id)}</select>`}${d.mac ? `<button class="btn2" style="padding:8px 12px" data-a="flash" data-id="${d.id}">Flash</button>` : ''}<button class="btn2 danger" style="padding:8px 12px" data-a="remove" data-id="${d.id}">Remove</button></div>` : ''}</div>`;
   }).join('');
 }
 
@@ -270,9 +276,14 @@ document.addEventListener('click', async e => {
   else if (a === 'close') { S.sheet = null; drawSheet(); }
   else if (a === 'pair') {
     const tid = $('#pairTable').value;
-    try { const r = await api('POST', '/signal/devices', { kind: 'cube', table_id: tid ? Number(tid) : null }); S.newKey = r.key; S.devices = await api('GET', '/signal/devices'); render(); }
+    try { const r = await api('POST', '/signal/devices', { kind: 'cube', table_id: tid ? Number(tid) : null }); S.newKey = r.key; S.newKind = 'cube'; S.devices = await api('GET', '/signal/devices'); render(); }
     catch (err) { toast(err.message, 'bad'); }
   }
+  else if (a === 'pairhub') {
+    try { const r = await api('POST', '/signal/devices', { kind: 'hub', name: 'Signal Hub' }); S.newKey = r.key; S.newKind = 'hub'; S.devices = await api('GET', '/signal/devices'); render(); }
+    catch (err) { toast(err.message, 'bad'); }
+  }
+  else if (a === 'flash') { try { await api('POST', `/signal/devices/${b.dataset.id}/flash`); toast('That cube glows rainbow for 10 seconds', 'ok'); } catch (err) { toast(err.message, 'bad'); } }
   else if (a === 'copykey') { try { await navigator.clipboard.writeText(S.newKey); toast('Key copied', 'ok'); } catch { const r = document.createRange(); r.selectNodeContents($('#keytxt')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Key selected. Copy it from the menu.'); } }
   else if (a === 'closekey') { S.newKey = null; drawSheet(); }
   else if (a === 'remove') {

@@ -102,7 +102,8 @@ function deviceHealth(d) {
   return { offline, problems };
 }
 function devices(branchId) {
-  return all(`SELECT d.id, d.kind, d.name, d.table_id, t.label AS table_label, d.face, d.battery, d.on_coaster, d.rssi, d.firmware, d.last_seen, d.created_at
+  return all(`SELECT d.id, d.kind, d.name, d.table_id, t.label AS table_label, d.face, d.battery, d.on_coaster, d.rssi, d.firmware, d.last_seen, d.created_at,
+      d.mac, d.hub_id, d.pressed_at
     FROM signal_devices d LEFT JOIN tables t ON t.id = d.table_id WHERE d.branch_id = ? AND d.active = 1 ORDER BY d.kind, t.sort, t.label, d.id`, branchId)
     .map(d => ({ ...d, ...deviceHealth(d) }))
     .sort((a, b) => b.problems.length - a.problems.length);
@@ -163,6 +164,80 @@ function cubeState(device) {
   };
 }
 
+// ---------- Radio hub (ESP-NOW button cubes) ----------
+// The hub speaks the same JSON as the PIXBN website's hub_sync, so one hub firmware serves both:
+//   in:  { cubes: [{ m: MAC, s: seconds since heard, b: battery mV }], press: [{ m: MAC, t: 'waiter' | 'bill' }] }
+//   out: { cubes: { MAC: light }, poll: 3 }   light: free active ready requested seen bill test unpaired
+const MAC_RE = /^[0-9A-F]{12}$/;
+const FLASH_S = 10;
+const battPercent = mv => (mv > 0 ? Math.max(0, Math.min(100, Math.round((mv - 3300) / 9))) : null); // 1-cell Li-ion, 3.3–4.2 V
+
+function hubCube(hub, mac) {
+  const d = get('SELECT * FROM signal_devices WHERE branch_id = ? AND mac = ? AND active = 1', hub.branch_id, mac);
+  if (d) return d;
+  // a new cube introduces itself: it has no key (the hub vouches for it), so store an unusable random hash
+  const id = insert('signal_devices', { branch_id: hub.branch_id, kind: 'cube', name: `Cube ${mac.slice(-4)}`, mac, hub_id: hub.id,
+    key_hash: hashKey(`mac:${mac}:${crypto.randomBytes(16).toString('hex')}`), face: 'rest' });
+  return get('SELECT * FROM signal_devices WHERE id = ?', id);
+}
+
+/** The light a radio cube should show, by the PIXBN names the cube firmware knows. */
+function hubLight(d, open) {
+  if (d.ping_at && secondsSince(d.ping_at) < FLASH_S) return 'test';
+  if (!d.table_id) return 'unpaired';
+  if (!open) return 'free';
+  const reqs = all(`SELECT type, claimed_by FROM service_requests WHERE table_id = ? AND status = 'open'`, d.table_id);
+  if (reqs.length) {
+    if (reqs.every(r => r.claimed_by)) return 'seen';             // someone is on the way
+    return reqs.some(r => r.type === 'bill' && !r.claimed_by) ? 'bill' : 'requested';
+  }
+  const o = O.activeOrderForTable(d.table_id);
+  if (!o) return 'free';
+  const k = get(`SELECT SUM(kds_status = 'ready') AS ready, SUM(kds_status IN ('new','preparing')) AS cooking FROM order_items WHERE order_id = ?`, o.id);
+  return k?.ready > 0 && !k.cooking ? 'ready' : 'active';
+}
+
+function hubSync(hub, body = {}) {
+  const nowMs = Date.now();
+  const macOf = m => (MAC_RE.test(m = String(m || '').toUpperCase()) ? m : null);
+  const touched = new Set();
+  let requests = 0;
+  const open = U.isOpenNow().open;
+  tx(() => {
+    for (const c of (Array.isArray(body.cubes) ? body.cubes : []).slice(0, 150)) {
+      const mac = c && macOf(c.m); if (!mac) continue;
+      const d = hubCube(hub, mac);
+      const seenIso = new Date(nowMs - Math.max(0, Math.min(600, Number(c.s) || 0)) * 1000).toISOString();
+      const pct = battPercent(Number(c.b) || 0);
+      run(`UPDATE signal_devices SET hub_id = ?, last_seen = CASE WHEN last_seen IS NULL OR last_seen < ? THEN ? ELSE last_seen END${pct != null ? ', battery = ?' : ''} WHERE id = ?`,
+        hub.id, seenIso, seenIso, ...(pct != null ? [pct] : []), d.id);
+      touched.add(d.id);
+    }
+  });
+  for (const p of (Array.isArray(body.press) ? body.press : []).slice(0, 50)) {
+    const mac = p && macOf(p.m); if (!mac) continue;
+    const d = hubCube(hub, mac);
+    run('UPDATE signal_devices SET hub_id = ?, pressed_at = ?, last_seen = ? WHERE id = ?', hub.id, U.nowIso(), U.nowIso(), d.id);
+    touched.add(d.id);
+    if (!d.table_id || !open) continue;   // not given a table yet (the press only highlights it in Cubes), or the café is shut
+    const table = get('SELECT * FROM tables WHERE id = ?', d.table_id);
+    if (!table) continue;
+    const target = table.merged_into ? get('SELECT * FROM tables WHERE id = ?', table.merged_into) || table : table;
+    createRequest({ branchId: d.branch_id, table: target, type: p.t === 'bill' ? 'bill' : 'waiter', source: 'cube', deviceId: d.id });
+    U.emit('table.updated', { table_id: target.id, branch_id: d.branch_id });
+    requests++;
+  }
+  const since = new Date(nowMs - 600e3).toISOString();
+  const cubes = {};
+  for (const d of all(`SELECT * FROM signal_devices WHERE branch_id = ? AND active = 1 AND mac IS NOT NULL AND last_seen > ?`, hub.branch_id, since)) {
+    const t = d.table_id ? get('SELECT merged_into FROM tables WHERE id = ?', d.table_id) : null;
+    cubes[d.mac] = hubLight(t?.merged_into ? { ...d, table_id: t.merged_into } : d, open);
+  }
+  return { cubes, poll: 3, requests, new_or_seen: touched.size };
+}
+
+function flash(deviceId) { run('UPDATE signal_devices SET ping_at = ? WHERE id = ?', U.nowIso(), deviceId); }
+
 /** Escalate unanswered requests: first to the whole floor, then to the manager. Called by a background job. */
 function escalate() {
   const cfg = U.getSetting('signal');
@@ -184,4 +259,4 @@ function escalate() {
   return changed;
 }
 
-module.exports = { TYPES, FACES, LABELS, hashKey, createRequest, cancelCubeRequests, claim, resolve, openRequests, floor, devices, deviceHealth, staff, stats, cubeState, escalate, todayStartIso };
+module.exports = { TYPES, FACES, LABELS, hashKey, createRequest, cancelCubeRequests, claim, resolve, openRequests, floor, devices, deviceHealth, staff, stats, cubeState, escalate, todayStartIso, hubSync, hubLight, flash, battPercent };

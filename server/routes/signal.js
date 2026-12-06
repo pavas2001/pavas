@@ -115,6 +115,14 @@ r.put('/signal/devices/:id', MANAGE, (req, res) => {
   changed(req.branchId);
   res.json(S.devices(req.branchId).find(x => x.id === d.id));
 });
+// "Flash": the cube glows rainbow for 10 s so staff can find it (radio cubes through a hub)
+r.post('/signal/devices/:id/flash', MANAGE, (req, res) => {
+  const d = get('SELECT * FROM signal_devices WHERE id = ? AND branch_id = ? AND active = 1', req.params.id, req.branchId);
+  if (!d) throw U.httpError(404, 'Device not found');
+  if (!d.mac) throw U.httpError(400, 'Only cubes linked through a hub can flash');
+  S.flash(d.id);
+  res.json({ ok: true });
+});
 r.delete('/signal/devices/:id', MANAGE, (req, res) => {
   const d = get('SELECT * FROM signal_devices WHERE id = ? AND branch_id = ? AND active = 1', req.params.id, req.branchId);
   if (!d) throw U.httpError(404, 'Device not found');
@@ -133,7 +141,7 @@ device.use((req, _res, next) => {
   const d = key ? get('SELECT * FROM signal_devices WHERE key_hash = ? AND active = 1', S.hashKey(key)) : null;
   if (!d) return next(U.httpError(401, 'Unknown or removed device'));
   const now = Date.now(), h = (hits.get(d.id) || []).filter(t => now - t < 60e3);
-  if (h.length >= 60) return next(U.httpError(429, 'Too many requests from this device'));
+  if (h.length >= (d.kind === 'hub' ? 240 : 60)) return next(U.httpError(429, 'Too many requests from this device')); // a hub speaks for many cubes
   h.push(now); hits.set(d.id, h);
   req.device = d;
   next();
@@ -172,6 +180,15 @@ device.post('/face', (req, res) => {
   changed(d.branch_id);
   U.emit('table.updated', { table_id: target.id, branch_id: d.branch_id });
   res.json(S.cubeState({ ...d, table_id: target.id }));
+});
+// A radio hub (PIXBN hub firmware in "Pixberry app" mode): every cube's news in one call, every cube's light back
+device.post('/hub-sync', (req, res) => {
+  const d = req.device;
+  if (d.kind !== 'hub') throw U.httpError(400, 'Only a hub can sync cubes. Pair it with "Pair a hub" in the staff app.');
+  seen(d, { firmware: req.get('user-agent')?.slice(0, 32) });
+  const out = S.hubSync(d, req.body || {});
+  if (out.requests || out.new_or_seen) changed(d.branch_id);
+  res.json({ cubes: out.cubes, poll: out.poll });
 });
 // Two quick shakes: cancel
 device.post('/cancel', (req, res) => {
