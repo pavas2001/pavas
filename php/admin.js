@@ -838,7 +838,7 @@
   addEventListener('hashchange', () => { const h = location.hash.slice(1); if (navBack) { navBack = false; return; } if (navStack[navStack.length - 1] !== h) navStack.push(h); if (navStack.length > 30) navStack.shift(); });
   function openPos(opts = {}) {
     if (!opts.kind && !opts.order_id) opts.kind = store.get('pb.posKind', 'dine_in');
-    Object.assign(posState, { last: null, kind: 'dine_in', table: '', order: null, newGroup: false, gstRate: null, cart: new Map(), phone: '', customer: '', note: '', discVal: 0, parcelAmt: null, parcelLbl: '' }, opts);
+    Object.assign(posState, { last: null, kind: 'dine_in', table: '', order: null, newGroup: false, gstRate: null, cart: new Map(), phone: '', customer: '', note: '', discVal: 0, parcelAmt: null, parcelLbl: '', pShow: false }, opts);
     if (location.hash === '#pos') { cleanup.forEach(f => f()); cleanup = []; routeGen++; $$('.overlay').forEach(o => o.remove()); pos(); } else location.hash = 'pos';
   }
   let ITEMS = [];
@@ -914,6 +914,7 @@
       const all = [...sent, ...newLines], pCust = o ? o.parcel_amt : S.parcelAmt, pLbl = o ? o.parcel_label : S.parcelLbl;
       const pAmt = parcelOn(pk, all, pCust, o ? Number(o.parcel_off) || 0 : 0), pAuto = parcelFor(pk, all), pCan = all.length && (!o || canPay);
       const P = ME.parcel || { amount: 0, mode: 'bill', label: 'Parcel charge' };
+      const pTick = pAmt > 0 || !!S.pShow; S._p = { pAmt, pAuto, pCust };
       const pRule = P.on && P.amount > 0 ? `Setup: ${money2(P.amount)} ${P.mode === 'item' ? 'per item' : 'per bill'}${pAuto ? '' : ' (not on this order type)'}` : 'Type an amount to add it to this bill';
       const c = calcLines([...sent, ...newLines, ...pLine(pAmt, pLbl)], disc, gr);
       $('#ticket').innerHTML = `
@@ -933,8 +934,8 @@
         <div class="lines">
           ${sent.map((l, idx) => `<div class="line sent"><div><div class="nm">${esc(l.name)}</div><div class="sub">${o.kind === 'quick' ? '' : `KOT ${l.kot || 1} · `}${money(l.price)} each</div></div>${canPay ? `<button class="ldel" data-sdel="${idx}" title="Remove from the bill" aria-label="Remove ${esc(l.name)}">${icon('trash')}</button>` : '<span></span>'}<span class="step"><button data-sq="${idx}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-sq="${idx}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
           ${newLines.map(l => `<div class="line"><div><div class="nm">${esc(l.name)} <span class="chip new">new</span></div><div class="sub">${money(l.price)} each${l.note ? ' · ' + esc(l.note) : ''} · <a href="#" data-note="${l.id}">${l.note ? 'edit note' : 'add note'}</a></div></div><button class="ldel" data-ndel="${l.id}" title="Remove" aria-label="Remove ${esc(l.name)}">${icon('trash')}</button><span class="step"><button data-nq="${l.id}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-nq="${l.id}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
-          ${pCan ? `<div class="pbox${pAmt ? ' on' : ''}"><div class="pbox-h"><b>📦 Parcel charge</b><span class="faint">${pCust != null ? `amount typed for this bill · <a href="#" data-preset>use Setup</a>` : esc(pRule)}</span></div>
-            <div class="pbox-r"><input id="pplbl" maxlength="30" value="${esc(pLbl || '')}" placeholder="${esc(P.label || 'Parcel charge')}" aria-label="Description on the bill"><label class="pamt"><span>${esc(cur)}</span><input id="ppamt" type="number" min="0" max="1000" step="any" inputmode="decimal" value="${pAmt ? pAmt : pCust != null ? 0 : ''}" placeholder="0" aria-label="Parcel charge amount"></label></div></div>`
+          ${pCan ? `<div class="pbox${pTick ? ' on' : ''}"><div class="pbox-h"><label class="pchk"><input type="checkbox" id="ppchk" ${pTick ? 'checked' : ''}> <b>📦 Parcel charge</b></label>${pTick ? `<span class="faint">${pCust != null ? `amount typed for this bill${pAuto ? ' · <a href="#" data-preset>use Setup</a>' : ''}` : esc(pRule)}</span>` : pAmt ? '' : ''}</div>
+            ${pTick ? `<div class="pbox-r"><input id="pplbl" maxlength="30" value="${esc(pLbl || '')}" placeholder="${esc(P.label || 'Parcel charge')}" aria-label="Description on the bill"><label class="pamt"><span>${esc(cur)}</span><input id="ppamt" type="number" min="0" max="1000" step="any" inputmode="decimal" value="${pAmt ? pAmt : pCust != null ? 0 : ''}" placeholder="0" aria-label="Parcel charge amount"></label></div>` : ''}</div>`
           : pAmt ? `<div class="line parcel"><div><div class="nm">📦 ${esc((pLbl || '').trim() || P.label)}</div></div><span></span><span></span><b class="num">${money(pAmt)}</b></div>` : ''}
           ${!sent.length && !newLines.length ? '<div class="empty">Tap dishes to add them to the bill.</div>' : ''}
         </div>
@@ -1056,7 +1057,7 @@
         S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: 0 } }); printVoid(S.order, S.order.voided); ITEMS = await api('items'); drawTiles(); drawTicket(); toast('Item removed from the bill'); return; }
       const add = t.closest('[data-add]'); if (add) { addItem(Number(add.dataset.add)); return; }
       const cat = t.closest('[data-c]'); if (cat) { S.cat = cat.dataset.c; $$('#pcats button').forEach(b => b.classList.toggle('on', b === cat)); drawTiles(); return; }
-      const k = t.closest('[data-kind]'); if (k) { S.kind = k.dataset.kind; store.set('pb.posKind', S.kind); S.order = null; S.parcelAmt = null; S.parcelLbl = ''; if (S.kind === 'dine_in') S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); return; }
+      const k = t.closest('[data-kind]'); if (k) { S.kind = k.dataset.kind; store.set('pb.posKind', S.kind); S.order = null; S.parcelAmt = null; S.parcelLbl = ''; S.pShow = false; if (S.kind === 'dine_in') S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); return; }
       const nq = t.closest('[data-nq]'); if (nq) { const id = Number(nq.dataset.nq), c = S.cart.get(id); c.qty += Number(nq.dataset.d); if (c.qty <= 0) S.cart.delete(id); drawTiles(); drawTicket(); return; }
       const sq = t.closest('[data-sq]'); if (sq) { const idx = Number(sq.dataset.sq); const nqv = S.order.items[idx].qty + Number(sq.dataset.d); S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: nqv } }); printVoid(S.order, S.order.voided); ITEMS = await api('items'); drawTiles(); drawTicket(); if (nqv <= 0) toast('Item removed from the bill'); return; }
       const note = t.closest('[data-note]'); if (note) { e.preventDefault(); const id = Number(note.dataset.note); const c = S.cart.get(id); const m = modal(`<h2>Note for ${esc(ITEMS.find(i => i.id === id).name)}</h2><input id="nt" maxlength="80" value="${esc(c.note)}" placeholder="e.g. less spicy, no ice"><div class="row" style="justify-content:flex-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ntok">Save</button></div>`); $('#nt', m.el).focus(); $('#ntok', m.el).onclick = () => { c.note = $('#nt', m.el).value.trim(); m.close(); drawTicket(); }; return; }
@@ -1079,6 +1080,13 @@
       if (e.target.id === 'pname') S.customer = e.target.value;
       if (e.target.id === 'pnote') S.note = e.target.value;
       if (e.target.id === 'pext') S.ext = e.target.value.trim();
+      if (e.target.id === 'ppchk') { const { pAmt, pAuto, pCust } = S._p || {}, lbl = S.order ? S.order.parcel_label : S.parcelLbl, P = ME.parcel || {};
+        if (e.target.checked) { S.pShow = true;   // tick: the Setup charge if this order type has one, else the Setup amount, else type one
+          const go = pAuto > 0 && pCust != null ? setParcel(null, lbl) : !pAuto && P.amount > 0 ? setParcel(P.amount, lbl) : Promise.resolve(drawTicket());
+          go.then(() => { const i = $('#ppamt'); if (i && !Number(i.value)) i.focus(); }).catch(err => toast(err.message, 'bad'));
+        } else { S.pShow = false;   // untick: no parcel charge on this bill
+          if (pAmt > 0) { if (S.order && !confirm(`Remove the parcel charge from bill #${S.order.number}?`)) { e.target.checked = true; S.pShow = true; return; } setParcel(0, lbl).catch(err => toast(err.message, 'bad')); } else drawTicket(); }
+        return; }
       if (e.target.id === 'ppamt' || e.target.id === 'pplbl') { const v = $('#ppamt').value.trim();   // empty amount = the Setup rule again
         setParcel(v === '' ? null : Math.max(0, Math.min(1000, Number(v) || 0)), $('#pplbl').value).catch(err => toast(err.message, 'bad')); }
     });

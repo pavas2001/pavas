@@ -635,6 +635,8 @@ table.heat td { text-align: center; font-size: 11px; min-width: 26px; height: 26
 .pbox { border: 1.5px dashed var(--line-2); border-radius: 12px; padding: 9px 11px; display: grid; gap: 7px; margin-top: 6px; }
 .pbox.on { border-style: solid; border-color: color-mix(in srgb, var(--violet) 45%, var(--line)); background: var(--violet-soft); }
 .pbox-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; font-size: 13.5px; } .pbox-h .faint { font-size: 11.5px; }
+.pchk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .pchk input { width: 18px; height: 18px; margin: 0; accent-color: var(--violet); }
+.pbox:not(.on) { padding: 8px 11px; }
 .pbox-r { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; }
 .pbox-r input { padding: 7px 10px; font-size: 13.5px; }
 .pamt { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); padding-left: 9px; font-weight: 800; color: var(--muted); }
