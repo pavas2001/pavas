@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Adds calm, original music and gentle sound effects to the PIXBN Plus Reels.
+"""Adds modern, original music and sound effects to the PIXBN Plus Reels.
 
-The sound is a warm café style: soft electric piano, a marimba hook,
-brushed drums and reverb. UI sounds are tuned notes in D major, and every
+The sound is current Reels style: half-time trap / future-bass beats with
+808 bass, hi-hat rolls, sidechain-pumping supersaw chords and a vocal-chop
+hook, with risers and bass drops on scene changes. UI sounds are glassy synth blips tuned to D major, and every
 Reel ends on the same PIXBN jingle (D-F#-A-D) so people start to recognise it.
 
     python3 marketing/instagram/sound.py            # all reels
@@ -85,71 +86,109 @@ def adsr(n, a=0.005, r=0.1, sec=None):
     return e
 
 
-# ---------------- instruments (warm, calm café palette) ----------------
+# ---------------- instruments (modern: future bass / trap-pop) ----------------
+def saw_wave(f, t, phase=0.0):
+    return 2 * ((f * t + phase) % 1.0) - 1
+
+
 def mallet(m, gain=1.0, sec=1.4):
-    """Marimba / kalimba-like tone: the catchy hook and most UI sounds."""
+    """Glassy synth pluck (FM): used for UI blips, ticks and arps."""
     t = T(sec)
     f = hz(m)
-    s = (np.sin(2 * np.pi * f * t) * np.exp(-t * 3.2)
-         + 0.28 * np.sin(2 * np.pi * f * 3.93 * t) * np.exp(-t * 16)
-         + 0.10 * np.sin(2 * np.pi * f * 9.2 * t) * np.exp(-t * 40))
-    return s * adsr(len(t), 0.003, 0.08) * 0.32 * gain
-
-
-def rhodes(m, sec, gain=1.0):
-    t = T(sec)
-    f = hz(m)
-    s = np.sin(2 * np.pi * f * t + 0.55 * np.sin(2 * np.pi * f * t) * np.exp(-t * 4))
-    s += 0.12 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 3)
-    return s * np.exp(-t * 0.9) * (1 + 0.12 * np.sin(2 * np.pi * 4.5 * t)) * adsr(len(t), 0.006, 0.35) * 0.16 * gain
-
-
-def pad(ms, sec, gain=1.0):
-    t = T(sec)
-    s = np.zeros(len(t))
-    for m in ms:
-        for det in (-0.003, 0.0, 0.003):
-            f = hz(m) * (1 + det)
-            s += np.sin(2 * np.pi * f * t) + 0.12 * np.sin(2 * np.pi * 2 * f * t)
-    return s / (len(ms) * 3) * adsr(len(t), min(0.8, sec / 2.5), min(0.8, sec / 3)) * 0.28 * gain
-
-
-def sub(m, sec, gain=1.0):
-    t = T(sec)
-    s = np.sin(2 * np.pi * hz(m) * t) + 0.15 * np.sin(2 * np.pi * 2 * hz(m) * t)
-    return s * adsr(len(t), 0.02, 0.12) * np.exp(-t * 1.2) * 0.45 * gain
+    s = np.sin(2 * np.pi * f * t + 1.1 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 14)) * np.exp(-t * 6)
+    s += 0.25 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 12)
+    return s * adsr(len(t), 0.002, 0.06) * 0.3 * gain
 
 
 def bell(f, sec=1.6, gain=1.0):
+    """Digital FM bell with a shimmer."""
     t = T(sec)
-    s = (np.sin(2 * np.pi * f * t) * np.exp(-t * 2.5)
-         + 0.35 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t * 6)
-         + 0.12 * np.sin(2 * np.pi * f * 5.4 * t) * np.exp(-t * 11))
-    return s * adsr(len(t), 0.003, 0.1) * 0.22 * gain
+    s = np.sin(2 * np.pi * f * t + 2.2 * np.exp(-t * 3) * np.sin(2 * np.pi * 3.5 * f * t)) * np.exp(-t * 2.8)
+    return s * adsr(len(t), 0.002, 0.1) * 0.2 * gain
+
+
+def pad(ms, sec, gain=1.0, cutoff=3800):
+    """Wide supersaw chord (stereo)."""
+    t = T(sec)
+    out = np.zeros((len(t), 2))
+    cents = [-28, -17, -8, 0, 8, 17, 28]
+    for m in ms:
+        for k, c in enumerate(cents):
+            f = hz(m) * 2 ** (c / 1200)
+            v = saw_wave(f, t, rng.random())
+            w = 1.0 if c == 0 else 0.7
+            if k % 2:
+                out[:, 0] += v * w
+            else:
+                out[:, 1] += v * w
+            if c == 0:
+                out[:, 0] += v * 0.5
+    out = filt(out, lo=120, hi=cutoff)
+    env = adsr(len(t), min(0.06, sec / 4), min(0.3, sec / 3))
+    return out / (len(ms) * 5) * env[:, None] * 0.55 * gain
+
+
+def sub(m, sec, gain=1.0):
+    """808 bass: pitch punch, long tail, saturated."""
+    t = T(sec)
+    f = hz(m) * (1 + 0.9 * np.exp(-t * 45))
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR)
+    s = np.tanh(3.2 * s) * np.exp(-t * 1.0)          # saturation adds harmonics phones can play
+    s += np.tanh(4 * np.sin(4 * np.pi * np.cumsum(f) / SR)) * np.exp(-t * 2.5) * 0.25
+    return s * adsr(len(t), 0.003, 0.06) * 0.38 * gain
 
 
 def soft_kick(gain=1.0):
-    t = T(0.35)
-    f = 48 + 60 * np.exp(-t * 28)
-    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 10) * 0.75 * gain
+    t = T(0.3)
+    f = 50 + 160 * np.exp(-t * 38)
+    s = np.tanh(1.8 * np.sin(2 * np.pi * np.cumsum(f) / SR)) * np.exp(-t * 11)
+    s[:180] += filt(noise(0.0041), lo=3000)[:180] * 0.4
+    return s * 0.8 * gain
 
 
 def rim(gain=1.0):
-    t = T(0.08)
-    s = np.sin(2 * np.pi * 1650 * t) * np.exp(-t * 70) + filt(noise(0.08), lo=1500, hi=5000) * np.exp(-t * 90) * 0.3
-    return s * 0.22 * gain
+    """Snappy trap clap/snare with a short tail."""
+    t = T(0.35)
+    n = filt(noise(0.35), lo=1200, hi=9000)
+    e = np.exp(-t * 16)
+    for d in (0.0, 0.009, 0.018):
+        e = e + np.where(t >= d, np.exp(-(t - d) * 220), 0) * 0.5
+    body = np.sin(2 * np.pi * 190 * t) * np.exp(-t * 28) * 0.5
+    return (n * e * 0.55 + body) * 0.55 * gain
 
 
 def shaker(gain=1.0):
-    t = T(0.09)
-    env = np.minimum(1, t / 0.02) * np.exp(-t * 45)
-    return filt(noise(0.09), lo=5000, hi=11000) * env * 0.16 * gain
+    """Tight trap hi-hat."""
+    t = T(0.05)
+    return filt(noise(0.05), lo=7000) * np.exp(-t * 120) * 0.5 * gain
+
+
+def open_hat(gain=1.0):
+    t = T(0.3)
+    return filt(noise(0.3), lo=6000) * np.exp(-t * 12) * 0.28 * gain
 
 
 def swell(sec=1.2, gain=1.0):
-    """Soft reverse-cymbal style swell into a new scene."""
+    """Modern riser: rising filtered noise plus an upward synth sweep."""
     t = T(sec)
-    return filt(noise(sec), lo=2500, hi=9000) * (t / sec) ** 3 * 0.22 * gain
+    amp = (t / sec) ** 2.2
+    n = filt(noise(sec), lo=1500, hi=12000) * amp * 0.22
+    s = filt(saw_wave(np.cumsum(220 * (8 ** (t / sec))) / SR, 1.0), hi=5000) * amp * 0.07
+    return (n + s) * gain
+
+
+def subdrop(gain=1.0):
+    t = T(1.0)
+    return sweep(120, 32, 1.0) * np.exp(-t * 2.5) * 0.55 * gain
+
+
+def vox(m, sec=0.32, gain=1.0):
+    """Vocal-chop style lead: a saw shaped by 'ah/oh' formants."""
+    t = T(sec)
+    f = hz(m) * (1 + 0.03 * np.exp(-t * 30)) * (1 + 0.004 * np.sin(2 * np.pi * 5.5 * t))
+    src = saw_wave(np.cumsum(f) / SR, 1.0)
+    form = filt(src, lo=600, hi=1100) * 1.0 + filt(src, lo=1100, hi=1500) * 0.6 + filt(src, lo=2400, hi=3000) * 0.25
+    return np.tanh(form * 1.5) * adsr(len(t), 0.008, 0.08) * 0.3 * gain
 
 
 # ---------------- sound effects (gentle, tuned to D major) ----------------
@@ -177,7 +216,8 @@ def sfx_click(gain=1.0):
 def sfx_whoosh(sec=0.7, gain=1.0):
     t = T(sec)
     env = np.sin(np.pi * t / sec) ** 2
-    return filt(noise(sec), lo=350, hi=2600) * env * 0.22 * gain
+    tone = sweep(300, 1400, sec) * 0.05
+    return (filt(noise(sec), lo=500, hi=7000) * 0.22 + tone) * env * gain
 
 
 def sfx_printer(sec):
@@ -264,43 +304,56 @@ def ticks(buf, t0, t1, every=0.06, notes=(93, 95, 98)):
 
 
 # ---------------- music ----------------
-# Dmaj9 – Bm9 – Gmaj9 – A7sus: warm and open
-WARM = [(38, [54, 57, 61, 64]), (35, [50, 54, 57, 61]), (43, [47, 50, 54, 57]), (45, [50, 52, 55, 57])]
-# Bm9 – Gmaj7 – Em9 – F#m7: soft and wistful, for the "problem" moments
-WISTFUL = [(35, [50, 54, 57, 61]), (43, [50, 54, 55, 59]), (40, [50, 54, 55, 59]), (42, [49, 52, 54, 57])]
-# the hook: 8th notes per bar (None = rest)
+# Dmaj9 – Bm9 – Gmaj9 – A7sus: bright, modern pop progression
+WARM = [(38, [62, 66, 69, 73, 76]), (35, [62, 66, 69, 73]), (43, [62, 66, 67, 71, 74]), (45, [64, 67, 69, 74])]
+# Bm9 – Gmaj7 – Em9 – F#m7: moody build-up, for the "problem" moments
+WISTFUL = [(35, [59, 62, 66, 69]), (43, [59, 62, 66, 67]), (40, [59, 62, 66, 67]), (42, [57, 61, 64, 66])]
+# vocal-chop hook: 8th notes per bar (None = rest)
 HOOK = [[81, None, 78, 81, 83, None, 81, None],
         [78, None, 74, 78, 81, None, 78, None],
         [83, None, 81, 78, 76, None, 74, None],
         [76, None, 78, None, 81, None, None, None]]
+KICKS = [0, 10]          # 16th-note positions: half-time trap groove
+BASS = [(0, 6), (6, 2), (10, 4), (14, 2)]   # (16th position, length in 16ths)
 
 
-def groove(sec, bpm=90, chords=WARM, drums=True, hook=True, drums_from=0.0, hook_gain=1.0):
-    buf = np.zeros((int(sec * SR) + 2 * SR, 2))
-    beat = 60 / bpm
-    bar = beat * 4
-    swing = beat / 2 * 0.12
+def groove(sec, bpm=140, chords=WARM, drums=True, hook=True, drums_from=0.0, hook_gain=1.0):
+    n = int(sec * SR) + 2 * SR
+    beats, synth = np.zeros((n, 2)), np.zeros((n, 2))
+    pump = np.ones(n)
+    six = 60 / bpm / 4
+    bar = six * 16
     for b in range(int(np.ceil(sec / bar)) + 1):
         t0 = b * bar
         root, ch = chords[b % 4]
-        add(buf, t0, pad(ch, bar + 0.8), 0.9)
-        for k, m in enumerate(ch):                       # Rhodes: chord on 1, soft re-strike on the "and" of 2
-            add(buf, t0 + k * 0.018, rhodes(m, bar), 1.0, pan=-0.25 + k * 0.16)
-            add(buf, t0 + 1.5 * beat + swing, rhodes(m + 12 if k == 3 else m, beat * 2), 0.45, pan=0.2)
-        add(buf, t0, sub(root, beat * 2.5), 1.0)
-        add(buf, t0 + 2.5 * beat, sub(root + 7 if root < 40 else root - 5, beat * 1.4), 0.7)
+        on = drums and t0 >= drums_from
+        add(synth, t0, pad(ch, bar + 0.2, cutoff=7000 if on else 1800), 1.0)
+        if on:
+            for p in (3, 6, 11, 14):  # future-bass chord stabs
+                add(synth, t0 + p * six, pad([c + 12 for c in ch[:3]], six * 1.6, 0.6, 9000), 1.0)
+            for p in KICKS:
+                add(beats, t0 + p * six, soft_kick(), 1.0)
+                i = int((t0 + p * six) * SR)
+                k = np.linspace(0.25, 1, int(0.28 * SR)) ** 0.6
+                pump[i:i + len(k)] = np.minimum(pump[i:i + len(k)], k[:max(0, min(len(k), n - i))])
+            add(beats, t0 + 8 * six, rim(), 1.0)
+            for p, ln in BASS:
+                add(beats, t0 + p * six, sub(root + 12 if p == 14 else root, ln * six * 1.1), 0.9)
+            roll = b % 2 == 1
+            for h in range(16):
+                if roll and h >= 12:   # hi-hat roll in 32nds / triplets at the end of every 2nd bar
+                    for r in range(3 if h % 2 else 2):
+                        add(beats, t0 + h * six + r * six / (3 if h % 2 else 2), shaker(0.5 + 0.15 * r), 1.0, pan=0.3)
+                else:
+                    add(beats, t0 + h * six, shaker(1.0 if h % 2 == 0 else 0.55), 1.0, pan=0.3)
+            add(beats, t0 + 7 * six, open_hat(), 1.0, pan=-0.3)
         if hook:
             for k, m in enumerate(HOOK[b % 4]):
                 if m:
-                    add(buf, t0 + k * beat / 2 + (swing if k % 2 else 0), mallet(m + 12, 0.85 * hook_gain), 1.0, pan=0.15)
-        if drums and t0 >= drums_from:
-            add(buf, t0, soft_kick(), 1.0)
-            add(buf, t0 + 2.5 * beat, soft_kick(0.7), 1.0)
-            for k in (1, 3):
-                add(buf, t0 + k * beat, rim(), 1.0, pan=-0.15)
-            for h in range(8):
-                add(buf, t0 + h * beat / 2 + (swing if h % 2 else 0), shaker(1.0 if h % 2 else 0.6), 1.0, pan=0.35)
-    return buf[:int(sec * SR)]
+                    add(synth, t0 + k * 2 * six, vox(m, six * 1.8, hook_gain), 1.0, pan=0.1)
+                    add(synth, t0 + k * 2 * six + six * 3, vox(m, six * 1.5, hook_gain * 0.3), 1.0, pan=-0.5)  # echo
+    out = beats + synth * pump[:, None]
+    return out[:int(sec * SR)]
 
 
 def reverb(buf, sec=2.4, mix=0.28):
@@ -348,7 +401,9 @@ def score_a(m, s):
 
 def sonic_bloom():
     """The 'and with PIXBN Plus' reveal: a soft rising arpeggio and shimmer."""
-    out = arp([62, 66, 69, 74, 78, 81, 86], 0.06, 0.9)
+    out = arp([62, 66, 69, 74, 78, 81, 86], 0.05, 0.9)
+    d = subdrop()
+    out[:len(d)] += d[:len(out)]
     sh = sfx_sparkle()
     i = int(0.3 * SR)
     out[i:i + len(sh)] += sh[:len(out) - i]
@@ -389,7 +444,7 @@ def score_c(m, s):
 
 
 def score_d(m, s):
-    place(m, 0, 18, groove(18, bpm=78, drums_from=4.2, hook_gain=0.8), fade_in=1.2)
+    place(m, 0, 18, groove(18, bpm=130, drums_from=4.2, hook_gain=0.8), fade_in=1.2)
     t = T(4.0)
     crick = np.sin(2 * np.pi * 4300 * t) * (np.sin(2 * np.pi * 30 * t) > 0.6) * (np.sin(2 * np.pi * 0.9 * t) > 0) * 0.012
     add(s, 0, crick, 1.0, 0.5)
