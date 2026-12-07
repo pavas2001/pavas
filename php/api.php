@@ -522,8 +522,8 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
         if ($platform) q('UPDATE pb_orders SET platform = ?, ext_ref = ?, source = ? WHERE id = ?', [$platform, mb_substr(trim((string)($b['ext_ref'] ?? '')), 0, 40) ?: null, strtolower($platform), $nid]);
         if ($gstRate !== null) q('UPDATE pb_orders SET gst_rate = ? WHERE id = ?', [$gstRate, $nid]);
         if ($kind === 'quick') q("UPDATE pb_orders SET status = 'served', kots = ? WHERE id = ?", [json_encode(['1' => ['s' => 'served', 't' => time()]]), $nid]);   // nothing for the kitchen
-        $ps = ['auto' => 0, 'off' => 1, 'on' => 2][(string)($b['parcel'] ?? 'auto')] ?? 0;   // the cashier's parcel choice for this bill
-        if ($ps) q('UPDATE pb_orders SET parcel_off = ? WHERE id = ?', [$ps, $nid]);
+        [$pa, $pl] = parcel_input($b);   // the parcel amount / description typed on this bill
+        if ($pa !== null || $pl !== null) q('UPDATE pb_orders SET parcel_amt = ?, parcel_label = ? WHERE id = ?', [$pa, $pl, $nid]);
         retotal($nid);
         $o = order_or_404($nid);
     }
@@ -566,17 +566,16 @@ case 'order_gst':   // GST for this one bill: null = normal (per dish), or a rat
     retotal((int)$o['id']);
     out(staff_order(order_or_404((int)$o['id'])));
 
-case 'order_parcel':   // add a parcel charge to this bill, waive it (customer brought a box …), or follow Setup again
+case 'order_parcel':   // type the parcel charge and its description for this bill (0 = none), or go back to the Setup amount (empty)
     $u = require_staff('counter');
     if ($method !== 'POST') fail('POST only', 405);
     $o = order_or_404((int)($b['id'] ?? 0));
     if ($o['paid'] || $o['status'] === 'cancelled') fail('This bill is already closed.', 409);
-    $want = (string)($b['mode'] ?? (!empty($b['off']) ? 'off' : 'auto'));
-    $st = ['auto' => 0, 'off' => 1, 'on' => 2][$want] ?? 0;
-    $off = $st === 1;
-    q('UPDATE pb_orders SET parcel_off = ?, updated_at = ? WHERE id = ?', [$st, now(), $o['id']]);
+    [$pa, $pl] = parcel_input($b);
+    q('UPDATE pb_orders SET parcel_amt = ?, parcel_label = ?, parcel_off = 0, updated_at = ? WHERE id = ?', [$pa, $pl, now(), $o['id']]);
     retotal((int)$o['id']);
-    if ($off) audit('parcel_waived', bill_ref($o), 'Parcel charge removed from ' . $o['table_label'], (float)$o['parcel'], 0);
+    $after = (float)q('SELECT parcel FROM pb_orders WHERE id = ?', [$o['id']])->fetchColumn();
+    if ($after + 0.009 < (float)$o['parcel']) audit('parcel_waived', bill_ref($o), 'Parcel charge on ' . $o['table_label'] . ' changed to ' . number_format($after, 2), round((float)$o['parcel'] - $after, 2), 0);
     out(staff_order(order_or_404((int)$o['id'])));
 
 case 'order_customer':
