@@ -1447,7 +1447,7 @@
     const idx = list ? list.findIndex(x => x.id === o.id) : -1;
     const m = modal(`<div class="bm st-${stv}">
       <div class="bm-head">
-        <div class="bm-id"><div class="bm-no">Bill <b>#${o.number}</b>${o.source === 'offline' ? ' <span class="chip new">Offline bill</span>' : ''}</div>
+        <div class="bm-id"><div class="bm-no">Bill <b>#${o.number}</b>${o.source === 'offline' ? ' <span class="chip new">Offline bill</span>' : ''}${o.edited_at ? ` <span class="chip preparing" title="Changed after payment on ${fmtDate(o.edited_at)}">✎ Edited</span>` : ''}</div>
           <div class="bm-meta">${fmtDate(o.created_at)} · ${where}</div>${o.inv_no ? `<div class="bm-inv">${esc(o.inv_no)}</div>` : ''}</div>
         <div class="bm-amt"><span class="bm-badge">${stv === 'paid' ? '✓ ' : stv === 'open' ? '● ' : '✕ '}${stTxt}${o.paid && o.method ? ' · ' + esc(o.method) : ''}</span><b class="num">${money2(o.total)}</b></div>
         <button class="bm-x" data-close aria-label="Close">✕</button>
@@ -1467,7 +1467,8 @@
       </div>
       <div class="bm-act">
         <div class="row" style="gap:8px"><button class="btn" id="mPrint">${icon('print')} Print bill</button>${o.kind === 'quick' ? '' : `<button class="btn" id="mKot">${icon('print')} KOT</button>`}<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(o))}">${icon('wa')} WhatsApp</a></div>
-        ${stv === 'open' ? `<div class="row" style="gap:8px"><button class="btn danger" id="mCancel">Cancel bill</button><button class="btn violet" id="mEdit">Open in POS</button><button class="btn primary lg" id="mPay">Settle ${money(o.total)}</button></div>` : ''}
+        ${stv === 'paid' && ME.areas.includes('setup') ? `<button class="btn violet" id="mFix">✎ Edit bill</button>` : ''}
+        ${stv === 'open' ? `<div class="row" style="gap:8px"><button class="btn danger" id="mCancel">Cancel bill</button><button class="btn violet" id="mEdit">✎ Edit in POS</button><button class="btn primary lg" id="mPay">Settle ${money(o.total)}</button></div>` : ''}
       </div>
       ${list && list.length > 1 ? `<div class="bm-nav"><button class="btn sm ghost" id="mPrev" ${idx <= 0 ? 'disabled' : ''}>‹ Newer</button><span class="faint">${idx + 1} of ${list.length}</span><button class="btn sm ghost" id="mNext" ${idx < 0 || idx >= list.length - 1 ? 'disabled' : ''}>Older ›</button></div>` : ''}
     </div>`, { wide: true });
@@ -1479,9 +1480,92 @@
     $('#mPrint', m.el).onclick = () => printBill(o);
     if ($('#mKot', m.el)) $('#mKot', m.el).onclick = () => printKot(o, null);
     if ($('#mEdit', m.el)) $('#mEdit', m.el).onclick = () => { m.close(); openPos({ order_id: o.id }); };
+    if ($('#mFix', m.el)) $('#mFix', m.el).onclick = () => { m.close(); editBill(o, after, list); };
     if ($('#mPay', m.el)) $('#mPay', m.el).onclick = () => { m.close(); settle(o, o.discount, after); };
     let arm = false;
     if ($('#mCancel', m.el)) $('#mCancel', m.el).onclick = guard(async e => { if (!arm) { arm = true; e.target.textContent = 'Tap again to cancel'; return; } const r = await api('cancel', { id: o.id }); printVoid(r.order || o, r.voided, true); m.close(); toast('Bill cancelled. Stock was put back.'); after && after(); });
+  }
+
+  // ---- change a paid bill: items, discount, parcel, customer, payment (always logged for the owner)
+  async function editBill(o, after, list) {
+    const menuItems = await api('items').catch(() => []);
+    const E = { lines: o.items.map((l, i) => ({ i, name: l.name, price: l.price, qty: l.qty, w: !!l.w, gst: l.gst ?? null })), add: [], disc: o.discount || 0,
+      pOn: (o.parcel || 0) > 0, pAmt: o.parcel || ME.parcel?.amount || 0, pLbl: o.parcel_label || '', cust: o.customer || '', phone: o.phone || '',
+      pays: (o.payments || []).map(p => ({ method: p.method, amount: p.amount })), reason: '' };
+    if (!E.pays.length) E.pays = [{ method: o.method || 'Cash', amount: o.total }];
+    const PM = [...new Set([...(o.kind === 'online' && o.platform ? [o.platform] : []), ...(UI().pay_methods || ['Cash', 'UPI', 'Card']), ...(UI().features?.khata !== false ? ['Credit'] : []), ...E.pays.map(p => p.method)])];
+    const m = modal(`<div class="card-h"><h2>✎ Edit bill #${o.number}${o.inv_no ? ` <span class="chip">${esc(o.inv_no)}</span>` : ''}</h2><button class="btn sm ghost" data-close>Close</button></div><div id="ebBody" class="eb"></div>`, { wide: true });
+    const lines = () => [...E.lines.filter(l => l.qty > 0), ...E.add.map(a => ({ ...a }))];
+    const totals = () => calcLines([...lines(), ...pLine(E.pOn ? Number(E.pAmt) || 0 : 0, E.pLbl)], Number(E.disc) || 0, o.gst_rate);
+    const draw = () => {
+      const c = totals(), paid = E.pays.reduce((s, p) => s + (Number(p.amount) || 0), 0), diff = Math.round((c.total - o.total) * 100) / 100;
+      const short = Math.round((c.total - paid) * 100) / 100;
+      $('#ebBody', m.el).innerHTML = `
+        <div class="eb-sec"><h3>Items</h3>
+          ${E.lines.map((l, k) => `<div class="eb-l ${l.qty ? '' : 'gone'}"><div><b>${esc(l.name)}</b><div class="faint">${money2(l.price)} each</div></div>
+            ${l.w ? `<span></span>` : `<span class="step"><button data-lq="${k}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-lq="${k}" data-d="1" aria-label="More">+</button></span>`}
+            <b class="num">${money2(l.price * l.qty)}</b><button class="btn sm ${l.qty ? 'danger' : ''}" data-lx="${k}">${l.qty ? 'Remove' : 'Undo'}</button></div>`).join('')}
+          ${E.add.map((l, k) => `<div class="eb-l new"><div><b>${esc(l.name)}</b> <span class="chip new">added</span><div class="faint">${money2(l.price)} each</div></div>
+            <span class="step"><button data-aq="${k}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-aq="${k}" data-d="1" aria-label="More">+</button></span><b class="num">${money2(l.price * l.qty)}</b><button class="btn sm danger" data-ax="${k}">Remove</button></div>`).join('')}
+          <div class="eb-add"><input id="ebq" placeholder="+ Add a dish: type its name" autocomplete="off"><div id="ebr" class="eb-res"></div></div></div>
+        <div class="eb-sec g2"><label>Discount (${esc(cur)})<input id="ebd" type="number" min="0" step="any" value="${E.disc || ''}" placeholder="0"></label>
+          <div><label class="pchk" style="margin-top:22px"><input type="checkbox" id="ebpOn" ${E.pOn ? 'checked' : ''}> <b>📦 Parcel charge</b></label>
+          ${E.pOn ? `<div class="pbox-r" style="margin-top:6px"><input id="ebpL" maxlength="30" value="${esc(E.pLbl)}" placeholder="${esc(ME.parcel?.label || 'Parcel charge')}"><label class="pamt"><span>${esc(cur)}</span><input id="ebpA" type="number" min="0" max="1000" step="any" value="${E.pAmt}"></label></div>` : ''}</div></div>
+        <div class="eb-sec g2"><label>Customer name<input id="ebn" maxlength="80" value="${esc(E.cust)}"></label><label>Phone<input id="ebp" inputmode="tel" maxlength="14" value="${esc(E.phone)}"></label></div>
+        <div class="eb-sec"><h3>Payment</h3>
+          ${E.pays.map((p, k) => `<div class="eb-pay"><select data-pm="${k}">${PM.map(x => `<option ${x === p.method ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><label class="pamt"><span>${esc(cur)}</span><input data-pa="${k}" type="number" min="0" step="any" value="${p.amount}"></label>${E.pays.length > 1 ? `<button class="btn sm ghost" data-px="${k}" aria-label="Remove payment">✕</button>` : ''}</div>`).join('')}
+          <div class="row" style="gap:8px"><button class="btn sm" id="ebAddPay">+ Split payment</button>${Math.abs(short) > 0.009 ? `<button class="btn sm violet" id="ebFill">Make payments = ${money2(c.total)}</button>` : ''}</div>
+          ${short > 0.009 ? `<div class="banner bad">Payments are ${money2(short)} short of the new total.</div>` : short < -0.009 ? `<div class="banner info">${money2(-short)} more than the total: it is recorded as change given back${E.pays.some(p => p.method === 'Cash') ? ' (from cash)' : ''}.</div>` : ''}</div>
+        <div class="eb-tot"><div><span>Old total</span><span class="num">${money2(o.total)}</span></div><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}${c.tax ? `<div class="muted"><span>${gstLabel(c.by)}</span><span class="num">${money2(c.tax)}</span></div>` : ''}
+          <div class="grand"><span>New total</span><span class="num">${money2(c.total)}</span></div>${Math.abs(diff) > 0.009 ? `<div class="eb-diff ${diff > 0 ? 'up' : 'down'}"><span>${diff > 0 ? 'Collect more from the customer' : 'Give back to the customer'}</span><b class="num">${money2(Math.abs(diff))}</b></div>` : ''}</div>
+        <label>Why is this bill being changed? <span class="faint">(required, saved in the Audit log)</span><input id="ebw" maxlength="120" value="${esc(E.reason)}" placeholder="e.g. wrong item billed, customer paid by UPI not cash"></label>
+        <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Cancel</button><button class="btn primary lg" id="ebSave" ${short > 0.009 ? 'disabled' : ''}>Save changes</button></div>`;
+    };
+    const keepFocus = fn => { const a = document.activeElement, id = a?.id, ds = a && Object.entries(a.dataset || {})[0], pos = a?.selectionStart; fn(); const el = id ? $('#' + id, m.el) : ds ? $(`[data-${ds[0]}="${ds[1]}"]`, m.el) : null; if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch { /* number inputs */ } } };
+    const autoPay = () => { if (E.pays.length === 1) E.pays[0].amount = totals().total; };
+    const redraw = (fix = true) => { if (fix) autoPay(); keepFocus(draw); };
+    const showRes = () => { const q = ($('#ebq', m.el)?.value || '').trim().toLowerCase(), r = $('#ebr', m.el); if (!r) return;
+      const hits = q ? menuItems.filter(i => i.name.toLowerCase().includes(q) && i.sold_by !== 'weight').slice(0, 8) : [];
+      r.innerHTML = hits.map(i => `<button data-add="${i.id}"><span>${diet(i.diet)} ${esc(i.name)}</span><b>${money(i.price)}</b></button>`).join('') || (q ? '<div class="faint" style="padding:8px">No dish found</div>' : ''); };
+    draw();
+    m.el.addEventListener('click', guard(async e => {
+      const t = e.target;
+      const lq = t.closest('[data-lq]'); if (lq) { const l = E.lines[+lq.dataset.lq]; l.qty = Math.max(0, Math.min(50, l.qty + +lq.dataset.d)); return redraw(); }
+      const lx = t.closest('[data-lx]'); if (lx) { const l = E.lines[+lx.dataset.lx]; l.qty = l.qty ? 0 : o.items[l.i].qty; return redraw(); }
+      const aq = t.closest('[data-aq]'); if (aq) { const l = E.add[+aq.dataset.aq]; l.qty = Math.max(1, Math.min(50, l.qty + +aq.dataset.d)); return redraw(); }
+      const ax = t.closest('[data-ax]'); if (ax) { E.add.splice(+ax.dataset.ax, 1); return redraw(); }
+      const ad = t.closest('[data-add]'); if (ad) { const it = menuItems.find(i => i.id === +ad.dataset.add); const ex = E.add.find(a => a.id === it.id);
+        if (ex) ex.qty++; else E.add.push({ id: it.id, name: it.name, price: it.price, qty: 1, gst: it.gst ?? null }); redraw(); $('#ebq', m.el).value = ''; $('#ebq', m.el).focus(); return; }
+      const px = t.closest('[data-px]'); if (px) { E.pays.splice(+px.dataset.px, 1); return redraw(); }
+      if (t.id === 'ebAddPay') { const c = totals().total, p0 = E.pays.reduce((s, p) => s + (Number(p.amount) || 0), 0); E.pays.push({ method: PM.find(x => !E.pays.some(p => p.method === x)) || PM[0], amount: Math.max(0, Math.round((c - p0) * 100) / 100) }); return redraw(false); }
+      if (t.id === 'ebFill') { const c = totals().total, rest = E.pays.slice(0, -1).reduce((s, p) => s + (Number(p.amount) || 0), 0); E.pays[E.pays.length - 1].amount = Math.max(0, Math.round((c - rest) * 100) / 100); return redraw(false); }
+      if (t.id === 'ebSave') {
+        if (!E.reason.trim()) { toast('Write why the bill is being changed', 'bad'); $('#ebw', m.el).focus(); return; }
+        if (!lines().length) return toast('A bill needs at least one item', 'bad');
+        t.disabled = true;
+        try {
+          const r = await withApproval(ap => api('bill_edit', { id: o.id, items: E.lines.map(l => ({ i: l.i, qty: l.qty })), add: E.add.map(a => ({ id: a.id, qty: a.qty })), discount: Number(E.disc) || 0,
+            parcel_amt: E.pOn ? Number(E.pAmt) || 0 : 0, parcel_label: E.pLbl, customer: E.cust, phone: E.phone, payments: E.pays.map(p => ({ method: p.method, amount: Number(p.amount) || 0 })), reason: E.reason, approver: ap || undefined }));
+          m.close(); const d = Math.round((r.order.total - r.old_total) * 100) / 100;
+          toast(`Bill #${o.number} updated · ${money2(r.order.total)}${Math.abs(d) > 0.009 ? ` (${d > 0 ? 'collect' : 'give back'} ${money2(Math.abs(d))})` : ''}`, 'ok');
+          after && after(); billModal(r.order, after, { list: list ? list.map(x => x.id === r.order.id ? r.order : x) : undefined });
+        } finally { t.disabled = false; }
+      }
+    }));
+    m.el.addEventListener('input', e => { const t = e.target;
+      if (t.id === 'ebq') return showRes();
+      if (t.id === 'ebw') { E.reason = t.value; return; }
+      if (t.id === 'ebn') { E.cust = t.value; return; }
+      if (t.id === 'ebp') { E.phone = t.value; return; }
+      if (t.id === 'ebpL') { E.pLbl = t.value; return redraw(); }
+      if (t.id === 'ebd') { E.disc = t.value; return redraw(); }
+      if (t.id === 'ebpA') { E.pAmt = t.value; return redraw(); }
+      if (t.dataset.pa != null) { E.pays[+t.dataset.pa].amount = t.value; return redraw(false); }
+    });
+    m.el.addEventListener('change', e => { const t = e.target;
+      if (t.id === 'ebpOn') { E.pOn = t.checked; if (E.pOn && !(Number(E.pAmt) > 0)) E.pAmt = ME.parcel?.amount || 0; return redraw(); }
+      if (t.dataset.pm != null) { E.pays[+t.dataset.pm].method = t.value; return redraw(false); }
+    });
   }
 
   // =========================================================== MENU
@@ -1771,7 +1855,7 @@
   }
 
   // =========================================================== AUDIT LOG
-  const AUDIT = { login: 'Signed in', login_failed: 'Failed sign-in', bill_cancelled: 'Bill cancelled', items_removed: 'Items removed', discount: 'Discount', gst_changed: 'GST changed', qr_rejected: 'QR order rejected',
+  const AUDIT = { bill_edited: 'Paid bill edited', login: 'Signed in', login_failed: 'Failed sign-in', bill_cancelled: 'Bill cancelled', items_removed: 'Items removed', discount: 'Discount', gst_changed: 'GST changed', qr_rejected: 'QR order rejected',
     price_changed: 'Price changed', dish_added: 'Dish added', dish_deleted: 'Dish deleted', dish_stock: 'Dish stock', staff_added: 'Staff added', staff_changed: 'Staff changed', staff_removed: 'Staff removed',
     settings_changed: 'Settings changed', qr_regenerated: 'New QR code', waste: 'Waste', stock_count: 'Stock count', stock_adjust: 'Stock change', purchase: 'Purchase', purchase_deleted: 'Purchase deleted',
     supplier_paid: 'Supplier paid', shift_edited: 'Shift edited', shift_added: 'Shift added', shift_deleted: 'Shift deleted', clock_blocked: 'Clock-in blocked (location)', clock_device_trusted: 'Device trusted for clock-in', clock_device_removed: 'Clock-in device removed', license_end: 'Subscription ended' };

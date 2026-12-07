@@ -578,6 +578,83 @@ case 'order_parcel':   // type the parcel charge and its description for this bi
     if ($after + 0.009 < (float)$o['parcel']) audit('parcel_waived', bill_ref($o), 'Parcel charge on ' . $o['table_label'] . ' changed to ' . number_format($after, 2), round((float)$o['parcel'] - $after, 2), 0);
     out(staff_order(order_or_404((int)$o['id'])));
 
+case 'bill_edit':   // change a paid bill afterwards: items, discount, parcel, customer, payment. Admin only, always logged.
+    $u = require_staff('setup');   // admin (and developer) only
+    if ($method !== 'POST') fail('POST only', 405);
+    $o = order_or_404((int)($b['id'] ?? 0));
+    if ($o['status'] === 'cancelled') fail('A cancelled bill cannot be edited.', 409);
+    if (!$o['paid']) fail('This bill is not paid yet: open it in POS to change it.', 409);
+    $why = trim(mb_substr((string)($b['reason'] ?? ''), 0, 120)); if ($why === '') fail('Write why the bill is being changed.');
+    $old = json_decode($o['items'], true) ?: [];
+    $qtys = []; foreach ((array)($b['items'] ?? []) as $x) { $i = (int)($x['i'] ?? -1); if (isset($old[$i])) $qtys[$i] = max(0, min(50, (int)($x['qty'] ?? 0))); }
+    $new = []; $back = []; $take = []; $chg = [];
+    foreach ($old as $i => $l) {
+        $q = $qtys[$i] ?? (int)$l['qty']; if (!empty($l['w'])) $q = min(1, $q);   // a weighed line is one weighing: keep it or remove it
+        $d = $q - (int)$l['qty'];
+        if ($d < 0) { $back[] = ['id' => $l['id'], 'qty' => -$d]; $chg[] = ($q ? "{$l['name']} {$l['qty']}→$q" : "removed {$l['qty']}× {$l['name']}"); }
+        if ($d > 0) { $take[] = ['id' => $l['id'], 'qty' => $d]; $chg[] = "{$l['name']} {$l['qty']}→$q"; }
+        if ($q > 0) { $l['qty'] = $q; $new[] = $l; }
+    }
+    if (!empty($b['add'])) {
+        [$added] = price_lines((array)$b['add'], max(1, (int)$o['kot']));
+        foreach ($added as $l) { $new[] = $l; $take[] = ['id' => $l['id'], 'qty' => $l['qty']]; $chg[] = "added {$l['qty']}× {$l['name']}"; }
+    }
+    if (!$new) fail('A bill needs at least one item.');
+    [$pa, $pl] = parcel_input($b);
+    $parcel = array_key_exists('parcel_amt', $b) ? ($pa ?? 0.0) : (float)$o['parcel'];
+    $plabel = array_key_exists('parcel_label', $b) ? $pl : ($o['parcel_label'] ?? null);
+    if (abs($parcel - (float)$o['parcel']) > 0.009) $chg[] = 'parcel ' . number_format((float)$o['parcel'], 2) . '→' . number_format($parcel, 2);
+    $disc = isset($b['discount']) ? max(0, (float)$b['discount']) : (float)$o['discount'];
+    [$sub, $tax, $total, $disc, $gstBy] = bill(0, $disc, bill_lines(['parcel' => $parcel, 'parcel_label' => $plabel], $new), $o['gst_rate']);
+    if ($disc > (float)$o['discount'] + 0.009) disc_check($u, $sub, $disc, $b, bill_ref($o));
+    if (abs($disc - (float)$o['discount']) > 0.009) $chg[] = 'discount ' . number_format((float)$o['discount'], 2) . '→' . number_format($disc, 2);
+    $ph = isset($b['phone']) ? clean_phone((string)$b['phone']) : (string)$o['phone'];
+    $nm = isset($b['customer']) ? trim(mb_substr((string)$b['customer'], 0, 80)) : (string)$o['customer'];
+    // payments: they must cover the new total; change handed back comes off cash first
+    $methods = bill_methods($o); $pays = [];
+    foreach ((array)($b['payments'] ?? []) as $p) {
+        $m = (string)($p['method'] ?? ''); $amt = round((float)($p['amount'] ?? 0), 2);
+        if (!in_array($m, $methods, true)) fail('Payment method must be one of: ' . implode(', ', $methods));
+        if ($amt > 0) $pays[] = ['method' => $m, 'amount' => $amt];
+    }
+    $paid = array_sum(array_column($pays, 'amount'));
+    if ($paid + 0.009 < $total) fail('Payments (' . number_format($paid, 2) . ') are less than the new bill total (' . number_format($total, 2) . ').');
+    $change = round($paid - $total, 2);
+    if ($change > 0) {
+        $ord = array_merge(array_keys(array_filter($pays, fn($p) => $p['method'] === 'Cash')), array_reverse(array_keys($pays)));
+        foreach (array_unique($ord) as $i) { if ($change <= 0) break; $cut = min($change, $pays[$i]['amount']); $pays[$i]['amount'] = round($pays[$i]['amount'] - $cut, 2); $change = round($change - $cut, 2); }
+        $pays = array_values(array_filter($pays, fn($p) => $p['amount'] > 0));
+    }
+    $oldPays = $o['payments'] ? (json_decode($o['payments'], true) ?: []) : [];
+    $credOf = fn($ps) => round(array_sum(array_map(fn($p) => ($p['method'] ?? '') === 'Credit' ? (float)$p['amount'] : 0, $ps)), 2);
+    $oldCr = $credOf($oldPays); $newCr = $credOf($pays);
+    if ($newCr > 0 && ($ph === '' || $nm === '')) fail('Credit (Khata) needs the customer\'s name and phone number.');
+    $methodLabel = count(array_unique(array_column($pays, 'method'))) > 1 ? 'Split' : ($pays[0]['method'] ?? '');
+    $sig = fn($ps) => implode(',', array_map(fn($p) => $p['method'] . ':' . number_format((float)$p['amount'], 2, '.', ''), $ps));
+    if ($sig($oldPays) !== $sig($pays)) $chg[] = 'payment ' . ($o['method'] ?: '-') . '→' . $methodLabel;
+    if ($ph !== (string)$o['phone'] || $nm !== (string)$o['customer']) $chg[] = 'customer';
+    if (!$chg) fail('Nothing was changed.');
+    $oldTotal = (float)$o['total'];
+    $pdo = db(); $pdo->beginTransaction();
+    q('UPDATE pb_orders SET items = ?, sub = ?, tax = ?, total = ?, discount = ?, gst_info = ?, parcel = ?, parcel_amt = ?, parcel_label = ?, customer = ?, phone = ?, payments = ?, method = ?, edited_at = ?, updated_at = ? WHERE id = ?',
+      [json_encode($new, JSON_UNESCAPED_UNICODE), $sub, $tax, $total, $disc, json_encode((object)$gstBy), $parcel, $parcel, $plabel, $nm, $ph, json_encode($pays), $methodLabel, now(), now(), $o['id']]);
+    if ($take) deduct_stock($take);
+    if ($back) deduct_stock($back, 1);
+    // customer's Khata and spend follow the change
+    $kh = function (string $phone, float $amt, string $note) use ($o, $u) {
+        if ($phone === '' || abs($amt) < 0.005) return;
+        q('INSERT INTO pb_customers (phone, name) VALUES (?, ?) ON DUPLICATE KEY UPDATE phone = phone', [$phone, '']);
+        q('UPDATE pb_customers SET due = due + ? WHERE phone = ?', [$amt, $phone]);
+        q('INSERT INTO pb_khata (phone, order_id, amount, method, note, staff_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$phone, $o['id'], $amt, 'Credit', bill_ref($o) . ' edited', $u['id'], now()]);
+    };
+    if ($ph === (string)$o['phone']) $kh($ph, $newCr - $oldCr, '');
+    else { $kh((string)$o['phone'], -$oldCr, ''); $kh($ph, $newCr, ''); if ($ph !== '' && $nm !== '') q('UPDATE pb_customers SET name = IF(name = \'\', ?, name) WHERE phone = ?', [$nm, $ph]); }
+    if ($ph !== '' && $ph === (string)$o['phone']) q('UPDATE pb_customers SET spent = GREATEST(0, spent + ?) WHERE phone = ?', [round($total - $oldTotal, 2), $ph]);
+    elseif ($ph !== (string)$o['phone']) { if ((string)$o['phone'] !== '') q('UPDATE pb_customers SET spent = GREATEST(0, spent - ?), visits = GREATEST(0, visits - 1) WHERE phone = ?', [$oldTotal, $o['phone']]); credit_customer($ph, $nm, $total); }
+    $pdo->commit();
+    audit('bill_edited', bill_ref($o), 'Paid bill changed: ' . number_format($oldTotal, 2) . ' → ' . number_format($total, 2) . ' · ' . implode('; ', $chg) . ' · Reason: ' . $why, round($total - $oldTotal, 2), 1);
+    out(['ok' => true, 'old_total' => $oldTotal, 'change' => round(max(0, $paid - $total), 2), 'order' => staff_order(order_or_404((int)$o['id']))]);
+
 case 'order_customer':
     require_staff('waiter');
     $o = order_or_404((int)($b['id'] ?? 0));

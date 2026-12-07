@@ -44,7 +44,7 @@ const PB_DEFAULTS = [
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true, 'online_orders' => true, 'khata' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
 const PB_PRODUCT = 'PIXBN Plus';   // product name shown on screens
-const PB_VERSION = '4.6.2';  // shown in the back office sidebar
+const PB_VERSION = '4.6.3';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -140,14 +140,14 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 21) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 22) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['barcode' => 'VARCHAR(40) NULL', 'sold_by' => "VARCHAR(8) NOT NULL DEFAULT 'unit'", 'qr_state' => "VARCHAR(8) NOT NULL DEFAULT 'on'", 'stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
             'pb_tables' => ['device_key' => 'VARCHAR(40) NULL UNIQUE', 'device_seen' => 'INT NULL', 'call_at' => 'INT NULL', 'bill_at' => 'INT NULL', 'ack_at' => 'INT NULL', 'ping_at' => 'INT NULL', 'dirty_at' => 'INT NULL', 'floor_id' => 'INT NULL'],
             'pb_orders' => ['phone' => "VARCHAR(20) NOT NULL DEFAULT ''", 'discount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'payments' => 'TEXT NULL', 'kot' => 'INT NOT NULL DEFAULT 1', 'staff_id' => 'INT NULL', 'kots' => 'TEXT NULL', 'party' => 'INT NOT NULL DEFAULT 1', 'gst_rate' => 'DECIMAL(5,2) NULL', 'gst_info' => 'TEXT NULL',
                             'inv_no' => 'VARCHAR(40) NULL UNIQUE', 'inv_fy' => 'VARCHAR(8) NULL', 'inv_seq' => 'INT NULL', 'voids' => 'TEXT NULL', 'client_ref' => 'VARCHAR(64) NULL UNIQUE', 'platform' => 'VARCHAR(20) NULL', 'ext_ref' => 'VARCHAR(40) NULL',
-                            'parcel' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'parcel_off' => 'TINYINT(1) NOT NULL DEFAULT 0', 'parcel_amt' => 'DECIMAL(10,2) NULL', 'parcel_label' => 'VARCHAR(30) NULL'],
+                            'parcel' => 'DECIMAL(10,2) NOT NULL DEFAULT 0', 'parcel_off' => 'TINYINT(1) NOT NULL DEFAULT 0', 'parcel_amt' => 'DECIMAL(10,2) NULL', 'parcel_label' => 'VARCHAR(30) NULL', 'edited_at' => 'DATETIME NULL'],
             'pb_customers' => ['due' => 'DECIMAL(12,2) NOT NULL DEFAULT 0'],
             'pb_qr_orders' => ['device' => 'VARCHAR(40) NULL'], 'pb_staff' => ['pin_hash' => 'VARCHAR(255) NULL'],
             'pb_shifts' => ['in_dist' => 'INT NULL', 'out_dist' => 'INT NULL']];
@@ -158,7 +158,7 @@ function migrate(): void {
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
     if ((int)(settings()['max_accuracy_m'] ?? 0) === 300) save_settings(['max_accuracy_m' => 500]);   // old default: indoor phones often only get ±400 m
-    save_settings(['schema_v' => 21]);
+    save_settings(['schema_v' => 22]);
 }
 
 // ---------- settings ----------
@@ -437,7 +437,7 @@ function staff_order(array $o): array {
             'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'party' => (int)($o['party'] ?? 1), 'gst_rate' => isset($o['gst_rate']) && $o['gst_rate'] !== null ? (float)$o['gst_rate'] : null,
             'gst_info' => !empty($o['gst_info']) ? (json_decode($o['gst_info'], true) ?: null) : null, 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
             'kots' => (object)kot_map($o), 'inv_no' => $o['inv_no'] ?? null, 'platform' => $o['platform'] ?? null, 'ext_ref' => $o['ext_ref'] ?? null,
-            'parcel' => (float)($o['parcel'] ?? 0), 'parcel_off' => (int)($o['parcel_off'] ?? 0), 'parcel_amt' => isset($o['parcel_amt']) && $o['parcel_amt'] !== null ? (float)$o['parcel_amt'] : null, 'parcel_label' => (string)($o['parcel_label'] ?? ''), 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
+            'parcel' => (float)($o['parcel'] ?? 0), 'parcel_off' => (int)($o['parcel_off'] ?? 0), 'parcel_amt' => isset($o['parcel_amt']) && $o['parcel_amt'] !== null ? (float)$o['parcel_amt'] : null, 'parcel_label' => (string)($o['parcel_label'] ?? ''), 'edited_at' => !empty($o['edited_at']) ? $o['edited_at'] . 'Z' : null, 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
 }
 
 // ---------- invoice numbers (financial year) ----------
