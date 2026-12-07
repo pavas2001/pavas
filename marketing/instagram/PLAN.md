@@ -48,10 +48,10 @@ Best times to post for Indian café owners: **11:00–12:00** (before lunch rush
 
 | Week | Mon | Wed | Fri | Sun |
 |---|---|---|---|---|
-| 1 | post-09 + post-08 + post-07 | post-06 | Reel A | post-05 |
-| 2 | post-04 | Carousel (5 slides) | Reel B | post-03 |
-| 3 | post-02 | Reel C | post-01 | Reel D |
-| 4 | Customer story (see §7) | Reel E | Repost best carousel as a Reel | Q&A story day |
+| 1 | post-09 + post-08 + post-07 | post-06 | `reel-a-before-after` | post-05 |
+| 2 | post-04 | Carousel (5 slides) | `reel-b-scan-order` | post-03 |
+| 3 | post-02 | `reel-c-prank-orders` | post-01 | `reel-d-day-summary` |
+| 4 | Customer story (see §7) | `reel-e-offline` | Your first real-footage Reel | Q&A story day |
 
 **Stories, every day:** 2–4 frames. Use the 3 story images in week 1 (`story-1-launch`, `story-2-poll` with a poll sticker, `story-3-demo` with a link sticker). After that, share each new post to your story and show real behind-the-counter moments.
 
@@ -127,7 +127,29 @@ Use 8–12 per post, mixed. Put them at the end of the caption. Rotate the sets 
 - **Set B (owners):** #cafeowner #restaurantowner #cafebusiness #restaurantbusiness #foodbusinessindia #cloudkitchen #bakerybusiness #hospitalityindia
 - **Set C (India / local):** #cafesofindia #indiancafe #madeinindia #upi #smallbusinessindia #startupindia, plus your city: #cafesof[city] #[city]cafes #[city]foodies
 
-## 5. Reel scripts (15–30 seconds each)
+## 5. Reels
+
+### Ready-made Reels (post these first)
+
+Five animated Reels are in `out/reels/` (1080×1920, 30 fps, MP4), each with a cover image (`*-cover.png`). Every Reel ends on a demo card with the WhatsApp QR code and phone number. To change them, edit `reels.js` and run `node marketing/instagram/reels.js` (or `node marketing/instagram/reels.js reel-a` for one).
+
+| File | Length | What happens | Caption to use |
+|---|---|---|---|
+| `reel-a-before-after.mp4` | 24 s | Chaotic rush hour (handwritten KOT, "whose order is this?!") → "…and with PIXBN Plus" → tap, tap, KOT prints → guest pays by UPI | post-01 |
+| `reel-b-scan-order.mp4` | 20 s | Guest scans the table QR → orders from the menu → waiter confirms → KOT prints | post-02 |
+| `reel-c-prank-orders.mp4` | 18 s | Someone tries to order from home and is blocked; inside the café, ordering opens | post-03 |
+| `reel-d-day-summary.mp4` | 18 s | 11 pm, shutter down → the day's sales summary arrives on WhatsApp (sample numbers) | post-08 |
+| `reel-e-offline.mp4` | 17 s | Wi-Fi drops → bills keep printing → back online, everything syncs | post-06 |
+
+**How to post them:**
+1. In Instagram, tap **+ › Reel** and pick the MP4.
+2. **Add music:** the videos are silent on purpose. Pick a trending sound in Instagram's audio library (Reels with trending audio reach more people) and turn its volume down to about 30%.
+3. **Cover:** tap *Edit cover › Add from camera roll* and pick the matching `-cover.png`.
+4. Paste the caption from §4, add hashtags, tag your city as the location, and turn on "Also share to Facebook" if you have a Page.
+
+### Scripts for real footage (week 3 onwards)
+
+Once some cafés use PIXBN, film real versions of these. Real cafés beat animation for trust.
 
 Reels reach people who don't follow you yet. Film on a phone, vertical. Real cafés beat polished footage. Add on-screen text for each line, since most people watch without sound.
 
