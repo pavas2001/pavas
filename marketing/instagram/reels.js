@@ -316,6 +316,177 @@ ${endCard(11.5, qr)}`,
 ${endCard(12.8, qr)}`,
     },
 
+    // F — flagship: 5 things that make PIXBN Plus different (advanced, tech look)
+    'reel-f-advanced': {
+      dur: 36, cover: 2.6,
+      html: `
+<style>
+.grid-bg{position:absolute;inset:0;background:
+  radial-gradient(circle at 50% 45%,rgba(37,86,224,.35),transparent 60%),
+  repeating-linear-gradient(0deg,rgba(147,171,247,.07) 0 2px,transparent 2px 60px),
+  repeating-linear-gradient(90deg,rgba(147,171,247,.07) 0 2px,transparent 2px 60px),#050b1a}
+.glow{text-shadow:0 0 30px rgba(79,209,255,.55)}
+.hud{position:absolute;left:90px;right:90px;top:330px;display:flex;align-items:center;gap:18px}
+.hud .n{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:30px;color:#4fd1ff;border:2px solid #4fd1ff;border-radius:12px;padding:6px 14px;box-shadow:0 0 18px rgba(79,209,255,.4)}
+.hud .l{font-weight:800;letter-spacing:4px;font-size:26px;color:#4fd1ff}
+.ftitle{position:absolute;left:90px;right:90px;top:410px;font-weight:800;font-size:72px;line-height:1.05;letter-spacing:-2px}
+.benefit{position:absolute;left:90px;right:90px;top:1440px;font-size:38px;line-height:1.35;color:#c9d3ea;font-weight:500}
+.benefit b{color:#fff}
+.glass{background:rgba(22,38,74,.72);border:2px solid rgba(147,171,247,.35);border-radius:28px;box-shadow:0 0 40px rgba(37,86,224,.35)}
+.bar{height:22px;border-radius:11px;background:rgba(255,255,255,.1);overflow:hidden}
+.bar>div{height:100%;border-radius:11px}
+</style>
+<div class="grid-bg"></div>
+
+<!-- HOOK 0–3.8 -->
+<section data-in="0" data-fx="none" data-out="3.7" data-od="0.25">
+  ${mark()}
+  <div class="abs" style="left:0;right:0;top:470px;display:flex;justify-content:center" data-in="0.3" data-fx="pop">
+    <div style="position:relative;width:360px;height:300px">
+      <div style="position:absolute;left:40px;top:60px;width:280px;height:200px;background:#2b3346;border-radius:22px;box-shadow:inset 0 -14px 0 #1c2232"></div>
+      <div style="position:absolute;left:80px;top:90px;width:200px;height:60px;background:#9fb08a;border-radius:8px;font-family:'JetBrains Mono',monospace;color:#223;font-size:30px;text-align:right;padding:10px 14px">₹ 0.00</div>
+      <div style="position:absolute;left:110px;top:0;width:140px;height:80px;background:#fffdf5;border-radius:4px 4px 0 0"></div>
+      <div style="position:absolute;left:-10px;top:140px;width:380px;height:16px;background:${C.red};border-radius:8px" data-base="rotate(-30deg)" data-in="1.4" data-fx="grow" data-d="0.3"></div>
+    </div>
+  </div>
+  <div class="cap h glow" style="top:860px;font-size:92px"><span data-in="0.4" data-fx="none" data-type="Your billing machine can't do this." data-d="1.1"></span></div>
+  <div class="cap" style="top:1130px;font-size:44px;font-weight:600;color:#4fd1ff" data-in="2.0">5 things that make PIXBN Plus different ⚡</div>
+</section>
+
+<!-- REVEAL 3.7–4.6 -->
+<section data-in="3.7" data-fx="fade" data-d="0.2" data-out="4.6" data-od="0.25">
+  <div class="abs" style="left:0;right:0;top:700px;display:flex;justify-content:center" data-in="3.75" data-fx="pop">${logo(180)}</div>
+  <div class="cap h glow" style="top:930px;font-size:100px" data-in="3.9" data-fx="pop">PIXBN <span style="color:${C.sky}">PLUS</span></div>
+</section>
+
+<!-- 01 GEO-FENCED QR 4.6–10.0 -->
+<section data-in="4.6" data-fx="fade" data-d="0.3" data-out="10.0" data-od="0.3">
+  ${mark()}
+  <div class="hud" data-in="4.7" data-fx="left"><span class="n">01/05</span><span class="l">GEO-FENCED QR ORDERING</span></div>
+  <div class="ftitle glow" data-in="4.85">Orders only from inside your café.</div>
+  <div class="abs" style="left:240px;top:640px;width:600px;height:600px">
+    <div class="abs" style="inset:0;border-radius:50%;border:3px solid rgba(79,209,255,.5);background:radial-gradient(circle,rgba(79,209,255,.12),rgba(79,209,255,.02) 70%)" data-in="5.0" data-fx="pop"></div>
+    <div class="abs" style="inset:100px;border-radius:50%;border:2px dashed rgba(79,209,255,.35)" data-in="5.1" data-fx="pop"></div>
+    <div class="abs" style="inset:200px;border-radius:50%;border:2px dashed rgba(79,209,255,.35)" data-in="5.2" data-fx="pop"></div>
+    <div class="abs" style="inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(79,209,255,.55),transparent 60deg,transparent)" data-in="5.2" data-fx="fade" data-loop="spin" data-spd="160"></div>
+    <div class="abs" style="left:300px;top:300px;width:40px;height:40px;margin:-20px;border-radius:50%;background:#fff;box-shadow:0 0 30px #4fd1ff" data-in="5.2" data-fx="pop"></div>
+    <div class="abs" style="left:300px;top:345px;transform:translateX(-50%);white-space:nowrap;font-weight:800;font-size:24px;color:#4fd1ff" data-in="5.3">YOUR CAFÉ · 100 m</div>
+    <div class="abs" style="left:520px;top:60px" data-in="6.0" data-fx="pop">
+      <div style="width:34px;height:34px;border-radius:50%;background:${C.red};box-shadow:0 0 24px ${C.red}"></div>
+    </div>
+    <div class="abs" style="left:420px;top:-40px;white-space:nowrap" data-in="6.2" data-fx="pop"><span class="chip" style="background:${C.red};font-size:26px">✕ 2.4 km away · blocked</span></div>
+    <div class="abs" style="left:210px;top:380px" data-in="7.6" data-fx="pop">
+      <div style="width:34px;height:34px;border-radius:50%;background:${C.green};box-shadow:0 0 24px ${C.green}"></div>
+    </div>
+    <div class="abs" style="left:40px;top:430px;white-space:nowrap" data-in="7.8" data-fx="pop"><span class="chip" style="background:${C.green};font-size:26px">✓ Table T4 · order accepted</span></div>
+  </div>
+  <div class="benefit" data-in="8.2">GPS check on every order, with a smart allowance for weak indoor signal. <b>No prank orders from home.</b></div>
+</section>
+
+<!-- 02 TABLE CUBES 10.0–15.6 -->
+<section data-in="10.0" data-fx="fade" data-d="0.3" data-out="15.6" data-od="0.3">
+  ${mark()}
+  <div class="hud" data-in="10.1" data-fx="left"><span class="n">02/05</span><span class="l">SMART TABLE CUBES</span></div>
+  <div class="ftitle glow" data-in="10.25">One press calls a waiter. The light says “seen”.</div>
+  <div class="abs" style="left:110px;top:720px;width:380px;height:420px" data-in="10.4" data-fx="pop">
+    <div class="abs" style="left:40px;top:60px;width:300px;height:300px;border-radius:46px;background:linear-gradient(145deg,#f4f6fb,#c9d0e0);box-shadow:0 40px 70px rgba(0,0,0,.5)"></div>
+    <div class="abs" style="left:110px;top:130px;width:160px;height:160px;border-radius:50%;background:#dfe4ef;border:6px solid #b8c0d2"></div>
+    <div class="abs" style="left:110px;top:130px;width:160px;height:160px;border-radius:50%;background:${C.blue};box-shadow:0 0 60px 20px rgba(37,86,224,.8)" data-in="11.3" data-fx="fade" data-d="0.15" data-out="13.4" data-od="0.15" data-loop="blink"></div>
+    <div class="abs" style="left:110px;top:130px;width:160px;height:160px;border-radius:50%;background:${C.green};box-shadow:0 0 60px 20px rgba(23,163,90,.8)" data-in="13.4" data-fx="fade" data-d="0.15"></div>
+    <div class="abs" style="left:0;right:0;top:385px;text-align:center;font-weight:800;font-size:28px;color:#c9d3ea">Table T4</div>
+  </div>
+  ${tap(11.2, 300, 930)}
+  <div class="abs glass" style="left:560px;right:90px;top:740px;padding:30px" data-in="11.6" data-fx="left">
+    <div style="font-size:22px;letter-spacing:3px;color:#4fd1ff;font-weight:800">COUNTER SCREEN</div>
+    <div style="font-size:44px;font-weight:800;margin-top:14px">T4 · Waiter</div>
+    <div class="mono" style="font-size:30px;color:${C.amber};margin-top:6px" data-k="11.6:10,12.9:24" data-pre="waiting 0:" data-kd="1.3">waiting 0:10</div>
+    <div style="position:relative;margin-top:22px;background:${C.blue};text-align:center;font-weight:800;font-size:28px;padding:18px;border-radius:14px">Going ✓
+      <div class="abs" style="inset:0;border-radius:14px;background:${C.green};display:flex;align-items:center;justify-content:center" data-in="13.4" data-fx="fade" data-d="0.15">Seen ✓</div>
+    </div>
+  </div>
+  ${tap(13.25, 780, 1000)}
+  <div class="abs glass" style="left:560px;right:90px;top:1110px;padding:22px 26px;display:flex;gap:16px;align-items:center" data-in="12.0" data-fx="down">
+    <div style="font-size:40px">📱</div><div style="font-size:24px"><b>Staff phones get it too</b><br><span style="color:#c9d3ea">even on the lock screen</span></div>
+  </div>
+  <div class="benefit" data-in="13.8">Call-waiter and bill buttons on every table. <b>No more waving across the room.</b></div>
+</section>
+
+<!-- 03 TOKEN SCREEN WITH VOICE 15.6–20.8 -->
+<section data-in="15.6" data-fx="fade" data-d="0.3" data-out="20.8" data-od="0.3">
+  ${mark()}
+  <div class="hud" data-in="15.7" data-fx="left"><span class="n">03/05</span><span class="l">TOKEN SCREEN WITH VOICE</span></div>
+  <div class="ftitle glow" data-in="15.85">The TV calls out every ready order.</div>
+  <div class="abs" style="left:110px;right:110px;top:680px;height:500px;background:#0a0f1c;border:14px solid #1c2232;border-radius:26px;box-shadow:0 0 60px rgba(79,209,255,.25);display:flex;overflow:hidden" data-in="16.0" data-fx="pop">
+    <div style="flex:1.3;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:3px solid #1c2232">
+      <div style="font-weight:800;letter-spacing:4px;font-size:26px;color:${C.green}">NOW READY</div>
+      <div class="glow" style="font-size:210px;font-weight:800;line-height:1;color:#fff" data-in="17.0" data-fx="pop" data-loop="pulse">18</div>
+    </div>
+    <div style="flex:1;padding:36px;font-size:30px">
+      <div style="font-weight:800;letter-spacing:3px;font-size:22px;color:${C.amber};margin-bottom:18px">PREPARING</div>
+      <div class="mono" style="line-height:1.7;color:#c9d3ea">19<br>20<br>21</div>
+    </div>
+  </div>
+  <div class="abs" style="left:0;right:0;top:1230px;display:flex;justify-content:center;align-items:center;gap:22px" data-in="17.2">
+    <div style="font-size:54px">🔊</div>
+    ${[0, 1, 2, 3, 4, 5, 6].map((i) => `<div style="width:14px;height:70px;border-radius:7px;background:#4fd1ff" data-in="17.2" data-fx="fade" data-loop="eq" data-ph="${i}"></div>`).join('')}
+    <div style="font-size:32px;font-weight:700;margin-left:12px">“Token 18, your order is ready”</div>
+  </div>
+  <div class="benefit" data-in="18.2">Takeaway guests see and hear their number. <b>No shouting at the counter.</b></div>
+</section>
+
+<!-- 04 STOCK FROM RECIPES 20.8–26.2 -->
+<section data-in="20.8" data-fx="fade" data-d="0.3" data-out="26.2" data-od="0.3">
+  ${mark()}
+  <div class="hud" data-in="20.9" data-fx="left"><span class="n">04/05</span><span class="l">AUTO STOCK FROM RECIPES</span></div>
+  <div class="ftitle glow" data-in="21.05">Sell a coffee. Stock updates itself.</div>
+  <div class="abs glass" style="left:90px;right:90px;top:660px;padding:40px" data-in="21.2" data-fx="pop">
+    <div class="row" style="align-items:center;font-size:36px;font-weight:800"><span>☕ Cappuccino sold</span><span class="chip" style="background:${C.green};font-size:24px" data-in="21.8" data-fx="pop">Bill #1042</span></div>
+    ${[['Milk', '−180 ml', 0.42, 0.24, 22.3], ['Coffee beans', '−18 g', 0.7, 0.62, 22.8], ['Sugar', '−8 g', 0.8, 0.76, 23.3]].map(([n, d, from, to, t]) => `
+    <div style="margin-top:34px" data-in="${t}" data-fx="left">
+      <div class="row" style="font-size:30px;margin-bottom:12px"><span>${n}</span><span class="mono" style="color:#4fd1ff">${d}</span></div>
+      <div class="bar"><div style="width:${from * 100}%;background:${from < 0.5 ? C.amber : '#4fd1ff'}" data-in="${t + 0.2}" data-fx="shrink" data-to="${to / from}" data-d="0.8"></div></div>
+    </div>`).join('')}
+  </div>
+  <div class="abs" style="left:90px;right:90px;top:1250px;display:flex;gap:20px;flex-wrap:wrap">
+    <span class="chip" style="background:${C.amber};color:#1a1200;font-size:28px" data-in="24.1" data-fx="pop" data-loop="blink">⚠ Milk low: 2 L left</span>
+    <span class="chip" style="background:#3a1f2a;border:2px solid ${C.red};font-size:28px" data-in="24.6" data-fx="pop">Brownie · sold out at zero</span>
+  </div>
+  <div class="benefit" data-in="25.0">Low-stock alerts before you run out. <b>Know profit per dish.</b></div>
+</section>
+
+<!-- 05 YOURS, EVERYWHERE 26.2–31.0 -->
+<section data-in="26.2" data-fx="fade" data-d="0.3" data-out="31.0" data-od="0.3">
+  ${mark()}
+  <div class="hud" data-in="26.3" data-fx="left"><span class="n">05/05</span><span class="l">YOUR DATA, YOUR WEBSITE</span></div>
+  <div class="ftitle glow" data-in="26.45">Runs on your own website. Works on every device.</div>
+  <div class="abs" style="left:90px;right:90px;top:720px;height:480px">
+    <div class="abs glass" style="left:0;top:40px;width:560px;height:360px;padding:20px" data-in="26.7" data-fx="up">
+      <div class="mono" style="background:rgba(0,0,0,.35);border-radius:10px;padding:10px 16px;font-size:22px;color:#c9d3ea">🔒 yourcafe.com/admin</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px">${Array.from({ length: 6 }, (_, i) => `<div style="height:110px;border-radius:12px;background:rgba(79,209,255,${0.12 + (i % 3) * 0.06})"></div>`).join('')}</div>
+      <div class="abs" style="left:0;right:0;bottom:-34px;text-align:center;font-weight:700;font-size:22px;color:#c9d3ea">PC · any browser</div>
+    </div>
+    <div class="abs glass" style="left:600px;top:0;width:300px;height:400px;padding:16px" data-in="27.0" data-fx="up">
+      <div style="height:100%;border-radius:16px;background:linear-gradient(rgba(79,209,255,.18),rgba(37,86,224,.15))"></div>
+      <div class="abs" style="left:0;right:0;bottom:-34px;text-align:center;font-weight:700;font-size:22px;color:#c9d3ea">Android · Windows</div>
+    </div>
+  </div>
+  <div class="abs" style="left:90px;right:90px;top:1250px;display:flex;gap:16px;flex-wrap:wrap">
+    ${[['🛡 Data stays yours', 27.5], ['₹0 UPI gateway fees', 27.9], ['📶 Bills even offline', 28.3]].map(([t, at]) => `<span class="chip" style="background:rgba(79,209,255,.15);border:2px solid #4fd1ff;font-size:28px" data-in="${at}" data-fx="pop">${t}</span>`).join('')}
+  </div>
+  <div class="benefit" data-in="28.8"><b>No lock-in, no per-payment cut.</b> Your café, your numbers.</div>
+</section>
+
+<!-- RECAP 31.0–33.0 -->
+<section data-in="31.0" data-fx="fade" data-d="0.25" data-out="33.0" data-od="0.25">
+  <div class="cap h glow" style="top:420px;font-size:96px" data-in="31.05" data-fx="pop">5 things.<br><span style="color:${C.sky}">1 app.</span></div>
+  <div class="abs" style="left:90px;right:90px;top:760px;display:flex;flex-direction:column;gap:22px">
+    ${['📍 Geo-fenced QR ordering', '🔔 Smart table cubes', '🔊 Token screen with voice', '📦 Auto stock from recipes', '🛡 Your data, your website'].map((t, i) => `<div class="glass" style="padding:24px 30px;font-size:36px;font-weight:700" data-in="${31.25 + i * 0.18}" data-fx="left">${t}</div>`).join('')}
+  </div>
+</section>
+
+${endCard(33.0, qr)}`,
+    },
+
     // E — offline billing
     'reel-e-offline': {
       dur: 17, cover: 4.6,
@@ -372,6 +543,7 @@ window.seek=(t)=>{
       case 'grow': el.style.transformOrigin='left center'; tr+=' scaleX('+e+')'; op=1; break;
       case 'growy': el.style.transformOrigin='center bottom'; tr+=' scaleY('+e+')'; op=1; break;
       case 'print': tr+=' translateY('+(-(1-p)*100)+'%)'; op=t<tin?0:1; break;
+      case 'shrink': el.style.transformOrigin='left center'; tr+=' scaleX('+(1-(1-(+d.to))*e)+')'; op=1; break;
       case 'move': op=t<tin?0:1; tr+=' translate('+(+d.mx*e)+'px,'+(+d.my*e)+'px)'; break;
       case 'none': break;
     }
@@ -380,6 +552,8 @@ window.seek=(t)=>{
       if(d.loop==='shake') tr+=' translate('+(Math.sin(s*28)*4)+'px,'+(Math.cos(s*23)*3)+'px)';
       if(d.loop==='pulse') tr+=' scale('+(1+0.03*Math.sin(s*5))+')';
       if(d.loop==='blink') op*=0.65+0.35*Math.abs(Math.cos(s*4));
+      if(d.loop==='spin') tr+=' rotate('+(s*(+d.spd||180))+'deg)';
+      if(d.loop==='eq') tr+=' scaleY('+(0.35+0.65*Math.abs(Math.sin(s*7+(+d.ph||0)*0.9)))+')';
       if(d.loop==='scan') tr+=' translateY('+((Math.sin(s*3)*0.5+0.5)*(+d.r))+'px)';
     }
     if(d.out!==undefined){ const q=clamp((t-(+d.out))/(+(d.od||0.35))); op*=1-q; }

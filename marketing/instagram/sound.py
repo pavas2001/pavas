@@ -423,6 +423,55 @@ def score_e(m, s):
     end_card(s, 11.6)
 
 
+def sonar(gain=1.0):
+    """Soft radar ping with an echo."""
+    s = np.zeros(int(1.6 * SR))
+    for d, g in ((0, 1.0), (0.22, 0.35), (0.44, 0.12)):
+        b = bell(hz(83), 1.0, g)
+        i = int(d * SR)
+        s[i:i + len(b)] += b[:len(s) - i]
+    return s * gain
+
+
+def score_f(m, s):
+    place(m, 0, 3.9, groove(3.9, chords=WISTFUL, drums=False, hook=False), fade_in=0.3, fade_out=0.4)
+    add(s, 2.6, swell(1.1), 1.0)
+    place(m, 3.7, 36, groove(32.3, drums_from=0.9), fade_in=0.02)
+    add(s, 0.3, sfx_pop(74), 0.8)
+    typing(s, 0.4, 1.1, 34)
+    add(s, 1.4, sfx_no(), 0.9)
+    add(s, 2.0, sfx_pop(86), 0.6)
+    add(s, 3.7, sonic_bloom(), 1.0)
+    for k, t0 in enumerate((4.6, 10.0, 15.6, 20.8, 26.2)):        # feature changes: whoosh + rising note
+        add(s, t0 - 0.15, sfx_whoosh(0.6), 0.9)
+        add(s, t0 + 0.1, mallet([81, 83, 86, 88, 90][k] + 12, 0.7, 1.0), 1.0)
+    for t0 in (5.2, 7.45):                                         # 01 geo-fence
+        add(s, t0, sonar(), 0.8)
+    add(s, 6.1, sfx_no(), 0.9, 0.4)
+    add(s, 7.7, sfx_chime(), 1.0, -0.3)
+    add(s, 11.2, sfx_tap(0), 1.0)                                  # 02 table cubes
+    add(s, 11.3, arp([86, 90, 86, 90], 0.16, 0.5, lambda q: bell(hz(q), 0.7)), 1.0)
+    add(s, 12.0, sfx_ping(), 0.8, 0.3)
+    add(s, 13.25, sfx_tap(2), 1.0)
+    add(s, 13.4, sfx_chime(), 1.0)
+    add(s, 16.0, sfx_pop(78), 0.6)                                 # 03 token screen: ding-dong-ding
+    add(s, 16.9, arp([79, 76, 72], 0.32, 1.2, lambda q: bell(hz(q), 1.8, 1.3)), 1.0)
+    add(s, 21.2, sfx_pop(81), 0.6)                                 # 04 stock
+    add(s, 21.8, sfx_kaching(), 0.7)
+    for t0, n in ((22.3, 86), (22.8, 83), (23.3, 81)):
+        add(s, t0, sfx_pop(n), 0.6)
+        ticks(s, t0 + 0.2, t0 + 0.9, 0.11, notes=(n + 12, n + 10, n + 8))
+    add(s, 24.1, arp([88, 88], 0.2, 0.6, lambda q: bell(hz(q), 0.8)), 1.0)
+    add(s, 24.6, sfx_no(), 0.6)
+    for t0, n in ((26.7, 74), (27.0, 78), (27.5, 81), (27.9, 86), (28.3, 90)):   # 05 yours
+        add(s, t0, sfx_pop(n), 0.7)
+    add(s, 28.8, sfx_chime(), 0.9)
+    add(s, 31.0, sonic_bloom(), 0.8)                               # recap
+    for i in range(5):
+        add(s, 31.25 + i * 0.18, sfx_tap(i), 0.8)
+    end_card(s, 33.0)
+
+
 def end_card(s, t0):
     add(s, t0 - 0.15, sfx_whoosh(0.6), 0.9)
     sonic_logo(s, t0 + 0.1)
@@ -435,6 +484,7 @@ REELS = {
     'reel-c-prank-orders': (18, score_c),
     'reel-d-day-summary': (18, score_d),
     'reel-e-offline': (17, score_e),
+    'reel-f-advanced': (36, score_f),
 }
 
 

@@ -142,12 +142,30 @@ To change a Reel, edit `reels.js` and run `node marketing/instagram/reels.js` (a
 | `reel-c-prank-orders.mp4` | 18 s | Someone tries to order from home and is blocked; inside the café, ordering opens | post-03 |
 | `reel-d-day-summary.mp4` | 18 s | 11 pm, shutter down → the day's sales summary arrives on WhatsApp (sample numbers) | post-08 |
 | `reel-e-offline.mp4` | 17 s | Wi-Fi drops → bills keep printing → back online, everything syncs | post-06 |
+| `reel-f-advanced.mp4` ⭐ | 36 s | Flagship. "Your billing machine can't do this" → 5 standout features in a futuristic style: geo-fenced QR ordering, smart table cubes, token screen with voice, auto stock from recipes, your data on your own website → recap → demo card | see below |
 
 **How to post them:**
 1. In Instagram, tap **+ › Reel** and pick the MP4.
 2. **Sound:** the videos already have music and sound effects, so you can post them as they are. Optional: to ride a trend, add a trending sound from Instagram's audio library and set it to about 20% under the original audio (*Audio › Volume*), so the effects still come through.
 3. **Cover:** tap *Edit cover › Add from camera roll* and pick the matching `-cover.png`.
 4. Paste the caption from §4, add hashtags, tag your city as the location, and turn on "Also share to Facebook" if you have a Page.
+
+### Flagship Reel: caption and how to use it
+
+`reel-f-advanced.mp4` is the strongest sales piece: pin it to the top of the profile, and use it as your first paid ad (goal: Messages).
+
+> Your billing machine can't do this. ⚡
+>
+> 5 things that make PIXBN Plus different:
+> 📍 Geo-fenced QR ordering: orders only from inside your café
+> 🔔 Smart table cubes: one press calls a waiter, the light shows it was seen
+> 🔊 Token screen with voice: the TV calls out ready orders
+> 📦 Auto stock from recipes: sell a coffee and the milk updates itself
+> 🛡 Your data on your own website: ₹0 UPI gateway fees, works offline
+>
+> Comment "DEMO" and we'll show it running with your own menu.
+
+The wording compares PIXBN with a billing machine, not with named competitors, on purpose: "no other software has this" is hard to prove and can get an ad rejected.
 
 ### Scripts for real footage (week 3 onwards)
 
