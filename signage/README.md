@@ -2,6 +2,38 @@
 
 Software to run a signage business: every job from first enquiry to installation and final payment, in one place.
 
+It comes in two editions with the same screens and features:
+
+| Edition | Folder | Runs on |
+| --- | --- | --- |
+| **Web hosting (PHP)** | `web/`, ready-made as **`signage-web.zip`** | Any normal web hosting: Hostinger, cPanel, GoDaddy, Bluehost and others. Upload the files and it works. |
+| Node.js server | `server/`, `public/` | Your own PC or server, Docker, Railway |
+
+## Put it on your web hosting (PHP edition)
+
+**You need:** hosting with **PHP 8.0 or newer** and the **SQLite** extension (`pdo_sqlite`). Nearly every host has this switched on. There's no MySQL database to create.
+
+1. Download **`signage-web.zip`**.
+2. In your hosting control panel, open **File Manager** and go to `public_html`. To put it on a subdomain such as `work.yourdomain.com`, or in a folder such as `yourdomain.com/work`, open that folder instead.
+3. **Upload** `signage-web.zip`, then right-click it and choose **Extract**. Make sure `index.html` and `api.php` end up directly in that folder, not in an extra subfolder.
+4. Make sure the **`data`** folder is writable: permissions **755**, or **775** if 755 doesn't work. This is where your records are stored.
+5. Open your website address. The first time, it asks for your **business name, admin username and password**. After that, it's ready to use.
+6. Add your staff under **Settings › Staff & logins**. They sign in from any phone or computer.
+
+**Keep it safe:**
+- Turn on the free **SSL certificate** (https) in your hosting panel. The included `.htaccess` then redirects visitors to https.
+- Your data lives in `data/` in a randomly named `.sqlite` file. The `.htaccess` files block it from being downloaded.
+- **Back up** by downloading the `data` folder from File Manager now and then, or by using **Excel import / export › Download Excel**.
+
+**Updating to a newer version:** upload the new zip and extract it over the old files. Keep your `data` folder, which the zip never contains, so your records stay.
+
+**If something goes wrong:**
+- *"Server error 500"* or a blank page: in the hosting panel's PHP settings, choose **PHP 8.x** and enable the **pdo_sqlite** / **sqlite3** extensions.
+- *"The data folder is not writable"*: set the `data` folder's permissions to 755 or 775.
+- *A page shows a list of files instead of the app:* `index.html` is in a subfolder. Move the files up one level.
+
+To build the zip yourself after changing files in `web/`, run `sh scripts/build-web.sh`.
+
 It runs on Node.js (22.13 or newer) with its built-in SQLite database. There is no separate database server to install.
 
 ```bash
@@ -41,6 +73,9 @@ On first start the server creates the user **admin** and prints its password (or
 
 ## Importing your Excel register
 
+The PHP edition also reads old **.xls** and **.ods** files directly.
+
+
 1. Save the workbook as **.xlsx** or **.csv**. From OneDrive or Excel online, use *File › Save a copy / Download*. For an old .xls file, use *Save As .xlsx*.
 2. Go to **Excel import / export**, choose the file, and pick the sheet.
 3. The app matches your headings automatically. For example, *Party Name / Customer* becomes the client, *Mobile* the phone, *Particulars / Work* the description, *Size* (such as `10x4`, `120*48 in`) the size, and *Adv / Advance* the amount paid. Check and correct each match.
@@ -48,7 +83,7 @@ On first start the server creates the user **admin** and prints its password (or
 
 Rows that share a job number become one job with several items. Advance or paid amounts become payments. If the sheet only has a balance column, the amount paid is worked out as amount minus balance. Rows whose job number already exists are skipped, so importing the same file again is safe.
 
-## Running it for the whole team
+## Running the Node.js edition for the whole team
 
 - **Docker / Railway:** build `signage/Dockerfile` and mount a persistent volume at `/data`, which holds the database.
 - **Settings:** `PORT` (default 3100), `SIGNAGE_DB` (database file path), `ADMIN_PASSWORD`, and `TRUST_PROXY=1` when running behind a proxy.
@@ -57,5 +92,5 @@ Rows that share a job number become one job with several items. Advance or paid 
 ## Tests
 
 ```bash
-npm test
+npm test     # Node edition, plus the PHP edition when php is installed
 ```
