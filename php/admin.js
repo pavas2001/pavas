@@ -161,21 +161,19 @@
     ({ dashboard, tableorders, pos, floor, reservations, kitchen, tokens, cdisplay, bills, menu, stock, inventory, purchases, attendance, audit, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
-  $('#menuBtn').onclick = () => { if (document.body.classList.contains('navhide')) { document.body.classList.toggle('navpeek'); navLater(); } else $('#side').classList.toggle('open'); };
-  // big screens: the side panel slides away as soon as the pointer leaves it; point at the left edge (or ☰) to bring it back. 📌 keeps it open.
-  let navT = null;
+  $('#menuBtn').onclick = () => { if (document.body.classList.contains('navhide')) document.body.classList.toggle('navpeek'); else $('#side').classList.toggle('open'); };
+  // big screens: the side panel stays out of the way. ☰ brings it in; a tap anywhere outside it (or on a menu link) puts it away. 📌 keeps it open for good.
   const wide = () => matchMedia('(min-width: 981px)').matches;
-  const navLater = (ms = 1500) => { clearTimeout(navT); navT = setTimeout(() => { if (!$('#side').matches(':hover')) document.body.classList.remove('navpeek'); }, ms); };
+  const navClose = () => document.body.classList.remove('navpeek');
   function navAuto() {
     const pinned = store.get('pb.navPin', false);
-    $('#navPin').classList.toggle('on', pinned); $('#navPin').title = pinned ? 'Let the menu hide by itself' : 'Keep the menu open';
+    $('#navPin').classList.toggle('on', pinned); $('#navPin').title = pinned ? 'Let the menu hide (open it with ☰)' : 'Keep the menu open';
     if (pinned || !wide()) { document.body.classList.remove('navhide', 'navpeek'); return; }
-    clearTimeout(navT); navT = setTimeout(() => { if (!store.get('pb.navPin', false) && wide()) { document.body.classList.add('navhide'); if (!$('#side').matches(':hover')) document.body.classList.remove('navpeek'); } }, 600);
+    document.body.classList.add('navhide');
   }
-  if (!$('.nav-edge')) { const edge = document.createElement('div'); edge.className = 'nav-edge'; document.body.append(edge); edge.addEventListener('mouseenter', () => { document.body.classList.add('navpeek'); navLater(); }); }
-  $('#side').addEventListener('mouseenter', () => clearTimeout(navT));
-  $('#side').addEventListener('mouseleave', () => { if (document.body.classList.contains('navhide')) { clearTimeout(navT); document.body.classList.remove('navpeek'); } });
-  $('#side').addEventListener('click', e => { if (e.target.closest('#nav a') && document.body.classList.contains('navhide')) navLater(); });
+  document.addEventListener('pointerdown', e => { if (document.body.classList.contains('navpeek') && !e.target.closest('#side, #menuBtn')) navClose(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') navClose(); });
+  $('#side').addEventListener('click', e => { if (e.target.closest('#nav a')) navClose(); });
   $('#navPin').onclick = () => { store.set('pb.navPin', !store.get('pb.navPin', false)); navAuto(); };
   addEventListener('resize', () => navAuto());
   $('#side').addEventListener('click', e => { if (e.target === $('#side')) $('#side').classList.remove('open'); });
@@ -398,7 +396,9 @@
   }
   const calc = (sub, discount = 0) => calcLines([{ price: sub, qty: 1 }], discount);
   // parcel (packing) charge on takeaway bills: same rule as the server's parcel_charge()
-  const parcelFor = (kind, lines, off) => { const p = ME.parcel; if (!p || !p.on || off || !p.kinds.includes(kind) || !lines.length) return 0;
+  // st: the bill's own choice: 0 follow Setup, 1 removed from this bill, 2 added to this bill by the cashier
+  const parcelFor = (kind, lines, st = 0) => { const p = ME.parcel; if (!p || !lines.length || !(p.amount > 0) || st === 1) return 0;
+    if (st !== 2 && (!p.on || !p.kinds.includes(kind))) return 0;
     return p.mode === 'item' ? Math.round(p.amount * lines.reduce((a, l) => a + l.qty, 0) * 100) / 100 : p.amount; };
   const pLine = amt => amt > 0 ? [{ id: 0, name: ME.parcel?.label || 'Parcel charge', price: amt, qty: 1, gst: null, charge: true }] : [];
   const billLines = o => [...(o.items || []), ...pLine(+o.parcel || 0)];   // dishes + parcel charge: what the bill is totalled and printed on
@@ -836,7 +836,7 @@
   addEventListener('hashchange', () => { const h = location.hash.slice(1); if (navBack) { navBack = false; return; } if (navStack[navStack.length - 1] !== h) navStack.push(h); if (navStack.length > 30) navStack.shift(); });
   function openPos(opts = {}) {
     if (!opts.kind && !opts.order_id) opts.kind = store.get('pb.posKind', 'dine_in');
-    Object.assign(posState, { last: null, kind: 'dine_in', table: '', order: null, newGroup: false, gstRate: null, cart: new Map(), phone: '', customer: '', note: '', discVal: 0 }, opts);
+    Object.assign(posState, { last: null, kind: 'dine_in', table: '', order: null, newGroup: false, gstRate: null, cart: new Map(), phone: '', customer: '', note: '', discVal: 0, parcel: null }, opts);
     if (location.hash === '#pos') { cleanup.forEach(f => f()); cleanup = []; routeGen++; $$('.overlay').forEach(o => o.remove()); pos(); } else location.hash = 'pos';
   }
   let ITEMS = [];
@@ -878,7 +878,8 @@
     else if (S.kind === 'dine_in' && S.table && !S.order) S.order = tables.find(t => t.label === S.table)?.order || null;
     const cats = [...new Set(ITEMS.map(i => i.cat))];
     const canPay = ME.areas.includes('counter');
-    const canQuick = ME.user.role === 'cashier';   // quick billing is the cashier's tool
+    const canQuick = ME.quick ?? ME.user.role === 'cashier';   // Setup → Billing chooses which staff may quick-bill
+    const pState = () => ({ on: 2, off: 1 }[S.parcel] || 0);
     if (S.kind === 'quick' && !canQuick) S.kind = 'dine_in';
     const canOnline = UI().features?.online_orders !== false && (ME.aggregators || []).length > 0;
     if (S.kind === 'online' && !canOnline) S.kind = 'takeaway';
@@ -909,7 +910,8 @@
       const sub = sent.reduce((s, l) => s + l.price * l.qty, 0) + newLines.reduce((s, l) => s + l.price * l.qty, 0);
       const disc = S.discType === 'pct' ? Math.round(sub * Math.min(100, S.discVal) / 100 * 100) / 100 : Math.min(S.discVal, sub);
       const gr = o ? o.gst_rate : S.gstRate, pk = o ? o.kind : S.kind;
-      const pFull = parcelFor(pk, [...sent, ...newLines]), pAmt = o?.parcel_off ? 0 : pFull;
+      const all = [...sent, ...newLines], pst = o ? (Number(o.parcel_off) || 0) : pState();
+      const pAmt = parcelFor(pk, all, pst), pAuto = parcelFor(pk, all), pCan = all.length && ME.parcel?.amount > 0 && (!o || canPay);
       const c = calcLines([...sent, ...newLines, ...pLine(pAmt)], disc, gr);
       $('#ticket').innerHTML = `
         <div id="runbar"></div>
@@ -928,14 +930,14 @@
         <div class="lines">
           ${sent.map((l, idx) => `<div class="line sent"><div><div class="nm">${esc(l.name)}</div><div class="sub">${o.kind === 'quick' ? '' : `KOT ${l.kot || 1} · `}${money(l.price)} each</div></div>${canPay ? `<button class="ldel" data-sdel="${idx}" title="Remove from the bill" aria-label="Remove ${esc(l.name)}">${icon('trash')}</button>` : '<span></span>'}<span class="step"><button data-sq="${idx}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-sq="${idx}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
           ${newLines.map(l => `<div class="line"><div><div class="nm">${esc(l.name)} <span class="chip new">new</span></div><div class="sub">${money(l.price)} each${l.note ? ' · ' + esc(l.note) : ''} · <a href="#" data-note="${l.id}">${l.note ? 'edit note' : 'add note'}</a></div></div><button class="ldel" data-ndel="${l.id}" title="Remove" aria-label="Remove ${esc(l.name)}">${icon('trash')}</button><span class="step"><button data-nq="${l.id}" data-d="-1" aria-label="Less">−</button><span>${l.qty}</span><button data-nq="${l.id}" data-d="1" aria-label="More">+</button></span><b class="num">${money(l.price * l.qty)}</b></div>`).join('')}
-          ${pFull ? `<div class="line parcel${pAmt ? '' : ' off'}"><div><div class="nm">📦 ${esc(ME.parcel.label)}</div><div class="sub">${pAmt ? (ME.parcel.mode === 'item' ? `${money2(ME.parcel.amount)} × ${pFull / ME.parcel.amount} item(s)` : 'per bill') : 'removed from this bill'}${o && canPay ? ` · <a href="#" data-parcel="${pAmt ? 1 : 0}">${pAmt ? 'remove' : 'add back'}</a>` : ''}</div></div><span></span><span></span><b class="num">${pAmt ? money(pAmt) : '—'}</b></div>` : ''}
+          ${pAmt || pCan ? `<div class="line parcel${pAmt ? '' : pAuto ? ' off' : ' add'}"><div><div class="nm">📦 ${esc(ME.parcel.label)}</div><div class="sub">${pAmt ? (ME.parcel.mode === 'item' ? `${money2(ME.parcel.amount)} × ${Math.round(pAmt / ME.parcel.amount)} item(s)` : 'per bill') : pAuto ? 'removed from this bill' : `switch on to add ${money2(ME.parcel.amount)}${ME.parcel.mode === 'item' ? ' per item' : ''}`}</div></div><span></span>${pCan ? `<button class="ptog ${pAmt ? 'on' : ''}" data-ptog="${pAmt ? 'off' : pAuto ? 'auto' : 'on'}" role="switch" aria-checked="${pAmt ? 'true' : 'false'}" title="${pAmt ? 'Remove the parcel charge from this bill' : 'Add a parcel charge to this bill'}"><i></i></button>` : '<span></span>'}<b class="num">${pAmt ? money(pAmt) : '—'}</b></div>` : ''}
           ${!sent.length && !newLines.length ? '<div class="empty">Tap dishes to add them to the bill.</div>' : ''}
         </div>
         ${canPay && gstOn() && !simple() ? `<label class="row" style="grid-auto-flow:column;justify-content:start;gap:8px">GST for this bill<select id="pgst" style="width:auto">${[['', 'Normal (as per menu)'], ['0', 'No GST'], ['5', '5%'], ['12', '12%'], ['18', '18%'], ['28', '28%']].map(([v, l]) => `<option value="${v}" ${String(gr ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
         ${canPay ? `<div class="row"><div class="seg"><button data-dt="pct" class="${S.discType === 'pct' ? 'on' : ''}">%</button><button data-dt="amt" class="${S.discType === 'amt' ? 'on' : ''}">${esc(cur)}</button></div><input id="pdisc" type="number" min="0" step="any" value="${S.discVal || ''}" placeholder="Discount" style="width:120px;flex:1"></div>${ME.disc_limit != null ? `<div class="hint" style="margin-top:-4px">Your discount limit: ${ME.disc_limit}%. More needs a manager.</div>` : ''}` : ''}
         <div class="totals"><div><span>Subtotal</span><span class="num">${money2(c.sub)}</span></div>${c.discount ? `<div><span>Discount</span><span class="num">−${money2(c.discount)}</span></div>` : ''}
           ${gstOn() ? `<div class="muted"><span>${gstLabel(c.by)}${ME.gst.mode === 'inclusive' ? ' (included)' : ''}</span><span class="num">${money2(c.tax)}</span></div>` : ''}<div class="grand"><span>Total</span><span class="num">${money2(c.total)}</span></div></div>
-        ${canPay && S.kind === 'quick' ? `<button class="btn primary lg" id="payBtn" ${sent.length || newLines.length ? '' : 'disabled'}>${icon('print')} Pay &amp; print bill · ${money(c.total)}</button>`
+        ${(canPay || canQuick) && S.kind === 'quick' ? `<button class="btn primary lg" id="payBtn" ${sent.length || newLines.length ? '' : 'disabled'}>${icon('print')} Pay &amp; print bill · ${money(c.total)}</button>`
           : canPay ? `<div class="g2"><button class="btn violet lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send KOT</button><button class="btn primary lg" id="payBtn" ${sent.length || newLines.length ? '' : 'disabled'}>Settle ${money(c.total)}</button></div>`
           : `<button class="btn primary lg" id="kotBtn" ${newLines.length ? '' : 'disabled'}>${icon('kitchen')} Send to kitchen (KOT)</button><p class="hint" style="margin:0">The cashier settles the bill.</p>`}
         <div class="row">${o ? `<button class="btn sm" id="pPrint">${icon('print')} Print bill</button>${o.kind === 'quick' ? '' : `<button class="btn sm" id="pKot">${icon('print')} Reprint KOT</button>`}` : ''}<button class="btn sm ghost" id="pClear">${o ? 'Start a new bill' : 'Clear'}</button>${canPay && prn().bill.drawer && prn().bill.mode !== 'browser' ? `<button class="btn sm ghost" id="pDrawer" title="Open the cash drawer (no sale)">💰 Drawer</button>` : ''}${canPay && cdChan && innerWidth > 900 ? `<button class="btn sm ghost" id="pCd" title="Open the customer-facing screen (drag it to the second monitor)">🖥 Customer display</button>` : ''}</div>`;
@@ -946,7 +948,7 @@
     };
     const sendKot = async ({ silent } = {}) => {
       if (!S.cart.size) return S.order;
-      const body = { kind: S.kind, table: S.table, platform: S.platform, ext_ref: S.ext || '', items: [...S.cart].map(([id, v]) => ({ id, qty: v.qty, note: v.note || '', weight: v.weight })), phone: $('#pphone').value, customer: $('#pname').value, note: S.note, gst_rate: S.order ? undefined : S.gstRate, new_group: !!S.newGroup && !S.order, order_id: S.order?.id || null };
+      const body = { kind: S.kind, table: S.table, platform: S.platform, ext_ref: S.ext || '', items: [...S.cart].map(([id, v]) => ({ id, qty: v.qty, note: v.note || '', weight: v.weight })), phone: $('#pphone').value, customer: $('#pname').value, note: S.note, gst_rate: S.order ? undefined : S.gstRate, new_group: !!S.newGroup && !S.order, order_id: S.order?.id || null, parcel: S.order ? undefined : S.parcel || undefined };
       const o = await api('pos_order', body);
       if ((body.phone || body.customer) && (o.phone !== body.phone.replace(/\D/g, '').slice(-10) || o.customer !== body.customer)) await api('order_customer', { id: o.id, phone: body.phone, customer: body.customer }).catch(() => {});
       S.order = o; S.newGroup = false; S.cart.clear();
@@ -957,7 +959,7 @@
     // the server can't be reached: take the payment, print the bill, keep it on this device and send it when the server is back
     function offlineBill() {
       const lines = [...S.cart].map(([id, v]) => { const l = cartLine(id, v); return { id, name: l.name, price: l.price, qty: l.qty, note: v.note || '', gst: l.gst ?? null, kot: 1 }; });
-      const pAmt = parcelFor(S.kind, lines), disc = S._disc || 0, c = calcLines([...lines, ...pLine(pAmt)], disc, S.gstRate), PM = UI().pay_methods || ['Cash', 'UPI', 'Card'];
+      const pAmt = parcelFor(S.kind, lines, pState()), disc = S._disc || 0, c = calcLines([...lines, ...pLine(pAmt)], disc, S.gstRate), PM = UI().pay_methods || ['Cash', 'UPI', 'Card'];
       let mode = PM.includes('Cash') ? 'Cash' : PM[0];
       const m = modal(`<h2>Server not reachable</h2><p class="banner warn" style="margin:0">The internet or the server is down. Take this bill <b>offline</b>: it prints now, is kept on this device, and is sent to the server by itself when the connection is back (the invoice number is given then).</p>
         <div class="totals"><div class="grand"><span>To collect</span><span class="num">${money2(c.total)}</span></div></div>
@@ -969,7 +971,7 @@
         const ref = 'off' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), at = new Date().toISOString(), num = 'OFF-' + n;
         const payments = [{ method: mode, amount: c.total }];
         const body = { kind: S.kind, table: S.table, platform: S.platform, ext_ref: S.ext || '', items: [...S.cart].map(([id, v]) => ({ id, qty: v.qty, note: v.note || '', weight: v.weight })), phone: $('#pphone')?.value || '', customer: $('#pname')?.value || '',
-          note: [S.note, `Offline bill ${num} · ${fmtDate(at)}`].filter(Boolean).join(' · '), gst_rate: S.gstRate, client_ref: ref, offline_at: at };
+          note: [S.note, `Offline bill ${num} · ${fmtDate(at)}`].filter(Boolean).join(' · '), gst_rate: S.gstRate, client_ref: ref, offline_at: at, parcel: S.parcel || undefined };
         store.set('pb.offq', [...offQ(), { ref, at, num, total: c.total, body, pay: { discount: disc, payments } }]);
         const o = { number: num, items: lines, parcel: pAmt, sub: c.sub, discount: c.discount, tax: c.tax, total: c.total, gst_info: c.by, paid: true, payments, created_at: at, kind: S.kind, table: S.table, party: 1, customer: body.customer, phone: body.phone, offline: true };
         m.close(); printBill(o, { auto: true }); toast(`Offline bill ${num} saved on this device · ${money2(c.total)}`, 'ok');
@@ -1038,14 +1040,15 @@
       if (t.closest('[data-lastp]')) { printBill(S.last.order); return; }
       if (t.closest('[data-lastx]')) { S.last = null; drawTicket(); return; }
       const nd = t.closest('[data-ndel]'); if (nd) { S.cart.delete(Number(nd.dataset.ndel)); drawTiles(); drawTicket(); return; }
-      const pc = t.closest('[data-parcel]'); if (pc) { e.preventDefault(); const off = pc.dataset.parcel === '1';
-        if (off && !confirm(`Remove the ${ME.parcel.label.toLowerCase()} from bill #${S.order.number}?`)) return;
-        S.order = await api('order_parcel', { id: S.order.id, off }); drawTicket(); toast(off ? 'Parcel charge removed' : 'Parcel charge added back'); return; }
+      const pc = t.closest('[data-ptog]'); if (pc) { e.preventDefault(); const mode = pc.dataset.ptog;
+        if (!S.order) { S.parcel = mode === 'auto' ? null : mode; drawTicket(); return; }
+        if (mode === 'off' && !confirm(`Remove the ${ME.parcel.label.toLowerCase()} from bill #${S.order.number}?`)) return;
+        S.order = await api('order_parcel', { id: S.order.id, mode }); drawTicket(); toast(mode === 'off' ? `${ME.parcel.label} removed` : `${ME.parcel.label} added`, 'ok'); return; }
       const sd = t.closest('[data-sdel]'); if (sd) { const idx = Number(sd.dataset.sdel), l = S.order.items[idx]; if (!confirm(`Remove ${l.qty} × ${l.name} from bill #${S.order.number}?`)) return;
         S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: 0 } }); printVoid(S.order, S.order.voided); ITEMS = await api('items'); drawTiles(); drawTicket(); toast('Item removed from the bill'); return; }
       const add = t.closest('[data-add]'); if (add) { addItem(Number(add.dataset.add)); return; }
       const cat = t.closest('[data-c]'); if (cat) { S.cat = cat.dataset.c; $$('#pcats button').forEach(b => b.classList.toggle('on', b === cat)); drawTiles(); return; }
-      const k = t.closest('[data-kind]'); if (k) { S.kind = k.dataset.kind; store.set('pb.posKind', S.kind); S.order = null; if (S.kind === 'dine_in') S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); return; }
+      const k = t.closest('[data-kind]'); if (k) { S.kind = k.dataset.kind; store.set('pb.posKind', S.kind); S.order = null; S.parcel = null; if (S.kind === 'dine_in') S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); return; }
       const nq = t.closest('[data-nq]'); if (nq) { const id = Number(nq.dataset.nq), c = S.cart.get(id); c.qty += Number(nq.dataset.d); if (c.qty <= 0) S.cart.delete(id); drawTiles(); drawTicket(); return; }
       const sq = t.closest('[data-sq]'); if (sq) { const idx = Number(sq.dataset.sq); const nqv = S.order.items[idx].qty + Number(sq.dataset.d); S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: nqv } }); printVoid(S.order, S.order.voided); ITEMS = await api('items'); drawTiles(); drawTicket(); if (nqv <= 0) toast('Item removed from the bill'); return; }
       const note = t.closest('[data-note]'); if (note) { e.preventDefault(); const id = Number(note.dataset.note); const c = S.cart.get(id); const m = modal(`<h2>Note for ${esc(ITEMS.find(i => i.id === id).name)}</h2><input id="nt" maxlength="80" value="${esc(c.note)}" placeholder="e.g. less spicy, no ice"><div class="row" style="justify-content:flex-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ntok">Save</button></div>`); $('#nt', m.el).focus(); $('#ntok', m.el).onclick = () => { c.note = $('#nt', m.el).value.trim(); m.close(); drawTicket(); }; return; }
@@ -1387,30 +1390,76 @@
   // =========================================================== BILLS
   function bills() {
     const today = ME.today;
-    $('#view').innerHTML = `<div class="card"><div class="row"><a class="btn sm ghost" href="offline.html" title="Today's orders saved on this device, for when the server is down">${icon('bills')} Today's backup on this device</a></div><div class="row"><label class="check"><input type="checkbox" id="bopen" ${location.hash.includes('?open') ? 'checked' : ''}> Pending bills only (any day)</label><label>From<input type="date" id="bf" value="${today}" max="${today}"></label><label>To<input type="date" id="bt" value="${today}" max="${today}"></label><label class="grow">Search<input id="bq" placeholder="Bill no., phone, name or table"></label></div><div class="tbl" id="bl"></div></div>`;
-    let rows = [];
+    $('#view').innerHTML = `<div class="card"><div class="row"><a class="btn sm ghost" href="offline.html" title="Today's orders saved on this device, for when the server is down">${icon('bills')} Today's backup on this device</a></div><div class="row"><label class="check"><input type="checkbox" id="bopen" ${location.hash.includes('?open') ? 'checked' : ''}> Pending bills only (any day)</label><label>From<input type="date" id="bf" value="${today}" max="${today}"></label><label>To<input type="date" id="bt" value="${today}" max="${today}"></label><label class="grow">Search<input id="bq" placeholder="Bill no., phone, name or table"></label></div>
+      <div class="seg bst" id="bst" role="group" aria-label="Show">${[['', 'All'], ['paid', 'Paid'], ['open', 'Open'], ['cancelled', 'Cancelled']].map(([k, l]) => `<button data-st="${k}" class="${k ? '' : 'on'}">${l}</button>`).join('')}</div>
+      <div class="bsum" id="bsum"></div><div class="tbl" id="bl"></div></div>`;
+    let rows = [], st = '';
+    const stOf = o => o.status === 'cancelled' ? 'cancelled' : o.paid ? 'paid' : 'open';
+    const stChip = o => ({ cancelled: '<span class="chip cancelled">Cancelled</span>', paid: '<span class="chip paid">✓ Paid</span>', open: '<span class="chip preparing">● Open</span>' })[stOf(o)];
+    const paint = () => {
+      const by = k => rows.filter(o => stOf(o) === k), sum = a => a.reduce((s, o) => s + Number(o.total), 0);
+      const P = by('paid'), O = by('open'), C = by('cancelled');
+      $('#bsum').innerHTML = `<div class="bs"><span>Bills</span><b>${rows.length}</b></div><div class="bs ok"><span>Paid · ${P.length}</span><b>${money(sum(P))}</b></div><div class="bs warn"><span>Open · ${O.length}</span><b>${money(sum(O))}</b></div><div class="bs bad"><span>Cancelled · ${C.length}</span><b>${money(sum(C))}</b></div>`;
+      const list = st ? rows.filter(o => stOf(o) === st) : rows;
+      $('#bl').innerHTML = list.length ? `<table class="btable"><thead><tr><th>Bill</th><th>When</th><th>Type</th><th>Customer</th><th>Status</th><th>Paid by</th><th class="r">Total</th></tr></thead><tbody>${list.map(o => `<tr class="click st-${stOf(o)}" data-o="${o.id}" tabindex="0">
+        <td><b class="bno">#${o.number}</b>${o.inv_no ? `<div class="faint" style="font-size:11px">${esc(o.inv_no)}</div>` : ''}</td><td class="muted">${fmtDate(o.created_at)}</td><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''} <span class="chip">${o.source === 'qr' ? 'QR' : 'POS'}</span></td>
+        <td>${esc(o.customer || '')} <span class="faint">${esc(o.phone || '')}</span></td><td>${stChip(o)}</td>
+        <td>${esc(o.method || '')}</td><td class="r num"><b>${money2(o.total)}</b> <span class="open-arr" aria-hidden="true">›</span></td></tr>`).join('')}</tbody></table>` : `<div class="empty">${$('#bopen').checked ? 'No pending bills. Everything is settled.' : st ? 'No bills like that in this range.' : 'No bills in this range.'}</div>`;
+    };
     const draw = guard(async () => {
       rows = await api('bills', null, { query: `&from=${$('#bf').value}&to=${$('#bt').value}&q=${encodeURIComponent($('#bq').value.trim())}${$('#bopen').checked ? '&open=1' : ''}` });
-      $('#bl').innerHTML = rows.length ? `<table><thead><tr><th>Bill</th><th>When</th><th>Type</th><th>Customer</th><th>Status</th><th>Paid by</th><th class="r">Total</th></tr></thead><tbody>${rows.map(o => `<tr class="click" data-o="${o.id}">
-        <td><b>#${o.number}</b>${o.inv_no ? `<div class="faint" style="font-size:11px">${esc(o.inv_no)}</div>` : ''}</td><td class="muted">${fmtDate(o.created_at)}</td><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''} <span class="chip">${o.source === 'qr' ? 'QR' : 'POS'}</span></td>
-        <td>${esc(o.customer || '')} <span class="faint">${esc(o.phone || '')}</span></td><td>${o.status === 'cancelled' ? '<span class="chip cancelled">Cancelled</span>' : o.paid ? '<span class="chip paid">Paid</span>' : '<span class="chip new">Open</span>'}</td>
-        <td>${esc(o.method || '')}</td><td class="r num"><b>${money(o.total)}</b></td></tr>`).join('')}</tbody></table>` : `<div class="empty">${$('#bopen').checked ? 'No pending bills. Everything is settled.' : 'No bills in this range.'}</div>`;
+      paint();
     });
-    $('#bl').onclick = e => { const r = e.target.closest('[data-o]'); if (r) billModal(rows.find(o => o.id === Number(r.dataset.o)), draw); };
+    const open = r => { const o = rows.find(x => x.id === Number(r.dataset.o)); if (!o) return; billModal(o, draw, { list: st ? rows.filter(x => stOf(x) === st) : rows }); };
+    $('#bl').onclick = e => { const r = e.target.closest('[data-o]'); if (r) open(r); };
+    $('#bl').onkeydown = e => { const r = e.target.closest('[data-o]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(r); } };
+    $('#bst').onclick = e => { const b = e.target.closest('[data-st]'); if (!b) return; st = b.dataset.st; $$('#bst button').forEach(x => x.classList.toggle('on', x === b)); paint(); };
     $('#bf').onchange = draw; $('#bt').onchange = draw; $('#bopen').onchange = draw;
     let t; $('#bq').oninput = () => { clearTimeout(t); t = setTimeout(draw, 300); };
     draw();
   }
-  function billModal(o, after) {
-    const m = modal(`<div class="card-h"><h2>Bill #${o.number}${o.inv_no ? ` <span class="chip">${esc(o.inv_no)}</span>` : ''}${o.source === 'offline' ? ' <span class="chip new">Offline bill</span>' : ''}</h2><button class="btn sm ghost" data-close>Close</button></div>
-      <div class="muted">${fmtDate(o.created_at)} · ${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) : ''} · ${o.source === 'qr' ? 'Guest QR order' : 'Staff POS'}${o.distance_m != null ? ` · ordered ${o.distance_m} m from café` : ''}</div>
-      <div class="tbl"><table><tbody>${o.items.map(l => `<tr><td>${l.qty} × ${esc(l.name)}${l.note ? ` <span class="note">${esc(l.note)}</span>` : ''}</td><td class="r num">${money2(l.qty * l.price)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="totals"><div><span>Subtotal</span><span>${money2(o.sub)}</span></div>${o.discount ? `<div><span>Discount</span><span>−${money2(o.discount)}</span></div>` : ''}<div class="muted"><span>GST</span><span>${money2(o.tax)}</span></div><div class="grand"><span>Total</span><span>${money2(o.total)}</span></div>
-        ${(o.payments || []).map(p => `<div class="muted"><span>Paid · ${esc(p.method)}</span><span>${money2(p.amount)}</span></div>`).join('')}</div>
-      <div class="row"><button class="btn" id="mPrint">${icon('print')} Print bill</button><button class="btn" id="mKot">${icon('print')} KOT</button><a class="btn" target="_blank" rel="noopener" href="${esc(waLink(o))}">${icon('wa')} WhatsApp</a>
-        ${!o.paid && o.status !== 'cancelled' ? `<button class="btn violet" id="mEdit">Open in POS</button><button class="btn primary" id="mPay">Settle</button><button class="btn danger" id="mCancel">Cancel bill</button>` : ''}</div>`, { wide: true });
+  function billModal(o, after, { list } = {}) {
+    const stv = o.status === 'cancelled' ? 'cancelled' : o.paid ? 'paid' : 'open';
+    const stTxt = { cancelled: 'Cancelled', paid: 'Paid', open: 'Not paid yet' }[stv];
+    const lines = billLines(o), pays = o.payments || [], paidSum = pays.reduce((s, p) => s + Number(p.amount), 0);
+    const change = o.paid && paidSum > o.total + 0.009 ? paidSum - o.total : 0;
+    const qtyN = (o.items || []).reduce((s, l) => s + Number(l.qty), 0);
+    const where = o.kind === 'dine_in' ? `Table ${esc(o.table)}${o.party > 1 ? ' · group ' + o.party : ''}` : o.kind === 'online' ? esc(o.platform || o.table) + (o.ext_ref ? ' · #' + esc(o.ext_ref) : '') : esc(kindLabel(o.kind));
+    const fact = (k, v) => v ? `<div class="bm-f"><span>${k}</span><b>${v}</b></div>` : '';
+    const idx = list ? list.findIndex(x => x.id === o.id) : -1;
+    const m = modal(`<div class="bm st-${stv}">
+      <div class="bm-head">
+        <div class="bm-id"><div class="bm-no">Bill <b>#${o.number}</b>${o.source === 'offline' ? ' <span class="chip new">Offline bill</span>' : ''}</div>
+          <div class="bm-meta">${fmtDate(o.created_at)} · ${where}</div>${o.inv_no ? `<div class="bm-inv">${esc(o.inv_no)}</div>` : ''}</div>
+        <div class="bm-amt"><span class="bm-badge">${stv === 'paid' ? '✓ ' : stv === 'open' ? '● ' : '✕ '}${stTxt}${o.paid && o.method ? ' · ' + esc(o.method) : ''}</span><b class="num">${money2(o.total)}</b></div>
+        <button class="bm-x" data-close aria-label="Close">✕</button>
+      </div>
+      <div class="bm-facts">${fact('Order type', esc(kindLabel(o.kind)))}${fact('Customer', esc(o.customer || ''))}${fact('Phone', esc(o.phone || ''))}${fact('Taken by', o.source === 'qr' ? 'Guest QR order' : o.source === 'offline' ? 'POS (offline)' : 'Staff POS')}${fact('Paid at', o.paid_at ? fmtDate(o.paid_at) : '')}${fact('Ordered from', o.distance_m != null ? o.distance_m + ' m away' : '')}${o.gst_rate != null ? fact('GST on this bill', o.gst_rate + '%') : ''}</div>
+      ${o.note ? `<div class="banner info">📝 ${esc(o.note)}</div>` : ''}
+      <div class="bm-items"><div class="bm-ih"><span>Item</span><span class="r">Qty</span><span class="r">Rate</span><span class="r">Amount</span></div>
+        ${lines.map(l => `<div class="bm-i${l.charge ? ' chg' : ''}"><span>${l.charge ? '📦 ' : ''}${esc(l.name)}${l.note ? ` <span class="note">${esc(l.note)}</span>` : ''}</span><span class="r num">${l.qty}</span><span class="r num faint">${money2(l.price)}</span><b class="r num">${money2(l.qty * l.price)}</b></div>`).join('')}
+        <div class="bm-cnt faint">${(o.items || []).length} dish${(o.items || []).length === 1 ? '' : 'es'} · ${qtyN} item${qtyN === 1 ? '' : 's'}</div></div>
+      ${(o.voids || []).length ? `<details class="bm-void"><summary>${o.voids.length} item(s) removed from this bill</summary>${o.voids.map(v => `<div><s>${v.qty} × ${esc(v.name)}</s> <span class="faint">· ${esc(v.by || '')}${v.at ? ' · ' + fmtDate(new Date(v.at * 1000).toISOString()) : ''}</span></div>`).join('')}</details>` : ''}
+      <div class="bm-tot">
+        <div><span>Subtotal</span><span class="num">${money2(o.sub)}</span></div>
+        ${o.discount ? `<div class="disc"><span>Discount</span><span class="num">−${money2(o.discount)}</span></div>` : ''}
+        ${o.tax ? `<div class="muted"><span>${gstLabel(o.gst_info)}${ME.gst.mode === 'inclusive' ? ' (included)' : ''}</span><span class="num">${money2(o.tax)}</span></div>` : ''}
+        <div class="grand"><span>Total</span><span class="num">${money2(o.total)}</span></div>
+        ${pays.length ? `<div class="bm-pays">${pays.map(p => `<span class="bm-pay"><i>${esc(p.method)}</i>${p.person ? esc(p.person) + ' · ' : ''}<b class="num">${money2(p.amount)}</b></span>`).join('')}${change ? `<span class="bm-pay chg"><i>Change</i><b class="num">${money2(change)}</b></span>` : ''}</div>` : stv === 'open' ? '<div class="bm-due"><span>To collect</span><b class="num">' + money2(o.total) + '</b></div>' : ''}
+      </div>
+      <div class="bm-act">
+        <div class="row" style="gap:8px"><button class="btn" id="mPrint">${icon('print')} Print bill</button>${o.kind === 'quick' ? '' : `<button class="btn" id="mKot">${icon('print')} KOT</button>`}<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(o))}">${icon('wa')} WhatsApp</a></div>
+        ${stv === 'open' ? `<div class="row" style="gap:8px"><button class="btn danger" id="mCancel">Cancel bill</button><button class="btn violet" id="mEdit">Open in POS</button><button class="btn primary lg" id="mPay">Settle ${money(o.total)}</button></div>` : ''}
+      </div>
+      ${list && list.length > 1 ? `<div class="bm-nav"><button class="btn sm ghost" id="mPrev" ${idx <= 0 ? 'disabled' : ''}>‹ Newer</button><span class="faint">${idx + 1} of ${list.length}</span><button class="btn sm ghost" id="mNext" ${idx < 0 || idx >= list.length - 1 ? 'disabled' : ''}>Older ›</button></div>` : ''}
+    </div>`, { wide: true });
+    m.el.classList.add('bmodal');
+    const go = d => { const n = list && list[idx + d]; if (n) { m.close(); billModal(n, after, { list }); } };
+    if ($('#mPrev', m.el)) { $('#mPrev', m.el).onclick = () => go(-1); $('#mNext', m.el).onclick = () => go(1); }
+    const keys = e => { if (!m.el.isConnected) return document.removeEventListener('keydown', keys); if (e.target.closest('input, textarea, select')) return; if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
+    document.addEventListener('keydown', keys);
     $('#mPrint', m.el).onclick = () => printBill(o);
-    $('#mKot', m.el).onclick = () => printKot(o, null);
+    if ($('#mKot', m.el)) $('#mKot', m.el).onclick = () => printKot(o, null);
     if ($('#mEdit', m.el)) $('#mEdit', m.el).onclick = () => { m.close(); openPos({ order_id: o.id }); };
     if ($('#mPay', m.el)) $('#mPay', m.el).onclick = () => { m.close(); settle(o, o.discount, after); };
     let arm = false;
@@ -1422,7 +1471,7 @@
     const mtab = new URLSearchParams(location.hash.split('?')[1] || '').get('t') || 'bill';
     const tabs = `<div class="card"><div class="seg" id="mTab"><button data-t="bill" class="${mtab === 'bill' ? 'on' : ''}">Billing menu</button><button data-t="qr" class="${mtab === 'qr' ? 'on' : ''}">QR menu (guests)</button></div></div>`;
     if (mtab === 'qr') return qrMenu(tabs);
-    $('#view').innerHTML = tabs + `<div class="split"><div class="card"><div class="card-h"><h2>Dishes</h2><input id="mq" placeholder="Search…" style="max-width:220px"></div><div class="tbl" id="ml"></div></div>
+    $('#view').innerHTML = tabs + `<div class="split"><div class="card"><div class="card-h"><h2>Dishes</h2><div class="row mfind" style="gap:8px;flex-wrap:nowrap"><select id="mcf" aria-label="Category" style="max-width:200px"><option value="">All categories</option></select><input id="mq" placeholder="Search…" style="max-width:200px"></div></div><div class="cats mcats" id="mchips"></div><div class="tbl" id="ml"></div></div>
       <div class="grid"><form class="card" id="mf"><h2 id="mt">Add a dish</h2><input type="hidden" id="mid">
         <label>Name<input id="mname" required maxlength="80"></label><label>Description<input id="mdesc" maxlength="200" placeholder="Shown on the guest menu"></label>
         <div class="g2"><label>Price (${esc(cur)})<input id="mprice" type="number" min="0" step="0.01" required></label><label>Category<input id="mcat" list="mcats" maxlength="40" placeholder="Coffee"></label></div><datalist id="mcats"></datalist>
@@ -1435,18 +1484,27 @@
         <div class="card"><h2>Import many dishes at once</h2><p class="hint">Paste from Excel or Google Sheets: one dish per line as <b>name, price, category, veg/egg/nonveg, description</b>. Existing dishes with the same name and category are updated.</p>
           <textarea id="imp" placeholder="Cappuccino, 160, Coffee, veg, Double shot&#10;Chicken sandwich, 220, Food, nonveg"></textarea><button class="btn violet" id="impBtn">Import</button></div></div></div>`;
     $$('#mTab button').forEach(b => b.onclick = () => { location.hash = 'menu?t=' + b.dataset.t; });
-    let items = [], q = '';
+    let items = [], q = '', fc = store.get('pb.menuCat', '');
     const draw = guard(async () => {
       items = await api('items');
       if (!$('#mcats')) return;
-      $('#mcats').innerHTML = [...new Set(items.map(i => i.cat))].map(c => `<option value="${esc(c)}">`).join('');
-      const list = items.filter(i => !q || (i.name + ' ' + i.cat).toLowerCase().includes(q));
+      const cats = [...new Set(items.map(i => i.cat))], cnt = c => items.filter(i => i.cat === c).length;
+      if (fc && !cats.includes(fc)) fc = '';
+      $('#mcats').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+      $('#mcf').innerHTML = `<option value="">All categories (${items.length})</option>` + cats.map(c => `<option value="${esc(c)}" ${c === fc ? 'selected' : ''}>${esc(c)} (${cnt(c)})</option>`).join('');
+      $('#mchips').innerHTML = cats.length > 1 ? `<button data-fc="" class="${fc ? '' : 'on'}">All <span class="n">${items.length}</span></button>` + cats.map(c => `<button data-fc="${esc(c)}" class="${c === fc ? 'on' : ''}" style="--cc:${catColor(c)}"><i></i>${esc(c)} <span class="n">${cnt(c)}</span></button>`).join('') : '';
+      const list = items.filter(i => (!fc || i.cat === fc) && (!q || (i.name + ' ' + i.cat).toLowerCase().includes(q)));
       $('#ml').innerHTML = list.length ? `<table><thead><tr><th>Dish</th><th>Category</th><th class="r">Price</th><th></th></tr></thead><tbody>${list.map(i => `<tr>
         <td><div class="row" style="flex-wrap:nowrap"><span class="pic">${pic(i)}</span><span>${diet(i.diet)} <b>${esc(i.name)}</b>${gstOn() && i.gst != null ? ` <span class="chip">GST ${Number(i.gst)}%</span>` : ''}${i.sold_out ? ' <span class="chip alert">Sold out</span>' : ''}${i.stock !== null ? ` <span class="chip">${i.stock} in stock</span>` : ''}</span></div></td>
-        <td class="muted">${esc(i.cat)}</td><td class="r num">${money(i.price)}</td>
+        <td><a href="#" class="catlink" data-fc="${esc(i.cat)}" style="--cc:${catColor(i.cat)}" title="Show only ${esc(i.cat)}">${esc(i.cat)}</a></td><td class="r num">${money(i.price)}</td>
         <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-edit="${i.id}">Edit</button><button class="btn sm danger" data-del="${i.id}" aria-label="Delete">✕</button></div></td></tr>`).join('')}</tbody></table>`
         : `<div class="empty">${items.length ? 'No dishes match.' : 'No dishes yet. Add one, or paste your whole menu into Import.'}</div>`;
+      const on = $('#mchips .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
+    const pickCat = c => { fc = c; store.set('pb.menuCat', fc); draw(); };
+    $('#mcf').onchange = e => pickCat(e.target.value);
+    $('#mchips').onclick = e => { const b = e.target.closest('[data-fc]'); if (b) pickCat(b.dataset.fc); };
+    slideBar($('#mchips'));
     const reset = () => { $('#mf').reset(); $('#mid').value = ''; $('#mt').textContent = 'Add a dish'; $('#msave').textContent = 'Add dish'; $('#mcancel').hidden = true; $('#photoRow').hidden = true; $('#photoHint').hidden = false; };
     const edit = i => { $('#mid').value = i.id; $('#mname').value = i.name; $('#mdesc').value = i.desc; $('#mprice').value = i.price; $('#mcat').value = i.cat; $('#mdiet').value = i.diet; $('#mstock').value = i.stock ?? ''; if ($('#mgst')) $('#mgst').value = i.gst == null ? '' : String(Number(i.gst));
       $('#mbar').value = i.barcode || ''; $('#msold').value = i.sold_by || 'unit';
@@ -1454,6 +1512,7 @@
     let arm = null;
     $('#mq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
     $('#ml').onclick = guard(async e => {
+      const fcl = e.target.closest('[data-fc]'); if (fcl) { e.preventDefault(); pickCat(fcl.dataset.fc); $('#mcf').focus(); return; }
       const s = e.target.closest('[data-sold]'), ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
       if (s) { const i = items.find(x => x.id === Number(s.dataset.sold)); await api('item_soldout', { id: i.id, sold_out: !i.sold_out }); draw(); }
       if (ed) edit(items.find(x => x.id === Number(ed.dataset.edit)));
@@ -2006,7 +2065,11 @@
             ${(() => { const p = s.parcel || {}, k = p.kinds || ['takeaway']; return `<label class="row" style="grid-auto-flow:column;justify-content:start;gap:8px"><input type="checkbox" id="spOn" ${p.on ? 'checked' : ''}> Add a parcel charge to takeaway bills</label>
             <div class="g2"><label>Charge (${esc(ME.currency || '₹')})<input id="spAmt" type="number" min="0" max="1000" step="any" value="${p.amount ?? 10}"></label><label>Charged<select id="spMode"><option value="bill" ${p.mode !== 'item' ? 'selected' : ''}>Once per bill</option><option value="item" ${p.mode === 'item' ? 'selected' : ''}>Per item (× quantity)</option></select></label></div>
             <div class="g2"><label>Name on the bill<input id="spLbl" maxlength="30" value="${esc(p.label || 'Parcel charge')}"></label><div><div class="hint">Charge it on</div><div class="row" style="gap:12px">${[['takeaway', 'Takeaway'], ['delivery', 'Delivery'], ['quick', 'Quick bills'], ['online', 'Online (Swiggy …)']].map(([v, l]) => `<label class="row" style="grid-auto-flow:column;gap:4px;font-weight:500"><input type="checkbox" data-pk="${v}" ${k.includes(v) ? 'checked' : ''}> ${l}</label>`).join('')}</div></div></div>
-            <p class="hint" style="margin:0">GST is added at the bill's normal rate. It never goes to the kitchen. The cashier can remove it from one bill (e.g. the customer brought their own box).</p>`; })()}
+            <p class="hint" style="margin:0">GST is added at the bill's normal rate. It never goes to the kitchen. On the Billing screen the 📦 switch adds it to any bill, or removes it from one (e.g. the customer brought their own box), even when the automatic charge is off.</p>`; })()}
+            <h3 style="margin:6px 0 0;font-size:14px">⚡ Quick billing</h3>
+            ${(() => { const qb = s.quick_bill || { on: true, roles: ['admin', 'cashier', 'waiter'] }; return `<label class="row" style="grid-auto-flow:column;justify-content:start;gap:8px"><input type="checkbox" id="sqOn" ${qb.on !== false ? 'checked' : ''}> Quick bill on the Billing screen (no kitchen ticket: add items, take payment, print)</label>
+            <div><div class="hint">Staff who can use it</div><div class="row" style="gap:14px">${[['admin', 'Admin'], ['cashier', 'Cashier'], ['waiter', 'Waiter']].map(([k, l]) => `<label class="check"><input type="checkbox" data-qr="${k}" ${(qb.roles || []).includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
+            <p class="hint" style="margin:0">A waiter with quick billing can take the payment for a quick bill. Discounts above their limit still need a manager.</p>`; })()}
             <h3 style="margin:6px 0 0;font-size:14px">Invoice numbers</h3>
             <div class="g2"><label>Invoice prefix<input id="sinv" maxlength="12" value="${esc(s.inv_prefix ?? 'INV')}" placeholder="INV"></label><label>Financial year starts in<select id="sfy">${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((mn, i) => `<option value="${i + 1}" ${Number(s.fy_start ?? 4) === i + 1 ? 'selected' : ''}>${mn}</option>`).join('')}</select></label></div>
             <p class="hint" style="margin:0">Every paid bill gets the next number of the financial year, with no gaps: <b id="invEx"></b>. Numbering starts again at 00001 each new year.</p>
@@ -2058,6 +2121,7 @@
         await api('settings_save', { lat: $('#slat').value, lng: $('#slng').value, radius_m: $('#srad').value, tolerance_m: $('#stol').value, max_accuracy_m: $('#smax').value, late_min: $('#slate').value, geofence: $('#sgeo').checked, clock_geo: $('#scgeo').checked, clock_radius_m: $('#scrad').value,
           gst: $('#sgst').value, gst_on: $('#sgston').checked, gst_mode: $('#smode').value, upi_id: $('#supi').value, loyalty_per_100: $('#sloy').value, gstin: $('#sgstin').value, phone: $('#sphone').value, address: $('#saddr').value, bill_footer: $('#sfoot').value,
           aggregators: $$('[data-agn]').map(x => ({ name: x.value.trim(), commission: Number($(`[data-agc="${x.dataset.agn}"]`).value) || 0 })).filter(a => a.name),
+          quick_bill: { on: $('#sqOn').checked, roles: $$('[data-qr]').filter(x => x.checked).map(x => x.dataset.qr) },
           parcel: { on: $('#spOn').checked, amount: Number($('#spAmt').value) || 0, mode: $('#spMode').value, label: $('#spLbl').value, kinds: $$('[data-pk]').filter(x => x.checked).map(x => x.dataset.pk) },
           inv_prefix: $('#sinv').value, owner_wa: $('#sowa').value, fy_start: Number($('#sfy').value), disc_limits: { cashier: Number($('#sdc').value), waiter: Number($('#sdw').value) },
           cafe_name: $('#sname').value, title: $('#stitle').value, accent: $('#saccent').value, welcome: $('#swel').value, tagline: $('#stag').value, instagram: $('#sig').value });

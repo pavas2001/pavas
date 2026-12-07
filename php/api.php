@@ -438,7 +438,7 @@ case 'me':
     $u = staff(); if (!$u) fail('Please sign in.', 401);
     $s = settings();
     out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(), 'disc_limit' => disc_limit($u['role']), 'fy' => fy_label(), 'aggregators' => aggregators(),
-         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'), 'parcel' => parcel_cfg(),
+         'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'), 'parcel' => parcel_cfg(), 'quick' => can_quick($u), 'quick_cfg' => quick_cfg(),
          'license' => license_state(), 'ui' => ui_public(), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
 
@@ -492,6 +492,7 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
     $offline = $cref !== '' && !empty($b['offline_at']);
     $kind = in_array($b['kind'] ?? '', ['quick', 'dine_in', 'takeaway', 'delivery', 'online'], true) ? $b['kind'] : 'dine_in';
     $platform = null;
+    if ($kind === 'quick' && empty($b['order_id']) && !can_quick($u)) fail('Quick billing is switched off for your role. Ask the owner (Setup → Billing).', 403);
     if ($kind === 'online' && empty($b['order_id'])) {   // an order from Swiggy, Zomato …: typed in from the partner app or tablet
         if (!feature('online_orders')) fail('Online orders are switched off.', 403);
         $names = array_column(aggregators(), 'name'); $platform = (string)($b['platform'] ?? '');
@@ -521,6 +522,8 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
         if ($platform) q('UPDATE pb_orders SET platform = ?, ext_ref = ?, source = ? WHERE id = ?', [$platform, mb_substr(trim((string)($b['ext_ref'] ?? '')), 0, 40) ?: null, strtolower($platform), $nid]);
         if ($gstRate !== null) q('UPDATE pb_orders SET gst_rate = ? WHERE id = ?', [$gstRate, $nid]);
         if ($kind === 'quick') q("UPDATE pb_orders SET status = 'served', kots = ? WHERE id = ?", [json_encode(['1' => ['s' => 'served', 't' => time()]]), $nid]);   // nothing for the kitchen
+        $ps = ['auto' => 0, 'off' => 1, 'on' => 2][(string)($b['parcel'] ?? 'auto')] ?? 0;   // the cashier's parcel choice for this bill
+        if ($ps) q('UPDATE pb_orders SET parcel_off = ? WHERE id = ?', [$ps, $nid]);
         retotal($nid);
         $o = order_or_404($nid);
     }
@@ -563,13 +566,15 @@ case 'order_gst':   // GST for this one bill: null = normal (per dish), or a rat
     retotal((int)$o['id']);
     out(staff_order(order_or_404((int)$o['id'])));
 
-case 'order_parcel':   // waive the parcel charge on this bill (customer brought a box …), or put it back
+case 'order_parcel':   // add a parcel charge to this bill, waive it (customer brought a box …), or follow Setup again
     $u = require_staff('counter');
     if ($method !== 'POST') fail('POST only', 405);
     $o = order_or_404((int)($b['id'] ?? 0));
     if ($o['paid'] || $o['status'] === 'cancelled') fail('This bill is already closed.', 409);
-    $off = !empty($b['off']);
-    q('UPDATE pb_orders SET parcel_off = ?, updated_at = ? WHERE id = ?', [$off ? 1 : 0, now(), $o['id']]);
+    $want = (string)($b['mode'] ?? (!empty($b['off']) ? 'off' : 'auto'));
+    $st = ['auto' => 0, 'off' => 1, 'on' => 2][$want] ?? 0;
+    $off = $st === 1;
+    q('UPDATE pb_orders SET parcel_off = ?, updated_at = ? WHERE id = ?', [$st, now(), $o['id']]);
     retotal((int)$o['id']);
     if ($off) audit('parcel_waived', bill_ref($o), 'Parcel charge removed from ' . $o['table_label'], (float)$o['parcel'], 0);
     out(staff_order(order_or_404((int)$o['id'])));
@@ -581,8 +586,9 @@ case 'order_customer':
     out(staff_order(order_or_404((int)$o['id'])));
 
 case 'pay':  // settle a bill: optional discount, one or more payments (split bill)
-    $u = require_staff('counter');
     $o = order_or_404((int)($b['id'] ?? 0));
+    $u = staff();   // a quick bill can be settled by any role allowed quick billing; everything else needs the counter
+    $u = $u && $o['kind'] === 'quick' && can_quick($u) && !in_array('counter', PB_ROLES[$u['role']] ?? [], true) ? require_staff('waiter') : require_staff('counter');
     if ($o['paid'] || $o['status'] === 'cancelled') fail('This order is already closed.', 409);
     $disc = isset($b['discount']) ? (float)$b['discount'] : (float)$o['discount'];
     [$sub, $tax, $total, $disc, $gstBy] = bill((float)$o['sub'], $disc, bill_lines($o), $o['gst_rate']);
@@ -1442,6 +1448,8 @@ case 'settings_save':
         $kinds = array_values(array_intersect((array)($x['kinds'] ?? []), ['takeaway', 'delivery', 'quick', 'online']));
         if (!empty($x['on']) && !$kinds) fail('Parcel charge: choose at least one order type.');
         $p['parcel'] = ['on' => !empty($x['on']), 'mode' => ($x['mode'] ?? '') === 'item' ? 'item' : 'bill', 'amount' => $amt, 'label' => $label ?: 'Parcel charge', 'kinds' => $kinds ?: ['takeaway']]; }
+    if (isset($b['quick_bill']) && is_array($b['quick_bill'])) { $x = $b['quick_bill'];
+        $p['quick_bill'] = ['on' => !empty($x['on']), 'roles' => array_values(array_intersect((array)($x['roles'] ?? []), ['admin', 'cashier', 'waiter']))]; }
     if (isset($b['aggregators']) && is_array($b['aggregators'])) { $p['aggregators'] = [];
         foreach (array_slice($b['aggregators'], 0, 6) as $x) { $n = trim(mb_substr((string)($x['name'] ?? ''), 0, 20)); if ($n === '') continue;
             if (!preg_match('/^[\p{L}\p{N} .&-]{2,20}$/u', $n)) fail('Platform name: 2–20 letters (e.g. Swiggy).');

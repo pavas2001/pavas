@@ -35,6 +35,8 @@ const PB_DEFAULTS = [
     'owner_wa' => '',   // owner's WhatsApp number for the daily summary
     // packing charge on takeaway bills: per bill, or per item (each dish counted by quantity)
     'parcel' => ['on' => false, 'mode' => 'bill', 'amount' => 10, 'label' => 'Parcel charge', 'kinds' => ['takeaway']],
+    // quick bill (no KOT, pay and print at once): on/off, and which staff roles may use it
+    'quick_bill' => ['on' => true, 'roles' => ['admin', 'cashier', 'waiter']],
     'aggregators' => [['name' => 'Swiggy', 'commission' => 25], ['name' => 'Zomato', 'commission' => 25]],   // online platforms and the commission (%) each keeps   // highest discount (%) each role may give without a manager; admin has no limit
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
@@ -42,7 +44,7 @@ const PB_DEFAULTS = [
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true, 'online_orders' => true, 'khata' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
 const PB_PRODUCT = 'PIXBN Plus';   // product name shown on screens
-const PB_VERSION = '4.5.1';  // shown in the back office sidebar
+const PB_VERSION = '4.6.0';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -219,6 +221,12 @@ const PB_ROLES = [
     'kitchen'   => ['kitchen'],
     'helper'    => [],   // cleaners, helpers …: no sign-in, they only clock in and out with a PIN
 ];
+/** Quick-bill settings, checked: on, and the roles allowed to use it (the developer always can). */
+function quick_cfg(): array {
+    $q = settings()['quick_bill'] ?? []; $q = is_array($q) ? $q : [];
+    return ['on' => (bool)($q['on'] ?? true), 'roles' => array_values(array_intersect((array)($q['roles'] ?? ['admin', 'cashier', 'waiter']), ['admin', 'cashier', 'waiter']))];
+}
+function can_quick(array $u): bool { $q = quick_cfg(); return $q['on'] && ($u['role'] === 'developer' || in_array($u['role'], $q['roles'], true)); }
 function require_staff(string $area): array {
     $u = staff();
     if (!$u) fail('Please sign in.', 401);
@@ -318,9 +326,11 @@ function parcel_cfg(): array {
     return ['on' => (bool)($p['on'] ?? false), 'mode' => ($p['mode'] ?? 'bill') === 'item' ? 'item' : 'bill', 'amount' => max(0, round((float)($p['amount'] ?? 0), 2)),
             'label' => trim((string)($p['label'] ?? '')) ?: 'Parcel charge', 'kinds' => array_values(array_intersect((array)($p['kinds'] ?? ['takeaway']), ['takeaway', 'delivery', 'quick', 'online']))];
 }
-/** The parcel charge a bill of this kind carries for these dishes (0 when off or not a parcel kind). */
-function parcel_charge(string $kind, array $lines): float {
-    $p = parcel_cfg(); if (!$p['on'] || !in_array($kind, $p['kinds'], true) || !$lines) return 0.0;
+/** The parcel charge a bill of this kind carries for these dishes (0 when off or not a parcel kind).
+ *  $state is the bill's own choice: 0 follow Setup, 1 removed from this bill, 2 added to this bill by the cashier. */
+function parcel_charge(string $kind, array $lines, int $state = 0): float {
+    $p = parcel_cfg(); if ($state === 1 || !$lines || $p['amount'] <= 0) return 0.0;
+    if ($state !== 2 && (!$p['on'] || !in_array($kind, $p['kinds'], true))) return 0.0;
     return $p['mode'] === 'item' ? round($p['amount'] * array_sum(array_map(fn($l) => (int)$l['qty'], $lines)), 2) : $p['amount'];
 }
 /** The lines a bill is totalled on: its dishes plus the parcel charge (taxed at the bill's normal rate). */
@@ -332,7 +342,7 @@ function bill_lines(array $o, ?array $items = null): array {
 /** Recalculate a saved bill's totals and GST breakdown from its items (after any change to it). */
 function retotal(int $id): void {
     $o = q('SELECT * FROM pb_orders WHERE id = ?', [$id])->fetch(); if (!$o) return;
-    if (!$o['paid']) { $o['parcel'] = $o['parcel_off'] ? 0 : parcel_charge($o['kind'], json_decode($o['items'], true) ?: []); q('UPDATE pb_orders SET parcel = ? WHERE id = ?', [$o['parcel'], $id]); }
+    if (!$o['paid']) { $o['parcel'] = parcel_charge($o['kind'], json_decode($o['items'], true) ?: [], (int)$o['parcel_off']); q('UPDATE pb_orders SET parcel = ? WHERE id = ?', [$o['parcel'], $id]); }
     [$sub, $tax, $total, $disc, $by] = bill(0, (float)$o['discount'], bill_lines($o), $o['gst_rate']);
     q('UPDATE pb_orders SET sub = ?, tax = ?, total = ?, discount = ?, gst_info = ? WHERE id = ?', [$sub, $tax, $total, $disc, json_encode((object)$by), $id]);
 }
@@ -418,7 +428,7 @@ function staff_order(array $o): array {
             'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'party' => (int)($o['party'] ?? 1), 'gst_rate' => isset($o['gst_rate']) && $o['gst_rate'] !== null ? (float)$o['gst_rate'] : null,
             'gst_info' => !empty($o['gst_info']) ? (json_decode($o['gst_info'], true) ?: null) : null, 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
             'kots' => (object)kot_map($o), 'inv_no' => $o['inv_no'] ?? null, 'platform' => $o['platform'] ?? null, 'ext_ref' => $o['ext_ref'] ?? null,
-            'parcel' => (float)($o['parcel'] ?? 0), 'parcel_off' => (bool)($o['parcel_off'] ?? false), 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
+            'parcel' => (float)($o['parcel'] ?? 0), 'parcel_off' => (int)($o['parcel_off'] ?? 0), 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
 }
 
 // ---------- invoice numbers (financial year) ----------
