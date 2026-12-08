@@ -9,7 +9,7 @@ Sound effects land on the clicks, keys and events the recorder logged in timelin
 import json, os, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'instagram'))
-from sound import (SR, add, groove, swell, reverb, write_wav, sonic_logo, WARM,
+from sound import (SR, add, place, groove, pad, swell, subdrop, reverb, write_wav, sonic_logo, WARM,
                    sfx_click, sfx_pop, sfx_whoosh, sfx_chime, sfx_kaching, sfx_ping, sfx_sparkle, mallet, TAP_NOTES)
 
 tl = json.load(open(sys.argv[1]))
@@ -24,10 +24,12 @@ n = int(dur * SR)
 music, sfx = np.zeros((n, 2)), np.zeros((n, 2))
 
 # ---------- music ----------
-# One continuous groove from the first second to the last: the same beat, chords and hook all the
-# way through (one render, so the bar grid never jumps). The drums come in after the intro card.
-add(music, 0, groove(dur, 140, WARM, hook=True, hook_gain=0.55, drums_from=intro_end - 0.4), 1.0)
-add(music, max(0, intro_end - 1.7), swell(1.3), 0.6)
+# The opening of the first cut: a soft pad under the intro card, a riser and a bass drop,
+# then the groove comes in and runs unbroken to the end (one render, so the beat never jumps).
+add(music, 0, pad(WARM[0][1], intro_end + 0.6, 0.8, 2200), 0.9)
+add(music, max(0, intro_end - 1.3), swell(1.3), 0.8)
+add(music, intro_end, subdrop(), 0.7)
+place(music, intro_end, dur, groove(dur - intro_end + 1, 140, WARM, hook=True, hook_gain=0.55), 0.05, 0.05)
 music *= np.minimum(1, (dur - np.arange(n) / SR) / 3.0)[:, None]   # fade out over the last 3 s
 
 # ---------- sound effects ----------
