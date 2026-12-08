@@ -230,6 +230,32 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 `);
+// ---------- Pixberry PayPlus (payment announcements) ----------
+db.exec(`
+CREATE TABLE IF NOT EXISTS payplus_events (
+  id INTEGER PRIMARY KEY, branch_id INTEGER NOT NULL REFERENCES branches(id),
+  source TEXT NOT NULL,                      -- pos | gateway | test
+  provider TEXT, provider_ref TEXT,          -- gateway name and its payment id (unique together: retries are ignored)
+  amount INTEGER NOT NULL, method TEXT NOT NULL DEFAULT 'upi',
+  payer_name TEXT DEFAULT '', payer_vpa TEXT DEFAULT '', -- first name and masked VPA only
+  order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL, payment_id INTEGER REFERENCES payments(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'received', note TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pp_provider_ref ON payplus_events(provider, provider_ref) WHERE provider_ref IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_pp_branch_created ON payplus_events(branch_id, created_at);
+CREATE TABLE IF NOT EXISTS payplus_devices (
+  id INTEGER PRIMARY KEY, branch_id INTEGER NOT NULL REFERENCES branches(id), name TEXT DEFAULT '',
+  key_hash TEXT NOT NULL UNIQUE,             -- sha256 of the soundbox key; the key is shown once at pairing
+  last_id INTEGER NOT NULL DEFAULT 0,        -- last payment the box has announced
+  volume INTEGER NOT NULL DEFAULT 80, language TEXT,  -- NULL = the PayPlus default language
+  battery INTEGER, rssi INTEGER, firmware TEXT DEFAULT '', last_seen TEXT, active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS payplus_listeners (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, push INTEGER NOT NULL DEFAULT 0, updated_at TEXT
+);
+`);
 function addColumn(table, col, def) {
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 }

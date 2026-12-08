@@ -204,13 +204,13 @@ function addPayment(orderId, { method, amount, reference = '', note = '' }, user
     if (amount > o.balance && method !== 'cash') throw httpError(400, `Amount exceeds balance due (${money(o.balance)})`);
     const applied = Math.min(amount, o.balance);
     const change = amount - applied;
-    insert('payments', { order_id: orderId, kind: 'payment', method, amount: applied, reference, note: change ? `${note} (tendered ${money(amount)}, change ${money(change)})`.trim() : note, created_by: user?.id ?? null });
+    const paymentId = insert('payments', { order_id: orderId, kind: 'payment', method, amount: applied, reference, note: change ? `${note} (tendered ${money(amount)}, change ${money(change)})`.trim() : note, created_by: user?.id ?? null });
     run('UPDATE orders SET paid = paid + ? WHERE id = ?', applied, orderId);
     audit(user, 'payment.add', 'order', orderId, { method, amount: applied });
     const after = getOrder(orderId);
     if (after.balance <= 0 && after.items.some(i => i.kds_status !== 'cancelled')) closeOrder(orderId, user);
     emit('order.updated', { order_id: orderId, branch_id: o.branch_id });
-    return { order: getOrder(orderId), change };
+    return { order: getOrder(orderId), change, payment_id: paymentId };
   });
 }
 

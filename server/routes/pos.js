@@ -117,7 +117,9 @@ r.post('/orders/:id/bill', A.requirePerm('orders.create', 'payments.take'), (req
 // Payments (partial payments supported; order closes automatically when fully paid)
 r.post('/orders/:id/payments', A.requirePerm('payments.take'), (req, res) => {
   const o = mustOrder(req.params.id);
-  res.json(O.addPayment(o.id, req.body || {}, req.user));
+  const out = O.addPayment(o.id, req.body || {}, req.user);
+  try { require('../payplus').fromPos(o.id, out.payment_id, req.user); } catch (e) { console.error('[payplus]', e); } // never blocks the bill
+  res.json(out);
 });
 r.post('/orders/:id/refund', A.requirePerm('orders.refund'), (req, res) => res.json(O.refund(mustOrder(req.params.id).id, req.body || {}, req.user)));
 

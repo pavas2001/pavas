@@ -35,6 +35,8 @@ const DEFAULT_SETTINGS = {
   backup: { enabled: true, keep_days: 14 },
   // Pixberry Signal: table cubes, counter display and staff app
   signal: { escalate_after_s: 120, manager_after_s: 240, evening_mode: false, chime: true, language: 'en' },
+  // Pixberry PayPlus: payment announcements (gateway webhook secrets are stored separately, never in here)
+  payplus: { enabled: true, language: 'en', announce_pos: ['upi', 'card', 'wallet'], announce_gateway: true, min_amount: 0, stale_after_s: 120, show_payer: true },
 };
 
 function getSetting(key) {

@@ -18,6 +18,8 @@ function createApp() {
     res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
     next();
   });
+  // PayPlus gateway webhooks need the raw body to check signatures, so they come before the JSON parser
+  app.use('/api/payplus/webhook', require('./routes/payplus').webhook);
   app.use(express.json({ limit: '2mb' }));
   // Health check for hosting platforms (checks the database is reachable)
   app.get('/healthz', (_req, res) => { get('SELECT 1 AS ok'); res.json({ ok: true }); });
@@ -26,6 +28,8 @@ function createApp() {
   app.use('/api/public', require('./routes/public').router);
   // ---------- Signal Cube devices (authenticated by device key) ----------
   app.use('/api/device', require('./routes/signal').device);
+  // ---------- PayPlus soundboxes (authenticated by device key) ----------
+  app.use('/api/payplus/device', require('./routes/payplus').device);
 
   // ---------- Staff API ----------
   const api = express.Router();
@@ -45,6 +49,7 @@ function createApp() {
   api.use(require('./routes/people').router);
   api.use(require('./routes/reports').router);
   api.use(require('./routes/signal').router);
+  api.use(require('./routes/payplus').router);
 
   // Live updates for staff screens (POS, tables, KDS, notifications) via Server-Sent Events
   api.get('/events', A.requireUser, (req, res) => {
@@ -77,6 +82,7 @@ function createApp() {
   app.get(['/kds', '/kds/'], (_req, res) => res.sendFile(path.join(pub, 'kds', 'index.html')));
   app.get(['/signal', '/signal/'], (_req, res) => res.sendFile(path.join(pub, 'signal', 'index.html')));
   app.get(['/signal/app', '/signal/app/'], (_req, res) => res.sendFile(path.join(pub, 'signal', 'app.html')));
+  app.get(['/payplus', '/payplus/'], (_req, res) => res.sendFile(path.join(pub, 'payplus', 'index.html')));
   app.get('/', (_req, res) => res.redirect('/admin'));
 
   // ---------- Errors ----------
@@ -174,6 +180,7 @@ function start() {
     console.log(`  Staff / admin:   http://localhost:${port}/admin`);
     console.log(`  Kitchen display: http://localhost:${port}/kds`);
     console.log(`  Signal display:  http://localhost:${port}/signal   (staff app: /signal/app)`);
+    console.log(`  PayPlus:         http://localhost:${port}/payplus  (payment announcements)`);
     if (pw) console.log(`\n  First run — created user "admin" with password: ${pw}\n  (set ADMIN_PASSWORD to choose it; change it after signing in)\n`);
   });
   const timers = startJobs();
