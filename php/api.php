@@ -222,6 +222,16 @@ function app_code(): string {
     for ($i = 0, $n = strlen($j); $i < $n; $i++) $x .= chr(ord($j[$i]) ^ ord($k[$i % strlen($k)]));
     return rtrim(strtr(base64_encode($x), '+/', '-_'), '=');
 }
+/** The main developer login is the first one made; any later developer login is a secondary one, whose sign-ins are never stored. */
+function primary_dev_id(): int { return (int)q("SELECT MIN(id) FROM pb_staff WHERE role = 'developer' AND active = 1")->fetchColumn(); }
+function secondary_dev(?array $u): bool { return $u && $u['role'] === 'developer' && (int)$u['id'] !== primary_dev_id(); }
+/** One line in the login history (not for secondary developer logins). */
+function log_login(?array $u, string $uname, bool $ok): int {
+    if (secondary_dev($u)) return 0;
+    q('INSERT INTO pb_logins (staff_id, username, role, ok, ip, ua, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [$u ? (int)$u['id'] : null, mb_substr($uname, 0, 60), $u['role'] ?? null, $ok ? 1 : 0, mb_substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 60), mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255), now()]);
+    return (int)db()->lastInsertId();
+}
 function count_dev(): int { return (int)q("SELECT COUNT(*) FROM pb_staff WHERE role = 'developer' AND active = 1")->fetchColumn(); }
 /** The developer's settings as the back office needs them. */
 function ui_public(): array {
@@ -424,15 +434,18 @@ case 'login':
     $kU = 'login:u:' . $uname; $kIp = 'login:ip:' . ($_SERVER['REMOTE_ADDR'] ?? '');
     if (attempts($kU, 900) >= 10 || attempts($kIp, 900) >= 40) fail('Too many failed sign-ins. Wait 15 minutes and try again.', 429);
     $u = q("SELECT * FROM pb_staff WHERE username = ? AND active = 1 AND role != 'helper'", [$uname])->fetch();
-    if (!$u || !password_verify((string)($b['password'] ?? ''), $u['pass_hash'])) { record_attempt($kU); record_attempt($kIp); audit('login_failed', $uname, 'Wrong username or password from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'), null, attempts($kU, 900) >= 3 ? 1 : 0); fail('Incorrect username or password', 401); }
+    if (!$u || !password_verify((string)($b['password'] ?? ''), $u['pass_hash'])) { record_attempt($kU); record_attempt($kIp); log_login($u ?: null, $uname, false); if (!secondary_dev($u ?: null)) audit('login_failed', $uname, 'Wrong username or password from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'), null, attempts($kU, 900) >= 3 ? 1 : 0); fail('Incorrect username or password', 401); }
     clear_attempts($kU);
     session_regenerate_id(true);
     $_SESSION['uid'] = (int)$u['id']; $_SESSION['csrf'] = token(24);
-    audit('login', $u['username'], 'Signed in from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'));
+    $_SESSION['lid'] = log_login($u, $u['username'], true);
+    if (!secondary_dev($u)) audit('login', $u['username'], 'Signed in from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'));
     out(['ok' => true]);
 
 case 'logout':
-    start_session(); $_SESSION = []; session_destroy(); out(['ok' => true]);
+    start_session();
+    if (!empty($_SESSION['lid'])) q('UPDATE pb_logins SET out_at = ? WHERE id = ? AND out_at IS NULL', [now(), (int)$_SESSION['lid']]);
+    $_SESSION = []; session_destroy(); out(['ok' => true]);
 
 case 'me':
     $u = staff(); if (!$u) fail('Please sign in.', 401);
@@ -452,8 +465,20 @@ case 'license_activate':
     [$d, $err] = license_decode((string)($b['key'] ?? ''));
     if (!$d) fail($err);
     if ((int)round((strtotime($d['exp']) - strtotime(date('Y-m-d'))) / 86400) < -PB_GRACE_DAYS) fail("This licence expired on {$d['exp']}. Ask your provider for a renewal key.");
+    $cnt = fn(string $t) => (int)q("SELECT COUNT(*) FROM $t")->fetchColumn();
+    $have = ['bills' => $cnt('pb_orders'), 'qr' => $cnt('pb_qr_orders'), 'khata' => $cnt('pb_khata'), 'shifts' => $cnt('pb_shifts'), 'audit' => $cnt('pb_audit'), 'logins' => $cnt('pb_logins')];
+    if (!empty($b['check'])) out(['ok' => true, 'valid' => true, 'plan' => $d['plan'] ?? '', 'exp' => $d['exp'], 'have' => $have]);   // key is good: ask the owner what to do with the records
+    $reset = !empty($b['reset']);
+    if ($reset && strtoupper(trim((string)($b['confirm'] ?? ''))) !== 'RESET') fail('Type RESET to clear the trial data.');
+    if ($reset) {   // start fresh: bills, KOTs, QR orders, khata, attendance and the logs go; menu, staff, tables, stock and settings stay
+        foreach (['pb_orders', 'pb_qr_orders', 'pb_khata', 'pb_shifts', 'pb_print_jobs', 'pb_audit', 'pb_logins', 'pb_attempts'] as $t) db()->exec("DELETE FROM $t");
+        q('UPDATE pb_customers SET due = 0, spent = 0, visits = 0, points = 0');
+        q('UPDATE pb_tables SET call_at = NULL, bill_at = NULL, ack_at = NULL, dirty_at = NULL');
+        if (!empty($_SESSION['uid'])) $_SESSION['lid'] = log_login(staff(), (string)(staff()['username'] ?? ''), true);   // this session starts the new history
+    }
     save_settings(['license_key' => preg_replace('/\s+/', '', (string)$b['key']), 'license_ended' => false]);
-    out(['ok' => true]);
+    audit('license_activated', $d['plan'] ?? '', 'Licence activated until ' . $d['exp'] . ($reset ? ' · trial data cleared (bills, KOTs, khata, attendance, logs)' : ' · existing records kept'), null, $reset ? 1 : 0);
+    out(['ok' => true, 'reset' => $reset]);
 
 case 'license_end':   // the owner stops the subscription on this site (e.g. café closing, moving to another website)
     require_staff('setup');
@@ -1030,6 +1055,18 @@ case 'shift_delete':
     out(['ok' => true]);
 
 // ================= Audit log, ingredients & recipes, suppliers & purchases =================
+case 'logins':   // login history: admin and developer (an admin does not see developer sign-ins)
+    $me = require_staff('setup');
+    [$from, $to] = range_days();
+    $w = ['l.at >= ?', 'l.at < ?']; $p = [gmdate('Y-m-d H:i:s', strtotime("$from 00:00:00")), gmdate('Y-m-d H:i:s', strtotime("$to 00:00:00 +1 day"))];
+    if ($me['role'] !== 'developer') $w[] = "(l.role IS NULL OR l.role != 'developer')";
+    if (!empty($_GET['staff'])) { $w[] = 'l.staff_id = ?'; $p[] = (int)$_GET['staff']; }
+    if (!empty($_GET['failed'])) $w[] = 'l.ok = 0';
+    $rows = q('SELECT l.*, s.name FROM pb_logins l LEFT JOIN pb_staff s ON s.id = l.staff_id WHERE ' . implode(' AND ', $w) . ' ORDER BY l.id DESC LIMIT 1000', $p)->fetchAll();
+    out(['from' => $from, 'to' => $to, 'rows' => array_map(fn($r) => ['id' => (int)$r['id'], 'at' => $r['at'] . 'Z', 'out_at' => $r['out_at'] ? $r['out_at'] . 'Z' : null, 'username' => $r['username'], 'name' => $r['name'] ?? '',
+        'role' => $r['role'], 'ok' => (bool)$r['ok'], 'ip' => $r['ip'], 'ua' => $r['ua'], 'current' => (int)$r['id'] === (int)($_SESSION['lid'] ?? 0)], $rows),
+        'staff' => q('SELECT id, name, role FROM pb_staff' . ($me['role'] === 'developer' ? '' : " WHERE role != 'developer'") . ' ORDER BY name')->fetchAll()]);
+
 case 'audit':   // owners only: who did what
     require_staff('setup');
     [$from, $to] = range_days();

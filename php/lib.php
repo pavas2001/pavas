@@ -44,7 +44,7 @@ const PB_DEFAULTS = [
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true, 'online_orders' => true, 'khata' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
 const PB_PRODUCT = 'PIXBN Plus';   // product name shown on screens
-const PB_VERSION = '4.6.3';  // shown in the back office sidebar
+const PB_VERSION = '4.7.0';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -96,6 +96,7 @@ function schema(): array {
            bill_requested TINYINT NOT NULL DEFAULT 0, waiter_called TINYINT NOT NULL DEFAULT 0, distance_m INT NULL, source VARCHAR(10) NOT NULL DEFAULT 'qr',
            phone VARCHAR(20) NOT NULL DEFAULT '', discount DECIMAL(10,2) NOT NULL DEFAULT 0, payments TEXT NULL, kot INT NOT NULL DEFAULT 1, staff_id INT NULL, kots TEXT NULL, party INT NOT NULL DEFAULT 1, gst_rate DECIMAL(5,2) NULL, gst_info TEXT NULL,
            created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, paid_at DATETIME NULL, INDEX (day), INDEX (status, paid)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS pb_logins (id INT AUTO_INCREMENT PRIMARY KEY, staff_id INT NULL, username VARCHAR(60) NOT NULL, role VARCHAR(20) NULL, ok TINYINT(1) NOT NULL DEFAULT 1, ip VARCHAR(60) NULL, ua VARCHAR(255) NULL, at DATETIME NOT NULL, out_at DATETIME NULL, INDEX (at), INDEX (staff_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_attempts (id INT AUTO_INCREMENT PRIMARY KEY, k VARCHAR(120) NOT NULL, at INT NOT NULL, INDEX (k, at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS pb_customers (phone VARCHAR(20) PRIMARY KEY, name VARCHAR(80) NOT NULL DEFAULT '', visits INT NOT NULL DEFAULT 0, spent DECIMAL(12,2) NOT NULL DEFAULT 0,
            points INT NOT NULL DEFAULT 0, notes VARCHAR(200) NOT NULL DEFAULT '', last_visit DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
@@ -140,7 +141,7 @@ function schema(): array {
 
 /** Upgrades an existing install's tables in place (safe to run many times). */
 function migrate(): void {
-    if ((int)(settings()['schema_v'] ?? 1) >= 22) return;
+    if ((int)(settings()['schema_v'] ?? 1) >= 23) return;
     foreach (schema() as $sql) db()->exec($sql);
     $cols = fn(string $t) => array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$t])->fetchAll(), 'COLUMN_NAME');
     $add = ['pb_items' => ['barcode' => 'VARCHAR(40) NULL', 'sold_by' => "VARCHAR(8) NOT NULL DEFAULT 'unit'", 'qr_state' => "VARCHAR(8) NOT NULL DEFAULT 'on'", 'stock' => 'INT NULL', 'low_stock' => 'INT NOT NULL DEFAULT 5', 'gst' => 'DECIMAL(5,2) NULL'],
@@ -158,7 +159,7 @@ function migrate(): void {
     q("UPDATE pb_tables SET floor_id = ? WHERE floor_id IS NULL AND kind = 'table'", [$first]);
     if (strtolower((string)(settings()['accent'] ?? '')) === '#a8d672') save_settings(['accent' => '#60a5fa']);
     if ((int)(settings()['max_accuracy_m'] ?? 0) === 300) save_settings(['max_accuracy_m' => 500]);   // old default: indoor phones often only get ±400 m
-    save_settings(['schema_v' => 22]);
+    save_settings(['schema_v' => 23]);
 }
 
 // ---------- settings ----------

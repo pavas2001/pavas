@@ -82,6 +82,8 @@
     attendance: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     audit: '<path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    logins: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>',
+    shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8M10 21v-5h4v5"/>',
     customers: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3"/>',
     reports: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
@@ -112,7 +114,7 @@
     ['dashboard', 'Home', 'sales', 'Run'], ['tableorders', 'Table orders', 'waiter', 'Run'], ['pos', 'Take order / POS', 'waiter', 'Run'], ['floor', 'Tables', 'waiter', 'Run'], ['reservations', 'Reservations', 'waiter', 'Run'],
     ['kitchen', 'Kitchen', 'kitchen', 'Run'], ['tokens', 'Token display', 'kitchen', 'Run'], ['bills', 'Bills & history', 'counter', 'Run'], ['cdisplay', 'Customer display', 'counter', 'Run', true],
     ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['inventory', 'Ingredients & recipes', 'menu', 'Manage'], ['purchases', 'Purchases', 'menu', 'Manage'], ['attendance', 'Attendance', 'setup', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'], ['printers', 'Printer setup', 'kitchen', 'Manage'],
-    ['reports', 'Reports', 'sales', 'Grow'], ['audit', 'Audit log', 'setup', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['apps', 'Download app', 'kitchen', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
+    ['reports', 'Reports', 'sales', 'Grow'], ['audit', 'Audit log', 'setup', 'Grow'], ['logins', 'Login history', 'setup', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['apps', 'Download app', 'kitchen', 'Grow'], ['shop', 'Shop', 'setup', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
     ['customize', 'Customize', 'dev', 'Developer'],
   ];
   const APP_COLORS = { pos: 'coral', tableorders: 'teal', floor: 'violet', kitchen: 'amber', bills: 'pink', reports: 'rose', menu: 'green', customers: 'sky', qr: 'indigo', stock: 'olive', inventory: 'green', purchases: 'amber', attendance: 'sky', audit: 'slate', import: 'teal', setup: 'slate', dashboard: 'violet', subscription: 'slate', customize: 'slate' };
@@ -125,7 +127,7 @@
   const SIMPLE_HIDE = ['inventory', 'purchases', 'attendance', 'audit', 'import', 'customers'];
   const simple = () => UI().mode === 'simple';
   function applyMode() { document.body.classList.toggle('simple', simple()); const cb = $('#clockBtn'); if (cb) cb.hidden = simple(); }
-  const allowed = () => VIEWS.filter(v => ME.areas.includes(v[2]) && !(simple() && SIMPLE_HIDE.includes(v[0]) && !isDev()) && (isDev() || (!navCfg(v[0]).hidden && !(navCfg(v[0]).roles_hidden || []).includes(ME.user.role))))
+  const allowed = () => VIEWS.filter(v => ME.areas.includes(v[2]) && !(v[0] === 'apps' && inApp()) && !(simple() && SIMPLE_HIDE.includes(v[0]) && !isDev()) && (isDev() || (!navCfg(v[0]).hidden && !(navCfg(v[0]).roles_hidden || []).includes(ME.user.role))))
     .map((v, i) => [v, i]).sort((a, b) => (navCfg(a[0][0]).order || a[1] + 1) - (navCfg(b[0][0]).order || b[1] + 1)).map(x => x[0]);
   function renderNav() {
     let grp = '';
@@ -158,7 +160,7 @@
     $$('.overlay').forEach(o => o.remove());   // a pop-up from the last screen never stays over the new one
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
     document.body.classList.toggle('kiosk', view === 'cdisplay' || (view === 'tokens' && document.body.classList.contains('kiosk-on')));
-    ({ dashboard, tableorders, pos, floor, reservations, kitchen, tokens, cdisplay, bills, menu, stock, inventory, purchases, attendance, audit, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
+    ({ dashboard, tableorders, pos, floor, reservations, kitchen, tokens, cdisplay, bills, menu, stock, inventory, purchases, attendance, audit, logins, shop, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
   $('#menuBtn').onclick = () => { if (document.body.classList.contains('navhide')) document.body.classList.toggle('navpeek'); else $('#side').classList.toggle('open'); };
@@ -181,6 +183,9 @@
 
   // ---------- install as an app (Android / Windows / Mac via Chrome or Edge) ----------
   let installEvt = null;
+  // inside the PIXBN Android or Windows app, or the installed browser app: no need to offer the download
+  try { if (/[?&]app=1\b/.test(location.search)) localStorage.setItem('pb.inApp', '1'); } catch { /* storage blocked */ }
+  const inApp = () => !!window.PixberryApp || /PixberryApp/.test(navigator.userAgent) || isApp() || (() => { try { return localStorage.getItem('pb.inApp') === '1'; } catch { return false; } })();
   const isApp = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view === 'apps') apps(); });
   addEventListener('appinstalled', () => { installEvt = null; toast('PIXBN app installed ✓', 'ok'); if (view === 'apps') apps(); });
@@ -218,9 +223,36 @@
     box.innerHTML = `<div class="banner ${l.error ? 'bad' : cls}"><span><b>${esc(licText(l))}.</b> ${l.error ? `<b>Your licence key is saved but can't be checked:</b> ${esc(l.error)}` : l.status === 'trial' ? 'Activate a licence key to keep using PIXBN after the trial.' : 'Renew to keep billing and QR ordering running.'}</span>${ME.areas.includes('setup') ? '<a class="btn sm" href="#subscription">Enter licence key</a>' : ''}</div>`;
   }
   async function activate(key) {
-    await api('license_activate', { key });
+    const c = await api('license_activate', { key, check: true }), h = c.have || {};
+    let reset = false;
+    if (Object.values(h).some(n => n > 0)) { const pick = await askReset(c); if (!pick) throw new Error('Activation cancelled. Nothing was changed.'); reset = pick === 'reset'; }
+    await api('license_activate', { key, reset, confirm: reset ? 'RESET' : undefined });
     ME = await api('me');
-    toast(`Licence activated · ${licText(ME.license)}`, 'ok');
+    toast(`Licence activated · ${licText(ME.license)}${reset ? ' · trial data cleared' : ''}`, 'ok');
+  }
+  // the key is good: keep the records made so far, or clear the trial data and start fresh
+  function askReset(c) {
+    const h = c.have, n = (k, one, many) => `${h[k]} ${h[k] === 1 ? one : many}`;
+    return new Promise(res => {
+      let pick = 'keep', done = false;
+      const m = modal(`<h2>Activate your licence</h2>
+        <p class="banner ok" style="margin:0">✓ The key is valid${c.plan ? ` · ${esc(c.plan)}` : ''} · until ${esc(c.exp)}</p>
+        <p style="margin:0">This website already has records from before. What should happen to them?</p>
+        <div class="act-pick">
+          <label class="act-opt on" data-pick="keep"><input type="radio" name="actp" value="keep" checked><div><b>Continue with the log</b><span>Keep everything as it is: ${n('bills', 'bill', 'bills')}, ${n('khata', 'khata entry', 'khata entries')}, ${n('shifts', 'attendance record', 'attendance records')} and the audit and login history.</span></div></label>
+          <label class="act-opt" data-pick="reset"><input type="radio" name="actp" value="reset"><div><b>Reset the log</b><span>Clear the trial data and start fresh: all bills and KOTs, QR orders, khata, attendance, customer totals, the audit log and login history. <b>Menu, staff logins, tables, stock and settings are kept.</b></span></div></label>
+        </div>
+        <label id="actConf" hidden><span>Type <b>RESET</b> to confirm. This cannot be undone.</span><input id="actRs" autocomplete="off" placeholder="RESET"></label>
+        <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Cancel</button><button class="btn primary lg" id="actGo">Activate and keep my records</button></div>`);
+      const sync = () => { $$('.act-opt', m.el).forEach(o => o.classList.toggle('on', o.dataset.pick === pick)); $('#actConf', m.el).hidden = pick !== 'reset';
+        const go = $('#actGo', m.el); go.textContent = pick === 'reset' ? 'Activate and clear trial data' : 'Activate and keep my records'; go.className = 'btn lg ' + (pick === 'reset' ? 'danger' : 'primary');
+        go.disabled = pick === 'reset' && $('#actRs', m.el).value.trim().toUpperCase() !== 'RESET'; };
+      m.el.addEventListener('change', e => { if (e.target.name === 'actp') { pick = e.target.value; sync(); if (pick === 'reset') $('#actRs', m.el).focus(); } });
+      $('#actRs', m.el).oninput = sync;
+      $('#actGo', m.el).onclick = () => { done = true; m.close(); res(pick); };
+      const obs = new MutationObserver(() => { if (!m.el.isConnected) { obs.disconnect(); if (!done) res(null); } }); obs.observe(document.body, { childList: true });
+      sync();
+    });
   }
   function showLicense() {
     const l = ME?.license || {}, admin = ME?.areas.includes('setup');
@@ -1160,7 +1192,7 @@
       }
       const blocked = how === 'people' && unassigned();
       setTimeout(crLook);
-      $('#payBody', m.el).innerHTML = head + body + `<div class="row" style="justify-content:flex-end"><button class="btn lg" data-close>Cancel</button><button class="btn primary lg" id="confirmPay" ${blocked ? 'disabled' : ''}>${how === 'people' ? `Confirm ${people} payments · ` : 'Confirm payment · '}${money2(c.total)}</button></div>`;
+      $('#payBody', m.el).innerHTML = head + body + `<div class="row" style="justify-content:flex-end"><button class="btn lg" data-close>Cancel</button><button class="btn violet lg" id="confirmSave" data-cpay="save" ${blocked ? 'disabled' : ''}>💾 Confirm &amp; save bill</button><button class="btn primary lg" id="confirmPay" data-cpay="print" ${blocked ? 'disabled' : ''}>${icon('print')} Confirm &amp; print bill · ${money2(c.total)}</button></div>${how === 'people' ? `<p class="hint" style="margin:0;text-align:right">${people} payments</p>` : ''}`;
     };
     draw();
     m.el.addEventListener('click', guard(async e => {
@@ -1172,21 +1204,23 @@
       const as = t.closest('[data-as]'); if (as) { assign[as.dataset.as] = Number(as.dataset.i); draw(); return; }
       const pmb = t.closest('[data-pm]'); if (pmb) { pm[Number(pmb.dataset.pm)] = pmb.dataset.k; draw(); return; }
       const sl = t.closest('[data-slip]'); if (sl) { printBill(slip(Number(sl.dataset.slip), false)); return; }
-      if (t.id === 'confirmPay') {
+      const cp = t.closest('[data-cpay]');
+      if (cp) {
+        const doPrint = cp.dataset.cpay === 'print';
         const c = calcLines(billLines(o), disc, o.gst_rate);
         let payments;
         if (how === 'methods') payments = $$('[data-split]', m.el).map(i => ({ method: i.dataset.split, amount: Number(i.value) || 0 })).filter(p => p.amount > 0);
         else if (how === 'people') { const { out } = shares(); payments = out.map((a, i) => ({ method: pm[i] || defM, amount: a, person: label(i) })).filter(p => p.amount > 0); }
         else payments = [{ method: mode, amount: mode === 'Cash' && Number($('#tendered', m.el)?.value) > c.total ? Number($('#tendered', m.el).value) : c.total }];
-        t.disabled = true;
+        $$('[data-cpay]', m.el).forEach(b => { b.disabled = true; });
         try {
           const r = await withApproval(ap => api('pay', { id: o.id, discount: disc, payments, approver: ap || undefined, customer: payments.some(p => p.method === 'Credit') ? { phone: crPhone, name: crName } : undefined }));
           cdSend({ t: 'thanks', total: r.order.total, change: r.change });
           m.close(); refreshOrders().catch(() => {});
           const per = how === 'people';
           if (fast && !per) {   // POS: print, then straight to a new bill (the last bill stays one tap away)
-            if (prn().auto.bill || o.kind === 'quick') printBill(r.order, { auto: true });
-            toast(`Bill #${o.number} paid · ${money2(r.order.total)}${r.change ? ` · change ${money2(r.change)}` : ''}`, 'ok');
+            if (doPrint) printBill(r.order, { auto: true });
+            toast(`Bill #${o.number} ${doPrint ? 'paid and printed' : 'paid and saved'} · ${money2(r.order.total)}${r.change ? ` · change ${money2(r.change)}` : ''}`, 'ok');
             done && done({ order: r.order, change: r.change }); return;
           }
           const done2 = modal(`<h2>Paid ✓</h2><p class="banner ok">Bill #${o.number} settled · ${money2(r.order.total)}${r.change ? ` · give back <b>${money2(r.change)}</b> change` : ''}</p>
@@ -1194,9 +1228,9 @@
             <div class="row">${per ? `<button class="btn violet" id="dSlips">${icon('print')} Print each person's bill</button>` : ''}<button class="btn ${per ? '' : 'violet'}" id="dPrint">${icon('print')} Print ${per ? 'full ' : ''}bill</button>${r.order.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Send on WhatsApp</a>` : `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(r.order))}">${icon('wa')} Share on WhatsApp</a>`}<button class="btn primary" data-close>Done</button></div>`);
           $('#dPrint', done2.el).onclick = () => printBill(r.order);
           if (per) $('#dSlips', done2.el).onclick = async () => { for (let i = 0; i < people; i++) { if (shares().out[i] > 0) { await printBill(slip(i, true)); await new Promise(res => setTimeout(res, 1200)); } } };
-          if (prn().auto.bill) printBill(r.order, { auto: true });
+          if (doPrint) printBill(r.order, { auto: true });
           done && done();
-        } finally { t.disabled = false; }
+        } finally { $$('[data-cpay]', m.el).forEach(b => { b.disabled = false; }); }
       }
     }));
     m.el.addEventListener('input', e => {
@@ -1576,7 +1610,7 @@
     $('#view').innerHTML = tabs + `<div class="split"><div class="card"><div class="card-h"><h2>Dishes</h2><div class="row mfind" style="gap:8px;flex-wrap:nowrap"><select id="mcf" aria-label="Category" style="max-width:200px"><option value="">All categories</option></select><input id="mq" placeholder="Search…" style="max-width:200px"></div></div><div class="cats mcats" id="mchips"></div><div class="tbl" id="ml"></div></div>
       <div class="grid"><form class="card" id="mf"><h2 id="mt">Add a dish</h2><input type="hidden" id="mid">
         <label>Name<input id="mname" required maxlength="80"></label><label>Description<input id="mdesc" maxlength="200" placeholder="Shown on the guest menu"></label>
-        <div class="g2"><label>Price (${esc(cur)})<input id="mprice" type="number" min="0" step="0.01" required></label><label>Category<input id="mcat" list="mcats" maxlength="40" placeholder="Coffee"></label></div><datalist id="mcats"></datalist>
+        <div class="g2"><label>Price (${esc(cur)})<input id="mprice" type="number" min="0" step="0.01" required></label><label>Category<select id="mcatSel"><option value="__new">+ New category…</option></select><input id="mcat" maxlength="40" placeholder="New category name, e.g. Coffee" hidden style="margin-top:6px"></label></div>
         <div class="g2"><label>Type<select id="mdiet"><option value="veg">Veg</option><option value="egg">Contains egg</option><option value="nonveg">Non-veg</option></select></label>${ME.stock_track ? '<label>Stock count<input id="mstock" type="number" min="0" placeholder="Leave empty: not tracked"></label>' : '<input type="hidden" id="mstock">'}</div>
         <div class="g2"><label>Barcode<input id="mbar" maxlength="40" placeholder="Scan or type (optional)" autocomplete="off"></label><label>Sold<select id="msold"><option value="unit">by piece / plate</option><option value="weight">by weight (price is per kg)</option></select></label></div>
         ${gstOn() ? `<label>GST for this dish<select id="mgst"><option value="">Normal rate (${ME.gst.rate}%)</option>${[0, 5, 12, 18, 28].map(r => `<option value="${r}">${r === 0 ? 'No GST (exempt)' : r + '%'}</option>`).join('')}</select></label>` : ''}
@@ -1589,10 +1623,12 @@
     let items = [], q = '', fc = store.get('pb.menuCat', '');
     const draw = guard(async () => {
       items = await api('items');
-      if (!$('#mcats')) return;
+      if (!$('#mcatSel')) return;
       const cats = [...new Set(items.map(i => i.cat))], cnt = c => items.filter(i => i.cat === c).length;
       if (fc && !cats.includes(fc)) fc = '';
-      $('#mcats').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+      const keep = $('#mcat').value;
+      $('#mcatSel').innerHTML = cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('') + '<option value="__new">+ New category…</option>';
+      setCat(keep || fc || cats[0] || '');
       $('#mcf').innerHTML = `<option value="">All categories (${items.length})</option>` + cats.map(c => `<option value="${esc(c)}" ${c === fc ? 'selected' : ''}>${esc(c)} (${cnt(c)})</option>`).join('');
       $('#mchips').innerHTML = cats.length > 1 ? `<button data-fc="" class="${fc ? '' : 'on'}">All <span class="n">${items.length}</span></button>` + cats.map(c => `<button data-fc="${esc(c)}" class="${c === fc ? 'on' : ''}" style="--cc:${catColor(c)}"><i></i>${esc(c)} <span class="n">${cnt(c)}</span></button>`).join('') : '';
       const list = items.filter(i => (!fc || i.cat === fc) && (!q || (i.name + ' ' + i.cat).toLowerCase().includes(q)));
@@ -1607,8 +1643,12 @@
     $('#mcf').onchange = e => pickCat(e.target.value);
     $('#mchips').onclick = e => { const b = e.target.closest('[data-fc]'); if (b) pickCat(b.dataset.fc); };
     slideBar($('#mchips'));
-    const reset = () => { $('#mf').reset(); $('#mid').value = ''; $('#mt').textContent = 'Add a dish'; $('#msave').textContent = 'Add dish'; $('#mcancel').hidden = true; $('#photoRow').hidden = true; $('#photoHint').hidden = false; };
-    const edit = i => { $('#mid').value = i.id; $('#mname').value = i.name; $('#mdesc').value = i.desc; $('#mprice').value = i.price; $('#mcat').value = i.cat; $('#mdiet').value = i.diet; $('#mstock').value = i.stock ?? ''; if ($('#mgst')) $('#mgst').value = i.gst == null ? '' : String(Number(i.gst));
+    // category: pick one from the list, or "+ New category…" to type a new name
+    const setCat = c => { const sel = $('#mcatSel'), has = [...sel.options].some(o => o.value === c && c !== '__new');
+      sel.value = has ? c : '__new'; $('#mcat').value = has ? c : c; $('#mcat').hidden = has; };
+    $('#mcatSel').onchange = e => { const v = e.target.value; if (v === '__new') { $('#mcat').value = ''; $('#mcat').hidden = false; $('#mcat').focus(); } else { $('#mcat').value = v; $('#mcat').hidden = true; } };
+    const reset = () => { $('#mf').reset(); { const o0 = $('#mcatSel').options[0]; setCat(fc || (o0 && o0.value !== '__new' ? o0.value : '')); } $('#mid').value = ''; $('#mt').textContent = 'Add a dish'; $('#msave').textContent = 'Add dish'; $('#mcancel').hidden = true; $('#photoRow').hidden = true; $('#photoHint').hidden = false; };
+    const edit = i => { $('#mid').value = i.id; $('#mname').value = i.name; $('#mdesc').value = i.desc; $('#mprice').value = i.price; setCat(i.cat); $('#mdiet').value = i.diet; $('#mstock').value = i.stock ?? ''; if ($('#mgst')) $('#mgst').value = i.gst == null ? '' : String(Number(i.gst));
       $('#mbar').value = i.barcode || ''; $('#msold').value = i.sold_by || 'unit';
       $('#mt').textContent = 'Edit dish'; $('#msave').textContent = 'Save changes'; $('#mcancel').hidden = false; $('#photoRow').hidden = false; $('#photoHint').hidden = true; $('#mpic').innerHTML = pic(i); $('#mphotoDel').hidden = !i.photo; $('#mname').focus(); };
     let arm = null;
@@ -1855,10 +1895,46 @@
   }
 
   // =========================================================== AUDIT LOG
-  const AUDIT = { bill_edited: 'Paid bill edited', login: 'Signed in', login_failed: 'Failed sign-in', bill_cancelled: 'Bill cancelled', items_removed: 'Items removed', discount: 'Discount', gst_changed: 'GST changed', qr_rejected: 'QR order rejected',
+  const AUDIT = { license_activated: 'Licence activated', bill_edited: 'Paid bill edited', login: 'Signed in', login_failed: 'Failed sign-in', bill_cancelled: 'Bill cancelled', items_removed: 'Items removed', discount: 'Discount', gst_changed: 'GST changed', qr_rejected: 'QR order rejected',
     price_changed: 'Price changed', dish_added: 'Dish added', dish_deleted: 'Dish deleted', dish_stock: 'Dish stock', staff_added: 'Staff added', staff_changed: 'Staff changed', staff_removed: 'Staff removed',
     settings_changed: 'Settings changed', qr_regenerated: 'New QR code', waste: 'Waste', stock_count: 'Stock count', stock_adjust: 'Stock change', purchase: 'Purchase', purchase_deleted: 'Purchase deleted',
     supplier_paid: 'Supplier paid', shift_edited: 'Shift edited', shift_added: 'Shift added', shift_deleted: 'Shift deleted', clock_blocked: 'Clock-in blocked (location)', clock_device_trusted: 'Device trusted for clock-in', clock_device_removed: 'Clock-in device removed', license_end: 'Subscription ended' };
+  // =========================================================== LOGIN HISTORY
+  const uaText = ua => { ua = ua || ''; const app = /PixberryApp/.test(ua) ? 'PIXBN app' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+    const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone / iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+    return app + (os ? ' · ' + os : ''); };
+  function logins() {
+    const today = ME.today;
+    $('#view').innerHTML = `<div class="card"><div class="row"><label>From<input type="date" id="lgf" value="${today}" max="${today}"></label><label>To<input type="date" id="lgt" value="${today}" max="${today}"></label>
+      <label>Staff<select id="lgs"><option value="">Everyone</option></select></label><label class="check"><input type="checkbox" id="lgx"> Failed sign-ins only</label></div>
+      <div class="bsum" id="lgsum"></div><div class="tbl" id="lgl"></div>
+      <p class="hint" style="margin:0">Every sign-in to PIXBN, with the device and network address it came from. Wrong passwords are shown in red.${isDev() ? '' : ' Developer sign-ins are not shown here.'}</p></div>`;
+    let first = true;
+    const draw = guard(async () => {
+      const r = await api('logins', null, { query: `&from=${$('#lgf').value}&to=${$('#lgt').value}${$('#lgs').value ? '&staff=' + $('#lgs').value : ''}${$('#lgx').checked ? '&failed=1' : ''}` });
+      if (first) { first = false; $('#lgs').innerHTML = '<option value="">Everyone</option>' + r.staff.map(s => `<option value="${s.id}">${esc(s.name)} (${esc(s.role)})</option>`).join(''); }
+      const ok = r.rows.filter(x => x.ok), bad = r.rows.length - ok.length, people = new Set(ok.map(x => x.username)).size;
+      $('#lgsum').innerHTML = `<div class="bs ok"><span>Sign-ins</span><b>${ok.length}</b></div><div class="bs"><span>People</span><b>${people}</b></div><div class="bs bad"><span>Failed</span><b>${bad}</b></div>`;
+      const dur = x => { if (!x.out_at) return x.current ? '<span class="chip ok">This session</span>' : '<span class="faint">—</span>'; const m = Math.round((new Date(x.out_at) - new Date(x.at)) / 60000); return `${fmtDate(x.out_at)} <span class="faint">(${m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'})</span>`; };
+      $('#lgl').innerHTML = r.rows.length ? `<table class="btable"><thead><tr><th>When</th><th>Staff</th><th>Result</th><th>Device</th><th>Network address</th><th>Signed out</th></tr></thead><tbody>${r.rows.map(x => `<tr class="${x.ok ? 'st-paid' : 'st-cancelled'}">
+        <td>${fmtDate(x.at)}</td><td><b>${esc(x.name || x.username)}</b>${x.role ? ` <span class="chip">${esc(x.role)}</span>` : ''}${x.name && x.name !== x.username ? `<div class="faint" style="font-size:12px">${esc(x.username)}</div>` : ''}</td>
+        <td>${x.ok ? '<span class="chip paid">✓ Signed in</span>' : '<span class="chip cancelled">✕ Wrong password</span>'}</td><td title="${esc(x.ua || '')}">${esc(uaText(x.ua))}</td><td class="muted num">${esc(x.ip || '')}</td><td>${x.ok ? dur(x) : ''}</td></tr>`).join('')}</tbody></table>`
+        : '<div class="empty">No sign-ins in this range.</div>';
+    });
+    ['#lgf', '#lgt', '#lgs', '#lgx'].forEach(s => { $(s).onchange = draw; });
+    draw();
+  }
+
+  // =========================================================== SHOP (pixberry.in)
+  function shop() {
+    const url = 'https://pixberry.in';
+    const items = [['Table cubes', 'Call-waiter and bill buttons for every table'], ['Receipt printers', 'USB, LAN and Wi-Fi printers for bills and KOTs'], ['Barcode scanners', 'Scan packed items into the bill'],
+      ['Weighing scales', 'Sell sweets, nuts and bakery by weight'], ['Cash drawers', 'Opens from the bill screen'], ['Customer displays', 'Show the bill and UPI QR to the guest']];
+    $('#view').innerHTML = `<div class="card shop-hero"><div><span class="chip new">Pixberry shop</span><h2>Café gadgets and add-ons for PIXBN</h2><p class="hint" style="margin:0">Hardware that works with your PIXBN out of the box, plus software customisation for your café.</p></div>
+      <div class="row" style="gap:8px"><a class="btn primary lg" href="${url}" target="_blank" rel="noopener">${icon('shop')} Open pixberry.in ↗</a><a class="btn lg" href="https://wa.me/919207608672" target="_blank" rel="noopener">${icon('wa')} WhatsApp us</a></div></div>
+      <div class="shop-grid">${items.map(([t, d]) => `<a class="card shop-item" href="${url}" target="_blank" rel="noopener"><b>${t}</b><span class="hint">${d}</span><span class="shop-go">View on pixberry.in ↗</span></a>`).join('')}</div>`;
+  }
+
   function audit() {
     const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     const td = new Date(ME.today + 'T12:00');
@@ -2159,7 +2235,7 @@
             <div class="row"><button class="btn" id="ctrust" type="button">🖥 Trust this device</button><span class="hint" id="ctrustMsg"></span></div></div>
           <div class="card"><h2>Billing &amp; payments</h2>
             <label class="check"><input type="checkbox" id="sgston" ${s.gst_on !== false ? 'checked' : ''}> Charge GST on bills <span class="hint">(untick if the shop is not GST-registered: bills print without GST and GSTIN)</span></label>
-            <div class="g2"><label>Normal GST rate (%)<input id="sgst" type="number" min="0" max="28" step="0.5" value="${s.gst}" list="gstRates"><datalist id="gstRates"><option value="5"><option value="12"><option value="18"><option value="28"></datalist></label><label>Menu prices are<select id="smode"><option value="exclusive" ${s.gst_mode === 'exclusive' ? 'selected' : ''}>before GST (GST added)</option><option value="inclusive" ${s.gst_mode === 'inclusive' ? 'selected' : ''}>including GST</option></select></label>
+            <div class="g2"><label>Normal GST rate<select id="sgst">${[...new Set([0, 5, 12, 18, 28, Number(s.gst)])].sort((a, b) => a - b).map(r => `<option value="${r}" ${Number(s.gst) === r ? 'selected' : ''}>${r === 0 ? '0% (no GST)' : r + '%'}</option>`).join('')}</select></label><label>Menu prices are<select id="smode"><option value="exclusive" ${s.gst_mode === 'exclusive' ? 'selected' : ''}>before GST (GST added)</option><option value="inclusive" ${s.gst_mode === 'inclusive' ? 'selected' : ''}>including GST</option></select></label>
               <label>UPI ID (for payment QR)<input id="supi" value="${esc(s.upi_id)}" placeholder="yourcafe@okaxis"></label><label>Loyalty points per ₹100<input id="sloy" type="number" min="0" max="100" value="${s.loyalty_per_100}"></label>
               <label>GSTIN (printed on bill)<input id="sgstin" maxlength="20" value="${esc(s.gstin)}"></label><label>Phone (printed on bill)<input id="sphone" maxlength="20" value="${esc(s.phone)}"></label></div>
             <label>Address (printed on bill)<input id="saddr" maxlength="200" value="${esc(s.address)}"></label><label>Bill footer<input id="sfoot" maxlength="120" value="${esc(s.bill_footer)}"></label>
@@ -2186,7 +2262,7 @@
             <p class="hint">UPI payments go straight to your bank: no payment-gateway fees. The guest scans the QR with any UPI app, and you confirm when it arrives.</p></div>
         </div>
         <div class="grid">
-          <a class="card" href="#apps" style="text-decoration:none;color:inherit"><div class="card-h"><h2>Download app</h2><span class="chip new">Windows · Android</span></div><div class="row between"><span class="hint">Install PIXBN on counter PCs and waiter phones as an app.</span><span class="btn sm">Open →</span></div></a>
+          ${inApp() ? '' : `<a class="card" href="#apps" style="text-decoration:none;color:inherit"><div class="card-h"><h2>Download app</h2><span class="chip new">Windows · Android</span></div><div class="row between"><span class="hint">Install PIXBN on counter PCs and waiter phones as an app.</span><span class="btn sm">Open →</span></div></a>`}
           <a class="card" href="#subscription" style="text-decoration:none;color:inherit"><div class="card-h"><h2>Subscription</h2><span class="chip ${['active'].includes(ME.license.status) ? 'ok' : ME.license.status === 'trial' ? 'new' : 'alert'}">${esc(ME.license.plan)}</span></div><div class="row between"><span>${esc(licText(ME.license))}</span><span class="btn sm">Manage →</span></div></a>
           <div class="card"><h2>Guest QR menu page</h2>
             <div class="row"><span class="pic lg" style="background:#fff">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="Logo" style="object-fit:contain">` : '<span class="faint" style="display:grid;place-items:center;height:100%;font-size:12px">No logo</span>'}</span><label class="grow">Café logo<input type="file" id="slogo" accept="image/jpeg,image/png,image/webp"></label></div>
