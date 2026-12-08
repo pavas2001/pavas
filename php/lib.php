@@ -44,7 +44,7 @@ const PB_DEFAULTS = [
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true, 'online_orders' => true, 'khata' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
 const PB_PRODUCT = 'PIXBN Plus';   // product name shown on screens
-const PB_VERSION = '4.7.0';  // shown in the back office sidebar
+const PB_VERSION = '4.7.1';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -432,12 +432,27 @@ function public_order(array $o): array {
             'status' => $o['status'], 'paid' => (bool)$o['paid'], 'sub' => (float)$o['sub'], 'tax' => (float)$o['tax'], 'total' => (float)$o['total'],
             'bill_requested' => (bool)$o['bill_requested'], 'discount' => (float)($o['discount'] ?? 0), 'kind' => $o['kind'], 'created_at' => $o['created_at'] . 'Z'];
 }
+/** Staff names by id (cached for the request), for the waiter shown on bills and KOTs. */
+function staff_name($id): ?string {
+    static $names = null;
+    if (!$id) return null;
+    if ($names === null) $names = array_column(q('SELECT id, name FROM pb_staff')->fetchAll(), 'name', 'id');
+    return $names[(int)$id] ?? null;
+}
+/** The KOT map for the screen and printers: who sent each ticket, by name. */
+function kots_named(array $o): array {
+    $map = kot_map($o);
+    foreach ($map as &$v) { if (!empty($v['by'])) $v['w'] = staff_name($v['by']); unset($v['by']); } unset($v);
+    return $map;
+}
 function staff_order(array $o): array {
-    return public_order($o) + ['id' => (int)$o['id'], 'method' => $o['method'], 'waiter_called' => (bool)$o['waiter_called'], 'distance_m' => $o['distance_m'] === null ? null : (int)$o['distance_m'],
+    $kots = kots_named($o); $w = staff_name($o['staff_id'] ?? null);
+    if (!$w) foreach ($kots as $v) if (!empty($v['w'])) { $w = $v['w']; break; }
+    return public_order($o) + ['waiter' => $w, 'id' => (int)$o['id'], 'method' => $o['method'], 'waiter_called' => (bool)$o['waiter_called'], 'distance_m' => $o['distance_m'] === null ? null : (int)$o['distance_m'],
             'source' => $o['source'], 'customer' => $o['customer'], 'phone' => $o['phone'] ?? '', 'kot' => (int)($o['kot'] ?? 1),
             'payments' => $o['payments'] ? json_decode($o['payments'], true) : [], 'party' => (int)($o['party'] ?? 1), 'gst_rate' => isset($o['gst_rate']) && $o['gst_rate'] !== null ? (float)$o['gst_rate'] : null,
             'gst_info' => !empty($o['gst_info']) ? (json_decode($o['gst_info'], true) ?: null) : null, 'paid_at' => $o['paid_at'] ? $o['paid_at'] . 'Z' : null, 'updated_at' => $o['updated_at'] . 'Z',
-            'kots' => (object)kot_map($o), 'inv_no' => $o['inv_no'] ?? null, 'platform' => $o['platform'] ?? null, 'ext_ref' => $o['ext_ref'] ?? null,
+            'kots' => (object)$kots, 'inv_no' => $o['inv_no'] ?? null, 'platform' => $o['platform'] ?? null, 'ext_ref' => $o['ext_ref'] ?? null,
             'parcel' => (float)($o['parcel'] ?? 0), 'parcel_off' => (int)($o['parcel_off'] ?? 0), 'parcel_amt' => isset($o['parcel_amt']) && $o['parcel_amt'] !== null ? (float)$o['parcel_amt'] : null, 'parcel_label' => (string)($o['parcel_label'] ?? ''), 'edited_at' => !empty($o['edited_at']) ? $o['edited_at'] . 'Z' : null, 'voids' => !empty($o['voids']) ? (json_decode($o['voids'], true) ?: []) : []];
 }
 

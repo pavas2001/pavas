@@ -472,6 +472,10 @@
       .big td { font-size: ${sz + 3}px; font-weight: 700; } ${sans ? '.big td { border-top: 2px solid #000; border-bottom: 2px solid #000; padding: 3px 0; }' : ''}
       .logo { max-width: 40mm; max-height: 20mm; display: block; margin: 0 auto 4px; } .qr svg { width: 34mm; height: 34mm; }
       .kot li { font-size: ${Number(c.item_size) || 15}px; font-weight: 700; margin: ${tight ? 1 : 3}px 0; } ul { padding-left: 14px; margin: 4px 0; } .where { font-size: ${sz + 4}px; font-weight: 700; text-align: center; }
+      .kno { display: inline-block; border: 3px solid #000; border-radius: 6px; padding: 0 8px; font-size: ${sz + 14}px; line-height: 1.15; }
+      .tbl { background: #000; color: #fff; text-align: center; font-size: ${sz + 20}px; font-weight: 800; line-height: 1.1; padding: 4px 2px; margin: 4px 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .tbl small { display: block; font-size: ${sz - 2}px; font-weight: 700; letter-spacing: .2em; }
+      .ono { text-align: center; font-size: ${sz + 10}px; font-weight: 800; border: 2px solid #000; margin: 4px 0 2px; padding: 2px 0; }
     </style></head><body>${body}</body></html>`;
   }
   // print what is in the hidden print frame: browser dialog, or Android's printing inside the PIXBN app
@@ -491,6 +495,8 @@
     for (const k of c.sections) { if ((c.hidden || []).includes(k)) continue; const h = parts[k]; if (!h) continue; if (last && groups[k] !== last) out += '<hr>'; out += h; last = groups[k]; }
     return `<div class="doc ${kind}">${out}</div>`;
   }
+  // who took the order / sent this KOT
+  const waiterOf = (o, kotNo) => (kotNo && o.kots && o.kots[kotNo] && o.kots[kotNo].w) || o.waiter || '';
   function billHtml(o, over) {
     const c = printCfg('bill', over), b = ME.bill || {}, gst = ME.gst || {};
     const items = c.item_style === 'one_line'
@@ -502,7 +508,7 @@
       header: `<h1>${esc(ME.cafe)}</h1>`,
       address: b.address || b.phone || (b.gstin && gstOn()) ? `<div class="c">${esc(b.address || '')}${b.phone ? '<br>Ph: ' + esc(b.phone) : ''}${b.gstin && gstOn() ? '<br>GSTIN: ' + esc(b.gstin) : ''}</div>` : '',
       title: (c.title ? `<div class="ttl">${esc(c.title)}</div>` : '') + (o.kind === 'takeaway' && !o.part ? `<div class="where" style="font-size:22px;margin:4px 0">TOKEN ${esc(o.number)}</div>` : ''),
-      info: `<table><tr><td>Bill #${o.number}</td><td class="r">${fmtDate(o.created_at)}</td></tr><tr><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr>${o.inv_no ? `<tr><td colspan="2">Invoice No: <b>${esc(o.inv_no)}</b></td></tr>` : o.offline ? '<tr><td colspan="2"><b>OFFLINE BILL</b> · invoice no. given when synced</td></tr>' : ''}${o.part ? `<tr><td colspan="2"><b>Split bill: ${esc(o.part)}</b></td></tr>` : ''}</table>`,
+      info: `<table><tr><td>Bill #${o.number}</td><td class="r">${fmtDate(o.created_at)}</td></tr><tr><td>${esc(kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : ''}</td><td class="r">${o.paid ? 'PAID' : 'UNPAID'}</td></tr>${o.inv_no ? `<tr><td colspan="2">Invoice No: <b>${esc(o.inv_no)}</b></td></tr>` : o.offline ? '<tr><td colspan="2"><b>OFFLINE BILL</b> · invoice no. given when synced</td></tr>' : ''}${o.part ? `<tr><td colspan="2"><b>Split bill: ${esc(o.part)}</b></td></tr>` : ''}${waiterOf(o) ? `<tr><td colspan="2">Waiter: <b>${esc(waiterOf(o))}</b></td></tr>` : ''}</table>`,
       customer: o.customer || o.phone ? `<div>${esc(o.customer || '')} ${esc(o.phone || '')}</div>` : '',
       items,
       totals: `<table><tr><td>Subtotal</td><td class="r">${money2(o.sub)}</td></tr>${o.discount ? `<tr><td>Discount</td><td class="r">−${money2(o.discount)}</td></tr>` : ''}${tax}
@@ -516,9 +522,11 @@
   function kotHtml(o, kotNo, over) {
     const c = printCfg('kot', over), lines = o.items.filter(l => !kotNo || (l.kot || 1) === kotNo);
     const parts = {
-      title: o.void ? `<h1>✕ CANCEL KOT${o.section ? ' · ' + esc(o.section) : ''}</h1><div class="ttl">DO NOT PREPARE${o.voidAll ? ' · WHOLE ORDER CANCELLED' : ''}</div>` : `<h1>${esc(c.title || 'KOT')} ${kotNo || ''}${o.section ? ' · ' + esc(o.section) : ''}</h1>`,
-      where: `<div class="where">${esc(o.kind === 'online' ? whereOf(o) : kindLabel(o.kind))}${o.kind === 'dine_in' ? ' · ' + esc(o.table) + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : ''}</div>`,
-      info: `<div class="c">Order #${o.number} · ${fmtTime(new Date().toISOString())}</div>`,
+      title: o.void ? `<h1>✕ CANCEL KOT${o.section ? ' · ' + esc(o.section) : ''}</h1><div class="ttl">DO NOT PREPARE${o.voidAll ? ' · WHOLE ORDER CANCELLED' : ''}</div>` : `<h1>${esc(c.title || 'KOT')}${kotNo ? ` <span class="kno">${kotNo}</span>` : ''}${o.section ? ' · ' + esc(o.section) : ''}</h1>`,
+      where: o.kind === 'dine_in'
+        ? `<div class="tbl"><small>TABLE</small>${esc(o.table)}${o.party > 1 ? `<small>Group ${o.party}</small>` : ''}</div>`
+        : `<div class="where">${esc(o.kind === 'online' ? whereOf(o) : kindLabel(o.kind))}</div>`,
+      info: `<div class="ono">ORDER #${o.number}</div><div class="c">${fmtTime(new Date().toISOString())}${waiterOf(o, kotNo) ? ' · Waiter: <b>' + esc(waiterOf(o, kotNo)) + '</b>' : ''}</div>`,
       items: `<ul class="kot">${lines.map(l => `<li>${l.qty} × ${esc(l.name)}${c.prices ? ` <span style="font-weight:400">${money2(l.qty * l.price)}</span>` : ''}${l.note ? `<br><small>— ${esc(l.note)}</small>` : ''}</li>`).join('')}</ul>`,
       note: o.note ? `<b>Note:</b> ${esc(o.note)}` : '',
     };
@@ -534,7 +542,7 @@
   const prn = () => { const v = store.get('pb.printers', {}); return { bill: { ...PRN_DEFAULT.bill, ...(v.bill || {}) }, kot: { ...PRN_DEFAULT.kot, ...(v.kot || {}) }, extra: (v.extra || []).map(e => ({ ...PRN_DEFAULT.kot, name: 'KOT printer', cats: [], ...e })), auto: { ...PRN_DEFAULT.auto, ...(v.auto || {}) } }; };
   const prnSave = v => store.set('pb.printers', v);
   const ESC = {
-    init: [0x1b, 0x40], left: [0x1b, 0x61, 0], center: [0x1b, 0x61, 1], right: [0x1b, 0x61, 2], bold: on => [0x1b, 0x45, on ? 1 : 0],
+    init: [0x1b, 0x40], left: [0x1b, 0x61, 0], center: [0x1b, 0x61, 1], right: [0x1b, 0x61, 2], bold: on => [0x1b, 0x45, on ? 1 : 0], invert: on => [0x1d, 0x42, on ? 1 : 0],
     size: n => [0x1d, 0x21, n],   // 0 normal, 0x01 tall, 0x10 wide, 0x11 both
     feed: n => [0x1b, 0x64, n], cut: [0x1d, 0x56, 0x42, 0x00], drawer: [0x1b, 0x70, 0x00, 0x19, 0xfa],
     qr: text => { const d = [...new TextEncoder().encode(text)], n = d.length + 3;
@@ -561,7 +569,7 @@
       header: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln(ME.cafe).raw(ESC.size(0)).raw(ESC.bold(false)),
       address: () => { const gi = b.gstin && gstOn(); if (!(b.address || b.phone || gi)) return false; T.raw(ESC.center); if (b.address) T.wrap(b.address).forEach(l => T.ln(l)); if (b.phone) T.ln('Ph: ' + b.phone); if (gi) T.ln('GSTIN: ' + b.gstin); },
       title: () => { const tok = o.kind === 'takeaway' && !o.part; if (!pc.title && !tok) return false; T.raw(ESC.center).raw(ESC.bold(true)); if (pc.title) T.ln(pc.title); if (tok) T.raw(ESC.size(0x11)).ln('TOKEN ' + o.number).raw(ESC.size(0)); T.raw(ESC.bold(false)); },
-      info: () => { T.raw(ESC.left).pair('Bill #' + o.number, fmtDate(o.created_at)).pair(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table + (o.party > 1 ? ' G' + o.party : '') : ''), o.paid ? 'PAID' : 'UNPAID'); if (o.inv_no) T.ln('Invoice No: ' + o.inv_no); else if (o.offline) T.ln('OFFLINE BILL - invoice no. when synced'); if (o.part) T.raw(ESC.bold(true)).ln('Split bill: ' + o.part).raw(ESC.bold(false)); },
+      info: () => { T.raw(ESC.left).pair('Bill #' + o.number, fmtDate(o.created_at)).pair(kindLabel(o.kind) + (o.kind === 'dine_in' ? ' - ' + o.table + (o.party > 1 ? ' G' + o.party : '') : ''), o.paid ? 'PAID' : 'UNPAID'); if (o.inv_no) T.ln('Invoice No: ' + o.inv_no); else if (o.offline) T.ln('OFFLINE BILL - invoice no. when synced'); if (o.part) T.raw(ESC.bold(true)).ln('Split bill: ' + o.part).raw(ESC.bold(false)); if (waiterOf(o)) T.ln('Waiter: ' + waiterOf(o)); },
       customer: () => { if (!(o.customer || o.phone)) return false; T.raw(ESC.left).ln([o.customer, o.phone].filter(Boolean).join(' ')); },
       items: () => { T.raw(ESC.left);
         if (pc.item_style === 'one_line') { T.pair('Item', 'Qty      Amt'); billLines(o).forEach(l => T.pair(l.name, String(l.qty).padStart(3) + ' ' + m2(l.qty * l.price).padStart(Math.max(8, T.cols > 40 ? 10 : 8)))); }
@@ -585,8 +593,12 @@
     const parts = {
       title: () => { T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln(o.void ? `X CANCEL KOT${o.section ? ' - ' + o.section : ''}` : `${pc.title || 'KOT'} ${kotNo || ''}${o.section ? ' - ' + o.section : ''}`.trim()).raw(ESC.size(0));
         if (o.void) T.ln(o.voidAll ? 'WHOLE ORDER CANCELLED' : 'DO NOT PREPARE'); T.raw(ESC.bold(false)); },
-      where: () => T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x01)).ln((o.kind === 'online' ? whereOf(o) : kindLabel(o.kind)) + (o.kind === 'dine_in' ? ' - ' + o.table + (o.party > 1 ? ' (Group ' + o.party + ')' : '') : '')).raw(ESC.size(0)).raw(ESC.bold(false)),
-      info: () => T.raw(ESC.center).ln(`Order #${o.number} - ${fmtTime(new Date().toISOString())}`),
+      where: () => { T.raw(ESC.center).raw(ESC.bold(true));
+        if (o.kind === 'dine_in') { T.ln('TABLE').raw(ESC.invert(true)).raw(ESC.size(0x11)).ln(' ' + o.table + ' ').raw(ESC.size(0)).raw(ESC.invert(false)); if (o.party > 1) T.ln('Group ' + o.party); }
+        else T.raw(ESC.size(0x11)).ln(o.kind === 'online' ? whereOf(o) : kindLabel(o.kind)).raw(ESC.size(0));
+        T.raw(ESC.bold(false)); },
+      info: () => { T.raw(ESC.center).raw(ESC.bold(true)).raw(ESC.size(0x11)).ln('ORDER #' + o.number).raw(ESC.size(0)).raw(ESC.bold(false)).ln(fmtTime(new Date().toISOString()));
+        if (waiterOf(o, kotNo)) T.ln('Waiter: ' + waiterOf(o, kotNo)); },
       items: () => { T.raw(ESC.left); lines.forEach(l => { const w = big ? Math.floor(T.cols / 2) : T.cols; T.raw(ESC.bold(true)).raw(ESC.size(big ? 0x11 : 0));
           T.wrap(`${l.qty} x ${l.name}`, w).forEach(x => T.ln(x)); T.raw(ESC.size(0)).raw(ESC.bold(false));
           if (pc.prices) T.ln('    ' + m2(l.qty * l.price)); if (l.note) T.ln('  - ' + l.note); }); },

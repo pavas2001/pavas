@@ -85,11 +85,11 @@ function next_number(): array {
     return [$day, (int)q('SELECT COALESCE(MAX(number), 0) + 1 FROM pb_orders WHERE day = ? FOR UPDATE', [$day])->fetchColumn()];
 }
 /** Append priced lines to an open order as a new kitchen ticket (KOT). Earlier tickets keep their own status. */
-function append_lines(array $o, array $in): array {
+function append_lines(array $o, array $in, ?int $by = null): array {
     $kot = (int)$o['kot'] + 1;
     [$lines] = price_lines($in, $kot);
     $quick = $o['kind'] === 'quick';   // quick bills never go to the kitchen
-    $map = kot_map($o); $map[(string)$kot] = ['s' => $quick ? 'served' : 'new', 't' => time()];
+    $map = kot_map($o); $map[(string)$kot] = ['s' => $quick ? 'served' : 'new', 't' => time()] + ($by ? ['by' => $by] : []);
     $all = array_merge(json_decode($o['items'], true), $lines);
     $sub = array_sum(array_map(fn($l) => $l['price'] * $l['qty'], $all));
     [$sub, $tax, $total, $disc] = bill($sub, (float)$o['discount'], $all, $o['gst_rate']);
@@ -99,7 +99,7 @@ function append_lines(array $o, array $in): array {
     retotal((int)$o['id']);
     return order_or_404((int)$o['id']);
 }
-function first_kots(): string { return json_encode(['1' => ['s' => 'new', 't' => time()]]); }
+function first_kots(?int $by = null): string { return json_encode(['1' => ['s' => 'new', 't' => time()] + ($by ? ['by' => $by] : [])]); }
 
 /** What a guest sees about their own QR order (never the rest of the table's bill). */
 function guest_view(array $qo): array {
@@ -150,7 +150,7 @@ function accept_qr(int $id, ?int $uid, $target = null): array {
     }
     if ($running) {
         if ($qo['note'] !== '' && $in) $in[0]['note'] = trim($in[0]['note'] . ' · ' . $qo['note'], ' ·');
-        $o = append_lines($running, $in);
+        $o = append_lines($running, $in, $uid);
         if ($qo['phone'] !== '' && $o['phone'] === '') q('UPDATE pb_orders SET phone = ? WHERE id = ?', [$qo['phone'], $o['id']]);
     } else {
         [$lines, $subtotal] = price_lines($in);
@@ -160,7 +160,7 @@ function accept_qr(int $id, ?int $uid, $target = null): array {
         q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, distance_m, source, kots, paid, method, payments, paid_at, staff_id, party, created_at, updated_at)
            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
           [$day, $num, $key, $qo['table_label'], $qo['kind'], $qo['customer'], $qo['phone'], json_encode($lines, JSON_UNESCAPED_UNICODE), $qo['note'], $sub, $tax, $total,
-           $qo['distance_m'], 'qr', first_kots(), $prepaid ? 1 : 0, $prepaid ? 'UPI' : '', $prepaid ? json_encode([['method' => 'UPI', 'amount' => $total, 'ref' => $qo['utr']]]) : null,
+           $qo['distance_m'], 'qr', first_kots($uid), $prepaid ? 1 : 0, $prepaid ? 'UPI' : '', $prepaid ? json_encode([['method' => 'UPI', 'amount' => $total, 'ref' => $qo['utr']]]) : null,
            $prepaid ? now() : null, $uid, $party, now(), now()]);
         deduct_stock($lines);
         retotal((int)q('SELECT id FROM pb_orders WHERE okey = ?', [$key])->fetchColumn());
@@ -530,7 +530,7 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
     $existing = !empty($b['order_id']) ? order_or_404((int)$b['order_id']) : ($kind === 'dine_in' && !$newGroup ? open_order_for($label) : null);
     if ($existing) {
         if ($existing['paid'] || $existing['status'] === 'cancelled') fail('That bill is already closed.', 409);
-        $o = append_lines($existing, (array)($b['items'] ?? []));
+        $o = append_lines($existing, (array)($b['items'] ?? []), (int)$u['id']);
     } else {
         [$lines, $subtotal] = price_lines((array)($b['items'] ?? []), 1, false, $offline);
         $gstRate = $canDiscount && isset($b['gst_rate']) && $b['gst_rate'] !== '' && $b['gst_rate'] !== null ? max(0, min(40, (float)$b['gst_rate'])) : null;
@@ -540,7 +540,7 @@ case 'pos_order':   // staff billing: new order, or add a new KOT to the table's
         $key = token(16);
         q('INSERT INTO pb_orders (day, number, okey, table_label, kind, customer, phone, items, note, sub, tax, total, discount, source, staff_id, kots, party, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
           [$day, $num, $key, $kind === 'dine_in' ? $label : ($kind === 'delivery' ? 'Delivery' : ($kind === 'quick' ? 'Quick' : ($kind === 'online' ? $platform : 'Takeaway'))), $kind, mb_substr(trim((string)($b['customer'] ?? '')), 0, 80),
-           clean_phone((string)($b['phone'] ?? '')), json_encode($lines, JSON_UNESCAPED_UNICODE), mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $sub, $tax, $total, $disc, 'pos', $u['id'], first_kots(), $newGroup ? next_party($label) : 1, now(), now()]);
+           clean_phone((string)($b['phone'] ?? '')), json_encode($lines, JSON_UNESCAPED_UNICODE), mb_substr(trim((string)($b['note'] ?? '')), 0, 200), $sub, $tax, $total, $disc, 'pos', $u['id'], first_kots((int)$u['id']), $newGroup ? next_party($label) : 1, now(), now()]);
         deduct_stock($lines);
         $nid = (int)q('SELECT id FROM pb_orders WHERE okey = ?', [$key])->fetchColumn();
         if ($cref !== '') q('UPDATE pb_orders SET client_ref = ?, source = ? WHERE id = ?', [$cref, $offline ? 'offline' : 'pos', $nid]);
