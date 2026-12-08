@@ -50,10 +50,10 @@ if (!$installed && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $err = $e->getMessage(); }
 }
 ?><!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install PIXBN Café</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install PIXBN Plus · Café ERP &amp; POS</title>
 <link rel="stylesheet" href="admin.css?v=<?= @filemtime(__DIR__ . '/admin.css') ?>"></head>
 <body class="center"><main class="card narrow">
-<h1>PIXBN Café setup</h1>
+<h1>PIXBN Plus setup</h1><p class="muted" style="margin-top:-6px">Café ERP &amp; POS Software · by Pixberry</p>
 <?php if ($installed && !$done): ?>
   <p>PIXBN is already installed. <a href="admin.php">Open the back office</a>.</p>
   <p class="hint">To reinstall, delete <code>config.php</code> in File Manager first. Your data in the database is kept.</p>

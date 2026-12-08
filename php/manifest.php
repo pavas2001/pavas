@@ -9,9 +9,9 @@ header('Content-Type: application/manifest+json; charset=utf-8');
 header('Cache-Control: no-store');
 echo json_encode([
     'id' => './admin.php',
-    'name' => "$name · PIXBN Plus",
+    'name' => "$name · PIXBN Plus ERP & POS",
     'short_name' => mb_substr($name, 0, 12),
-    'description' => 'Billing, table orders, kitchen and reports for ' . $name,
+    'description' => 'PIXBN Plus Café ERP & POS Software: billing, table orders, kitchen, stock and reports for ' . $name,
     'start_url' => './admin.php?app=1',
     'scope' => './',
     'display' => 'standalone',

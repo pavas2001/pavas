@@ -803,7 +803,7 @@
       `GST: ${m2(s.tax)} · Discounts: ${m2(s.discount)}`, ...(s.khata ? [`Given on credit: ${m2(s.khata)}`] : []),
       ...(s.cancelled ? [`Cancelled: ${s.cancelled} bill(s), ${m2(s.cancelled_value)}`] : []), ...(s.open ? [`Still open: ${s.open} bill(s)`] : []),
       ...(Object.keys(s.top).length ? ['', 'Top sellers: ' + Object.entries(s.top).map(([k, v]) => `${k} ×${v}`).join(', ')] : []),
-      ...(s.low.length ? ['Running low: ' + s.low.join(', ')] : []), '', '— PIXBN Plus'];
+      ...(s.low.length ? ['Running low: ' + s.low.join(', ')] : []), '', '— PIXBN Plus ERP & POS'];
     if (!s.owner_wa) toast('Tip: add the owner\'s WhatsApp number in Setup to send this straight to them.', 'ok');
     window.open(`https://wa.me/${s.owner_wa ? '91' + s.owner_wa : ''}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
   }
