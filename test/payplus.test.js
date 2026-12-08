@@ -62,6 +62,9 @@ test('amounts become Indian-numbering clips and sentences in each language', () 
   const names = new Set(P.allClipNames());
   for (const n of [1, 9, 99, 100, 999, 1000, 99999, 100000, 9999999, 10000000, 123456789]) for (const l of P.LANGS) for (const m of P.METHODS)
     for (const c of P.speechClips(n * 100 + (n % 100), m, l)) assert.ok(names.has(c), `missing clip ${c}`);
+  // the voice-pack script makes exactly the clips the server can ask for
+  const csv = execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'payplus-voice.js'), '--list', 'hi'], { encoding: 'utf8' });
+  assert.deepEqual(csv.trim().split('\n').slice(1).map(l => l.split(',')[1]).sort(), [...names].sort());
   assert.equal(P.maskVpa('ravikumar@okaxis'), 'ra****@okaxis');
   assert.equal(P.maskVpa('not-a-vpa'), '');
 });

@@ -20,6 +20,7 @@ npm start         # http://localhost:3000
 | Digital receipt | `/r/<order key>` | guests and staff (print) |
 | Signal counter display | `/signal` | the screen at the counter (any role that answers table requests) |
 | Signal staff app | `/signal/app` | waiters and managers, on their phones ("Add to home screen") |
+| PayPlus payment announcements | `/payplus` | the counter screen or a cashier's phone; **Setup** tab for gateways and soundboxes |
 
 On the first start, the server creates the user **`admin`** and prints its password. You can also set it yourself with `ADMIN_PASSWORD=...`. The seed script adds the demo staff logins `manager`, `cashier` and `kitchen`, all with the password `pixberry123` (set `DEMO_PASSWORD` to change it).
 
@@ -93,6 +94,40 @@ Set `PIXBERRY_URL` if the server isn't on `http://localhost:3000`.
 
 **Firmware:** the prototype cube firmware (ESP32-C3, accelerometer, LED ring) is in [`firmware/signal-cube`](firmware/signal-cube/README.md), with parts, wiring, flashing and setup steps.
 
+## Pixberry PayPlus: payment announcements
+
+PayPlus says every payment out loud the moment it arrives, like a UPI soundbox: *"PayPlus: received 250 rupees via UPI"*, in English, हिन्दी or മലയാളം. It hears about payments from two places:
+
+- **The POS.** Payments taken in Pixberry with the methods you choose (UPI, card and wallet by default; cash optional).
+- **Your payment gateway.** Razorpay, Cashfree, or any provider through the generic PayPlus webhook. This covers the café's UPI QR at the counter and online payments. If a payment carries a bill's key (`notes.pixberry_order` on Razorpay, `order_tags.pixberry_order` on Cashfree, `order_ref` in the generic webhook), PayPlus also settles that bill. Otherwise the cashier can press **Add to bill** and type the bill number.
+
+It speaks on:
+
+| Where | How |
+| --- | --- |
+| **Counter screen** `/payplus` | A big display of the latest payment, today's takings by method, and the day's list. It uses the device's own voices, plus a chime. Tap once to allow sound. If the device has no Hindi or Malayalam voice, it speaks English (**Setup** says so). |
+| **Staff app** `/signal/app` › **PayPlus** | Cashiers and managers can turn on **Speak payments on this phone** and **Payment alerts when locked** (uses the phone's Signal lock-screen alerts). |
+| **PayPlus Soundbox** | An ESP32-S3 with a speaker that plays recorded voice clips. See [`firmware/payplus-soundbox`](firmware/payplus-soundbox/README.md). No hardware yet? Pair one in **PayPlus › Setup**, then run `npm run soundbox -- <key>`. |
+
+**Setting it up:** open **PayPlus › Setup** (needs *Business settings*; soundboxes also need *Manage tables*):
+
+1. Choose the default language, which POS methods to announce, and a minimum amount if you want one.
+2. For each gateway, copy the webhook address shown there into the gateway's dashboard: event **payment.captured** on Razorpay, **payment success** on Cashfree. Paste the webhook secret (Razorpay webhook secret, or Cashfree client secret) into PayPlus and switch the gateway on. Secrets are write-only: no screen or API shows them again. You can also set them on the server with `RAZORPAY_WEBHOOK_SECRET`, `CASHFREE_CLIENT_SECRET` and `PAYPLUS_WEBHOOK_SECRET`.
+3. Press **Say ₹250 now** to check every speaker. Test payments are marked *TEST* and aren't counted in the totals.
+
+**Generic webhook,** for a gateway or bank that isn't listed (or your own adapter):
+
+```http
+POST /api/payplus/webhook/generic
+X-PayPlus-Timestamp: 1765200000
+X-PayPlus-Signature: <hex HMAC-SHA256 of "<timestamp>.<raw body>" with the secret>
+Content-Type: application/json
+
+{ "id": "txn_123", "amount_paise": 25000, "method": "upi", "payer_name": "Ravi Kumar", "payer_vpa": "ravi@okaxis", "status": "success", "order_ref": "<optional bill key>" }
+```
+
+**Safety and privacy:** every webhook's signature is checked, and webhooks older than 15 minutes are refused (Cashfree and generic). A gateway retrying the same payment is recorded and announced only once. Only the payer's first name and a masked UPI ID (`ra****@okaxis`) are stored. The webhook endpoints answer 403 until a gateway is switched on.
+
 ## What's included
 
 | Area | Features |
@@ -151,6 +186,7 @@ The health check is at `/healthz`. Run one copy (replica) only, because the data
 | `TRUST_PROXY` | off | Set to `1` when running behind a reverse proxy (correct client IPs for rate limits) |
 | `CAFE_LAT`, `CAFE_LNG` | Bengaluru | Café location used by `npm run seed` |
 | `FCM_SERVICE_ACCOUNT` | — | Firebase service account JSON (or base64), for lock-screen alerts in the store app |
+| `RAZORPAY_WEBHOOK_SECRET`, `CASHFREE_CLIENT_SECRET`, `PAYPLUS_WEBHOOK_SECRET` | — | PayPlus gateway secrets (instead of entering them in PayPlus › Setup) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | generated | Web Push keys. Generated and stored in the database if not set. |
 
 ## Backups
@@ -171,15 +207,18 @@ server/
   crud.js         generic CRUD routes with field whitelists
   signal.js       Signal requests: cubes, claiming, escalation, floor/health/stats
   push.js         lock-screen alerts (Web Push + Firebase)
-  routes/         public (QR), system, menu, pos, floor, inventory, people, reports, signal (+ device API)
+  payplus.js      PayPlus: payment events, gateway webhooks, spoken text and soundbox clips
+  routes/         public (QR), system, menu, pos, floor, inventory, people, reports, signal (+ device API), payplus (+ soundbox API, webhooks)
 public/
   order/          customer ordering page (mobile)
   admin/          back office (views/*.js, one per section)
   kds/            kitchen display
   signal/         Signal counter display (index.html) and staff phone app (app.html)
-scripts/          seed, backup, restore, cube-sim (Signal Cube simulator)
+  payplus/        PayPlus counter screen and the shared speech module
+scripts/          seed, backup, restore, cube-sim (Signal Cube simulator), soundbox-sim, payplus-voice (voice clips)
 firmware/
   signal-cube/    ESP32-C3 firmware for the Signal Cube (PlatformIO)
+  payplus-soundbox/  ESP32-S3 firmware for the PayPlus Soundbox (PlatformIO)
 mobile/           Android/iPhone store app (Capacitor)
 windows/          Windows installer: runs Pixberry as a service on the café's own PC
 Dockerfile, railway.json   cloud hosting

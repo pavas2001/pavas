@@ -1,0 +1,1 @@
+{ "name": "Pixberry PayPlus", "short_name": "PayPlus", "start_url": "/payplus", "scope": "/payplus", "display": "standalone", "background_color": "#08110d", "theme_color": "#08110d", "icons": [{ "src": "/assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

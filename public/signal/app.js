@@ -2,6 +2,7 @@
 import { esc, $, toast, store, money } from '/assets/lib.js';
 import { session, api, loadMe, renderLogin, connectEvents, can, logout } from '/assets/staff.js';
 import { T, TYPES, COLORS, tile, syncClock, ageS, mmss, shortLabel, chimeFor, unlockAudio } from '/signal/common.js';
+import { announce as ppAnnounce, unlockAudio as ppUnlock } from '/payplus/speak.js';
 
 const l = T.en;
 const S = { tab: store.get('pb.sapp.tab', 'req'), scope: store.get('pb.sapp.scope', 'mine'), board: null, devices: [], known: null, sheet: null, newKey: null, sound: store.get('pb.sapp.sound', true) };
@@ -9,9 +10,37 @@ const TABS = [
   ['req', 'Requests', '<path d="M6 8a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 20a2 2 0 0 0 4 0"/>'],
   ['floor', 'Floor', '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>'],
   ['cubes', 'Cubes', '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12L4 7.5M12 12v9"/>'],
+  ['pay', 'PayPlus', '<path d="M3 7h18v12H3zM3 11h18M7 15h4"/>'],
   ['ins', 'Insights', '<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>'],
   ['shift', 'Shift', '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'],
 ];
+// PayPlus: payments spoken on this phone (cashiers and managers)
+const canPay = () => can('payments.take') || can('reports.view');
+const tabsFor = () => TABS.filter(([k]) => k !== 'pay' || canPay());
+S.pp = null; S.ppSpeak = store.get('pb.sapp.ppspeak', false);
+async function loadPay() { if (canPay()) { try { S.pp = await api('GET', '/payplus/feed?limit=20'); } catch { /* shown as empty */ } } }
+function onPayment(e) {
+  if (S.ppSpeak && S.pp?.settings.enabled !== false) ppAnnounce(e, { lang: S.pp?.settings.language || 'en', voice: true, sound: true });
+  const o = $('#overlay'), el = document.createElement('div');
+  el.className = 'banner';
+  el.innerHTML = `<span class="tile" style="background:#1f9d5a;font:800 18px/1 inherit">₹</span><span>${esc(money(e.amount))} received<small>${esc(e.method_label)}${e.payer ? ` · ${esc(e.payer)}` : ''}${e.test ? ' · test' : ''}</small></span>`;
+  o.append(el); setTimeout(() => el.remove(), 4000);
+  loadPay().then(() => { if (S.tab === 'pay') render(); });
+}
+function payTab() {
+  const p = S.pp;
+  if (!p) return '<div class="empty">Loading payments…</div>';
+  const ps = pushState();
+  const rows = p.events.map(e => `<div class="item"><span><b>${esc(money(e.amount))}</b><small>${esc(e.method_label)} · ${e.test ? 'test' : e.source === 'pos' ? `POS${e.order_number ? ` · #${e.order_number}` : ''}` : `${esc(e.provider)}${e.order_number ? ` · #${e.order_number}` : ' · not on a bill'}`}${p.settings.show_payer && e.payer ? ` · ${esc(e.payer)}` : ''}</small></span><small>${new Date(e.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div>`).join('');
+  return `<div class="stats"><div class="stat"><small>Today</small><b>${esc(money(p.totals.amount))}</b></div><div class="stat"><small>Payments</small><b>${p.totals.count}</b></div><div class="stat"><small>Not on a bill</small><b>${p.totals.unapplied}</b></div></div>
+    <div class="card">
+      <div class="item"><span><b>Speak payments on this phone</b><small>While this app is open: "Received ₹250 via UPI"</small></span><button class="sw" role="switch" aria-label="Speak payments" aria-checked="${S.ppSpeak}" data-a="ppspeak"></button></div>
+      <div class="item"><span><b>Payment alerts when locked</b><small>${ps === 'on' ? 'Uses this phone\'s lock-screen alerts' : 'Turn on lock-screen alerts in Shift first'}</small></span>${ps === 'on' ? `<button class="sw" role="switch" aria-label="Payment alerts" aria-checked="${p.me.push}" data-a="pppush"></button>` : '<button class="act" data-a="tab" data-v="shift">Shift</button>'}</div>
+      <div class="item"><span><b>Test</b><small>Says ₹250 on every PayPlus screen, phone and soundbox here</small></span><button class="act" data-a="pptest">Say ₹250</button></div>
+    </div>
+    <div class="sect">Today</div><div class="card">${rows || '<div class="item"><small>No payments yet today.</small></div>'}</div>
+    <a class="btn2" href="/payplus" style="text-align:center">Open the PayPlus counter screen</a>`;
+}
 const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 
 // This device can be set up as the counter display instead (Shift › Use as counter display)
@@ -22,7 +51,13 @@ async function start() {
   try { await loadMe(); } catch { return renderLogin($('#login'), 'Signal · staff app', start); }
   $('#app').hidden = false;
   addEventListener('pointerdown', unlockAudio, { once: true });
-  connectEvents(type => { if (['signal.updated', 'table.updated', 'order.created', 'order.updated'].includes(type)) load(); });
+  connectEvents((type, data) => {
+    if (type === 'payplus.payment') onPayment(data.event);
+    else if (type === 'payplus.updated') loadPay().then(() => S.tab === 'pay' && render());
+    else if (['signal.updated', 'table.updated', 'order.created', 'order.updated'].includes(type)) load();
+  });
+  addEventListener('pointerdown', ppUnlock, { once: true });
+  await loadPay();
   setInterval(tick, 1000);
   setInterval(load, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
@@ -140,14 +175,16 @@ function tick() {
 
 function render() {
   const b = S.board, m = me();
-  const titles = { req: 'Requests', floor: 'Floor', cubes: 'Cubes', ins: 'Insights', shift: 'Shift' };
+  const titles = { req: 'Requests', floor: 'Floor', cubes: 'Cubes', pay: 'PayPlus', ins: 'Insights', shift: 'Shift' };
+  if (S.tab === 'pay' && !canPay()) S.tab = 'req';
   const zoneName = b.sections.find(s => s.id === m.section_id)?.name;
   $('#top').innerHTML = `<div class="row"><h1>${titles[S.tab]}</h1><button class="duty ${m.on_duty ? '' : 'off'}" data-a="duty"><i></i>${m.on_duty ? `On duty${zoneName ? ` · ${esc(zoneName)}` : ''}` : 'Off duty'}</button></div>
     ${S.tab === 'req' ? `<div class="seg"><button data-a="scope" data-v="mine" aria-pressed="${S.scope === 'mine'}">${zoneName ? esc(zoneName) : 'My zone'}</button><button data-a="scope" data-v="all" aria-pressed="${S.scope === 'all'}">All tables</button></div>` : ''}`;
   const mine = b.requests.filter(r => inMyZone(r) && !r.claimed_by).length;
-  $('#tabs').innerHTML = TABS.map(([k, n, p]) => `<button data-a="tab" data-v="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${svg(p)}${n}${k === 'req' && mine ? `<span class="badge">${mine}</span>` : ''}${k === 'cubes' && b.device_problems ? '<span class="badge">!</span>' : ''}</button>`).join('');
+  $('#tabs').style.gridTemplateColumns = `repeat(${tabsFor().length}, 1fr)`;
+  $('#tabs').innerHTML = tabsFor().map(([k, n, p]) => `<button data-a="tab" data-v="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${svg(p)}${n}${k === 'req' && mine ? `<span class="badge">${mine}</span>` : ''}${k === 'cubes' && b.device_problems ? '<span class="badge">!</span>' : ''}</button>`).join('');
   const c = $('#content'), top = c.scrollTop;
-  c.innerHTML = { req: reqTab, floor: floorTab, cubes: cubesTab, ins: insTab, shift: shiftTab }[S.tab]();
+  c.innerHTML = { req: reqTab, floor: floorTab, cubes: cubesTab, pay: payTab, ins: insTab, shift: shiftTab }[S.tab]();
   c.scrollTop = top;
   drawSheet();
 }
@@ -254,7 +291,10 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]');
   if (!b || b.tagName === 'SELECT') return;
   const a = b.dataset.a;
-  if (a === 'tab') { S.tab = b.dataset.v; S.sheet = null; store.set('pb.sapp.tab', S.tab); if (S.tab === 'cubes') S.devices = await api('GET', '/signal/devices').catch(() => []); render(); }
+  if (a === 'tab') { S.tab = b.dataset.v; S.sheet = null; store.set('pb.sapp.tab', S.tab); if (S.tab === 'cubes') S.devices = await api('GET', '/signal/devices').catch(() => []); if (S.tab === 'pay') await loadPay(); render(); }
+  else if (a === 'ppspeak') { S.ppSpeak = !S.ppSpeak; store.set('pb.sapp.ppspeak', S.ppSpeak); ppUnlock(); render(); }
+  else if (a === 'pppush') { try { S.pp.me = await api('PUT', '/payplus/me', { push: !S.pp.me.push }); render(); } catch (err) { toast(err.message, 'bad'); } }
+  else if (a === 'pptest') { ppUnlock(); try { await api('POST', '/payplus/test', { amount: 250 }); } catch (err) { toast(err.message, 'bad'); } }
   else if (a === 'scope') { S.scope = b.dataset.v; store.set('pb.sapp.scope', S.scope); render(); }
   else if (a === 'claim' || a === 'done') { b.disabled = true; await act(() => api('POST', `/signal/requests/${b.dataset.id}/${a}`)); }
   else if (a === 'duty') await act(() => api('PUT', '/signal/me', { on_duty: !me().on_duty }));

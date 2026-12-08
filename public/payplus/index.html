@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08110d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>PayPlus · Payment announcements</title>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/payplus/manifest.webmanifest">
+  <link rel="stylesheet" href="/assets/app.css">
+  <style>
+    /* Counter screen: dark, big numbers readable from across the counter; works on a phone up to a wall TV. */
+    :root { --x-bg: #08110d; --x-card: #111c17; --x-card2: #1a2922; --x-ink: #eaf5ef; --x-mut: #8aa397; --x-ok: #2fd27a; --x-ok-ink: #04230f; --x-warn: #ffb547; --x-bad: #ff6b5e; }
+    body.pp { background: var(--x-bg); color: var(--x-ink); min-height: 100vh; margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Noto Sans Malayalam", sans-serif; }
+    #app { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+    .head { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--x-card2); }
+    .brand { font-weight: 800; font-size: 20px; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+    .brand i { width: 26px; height: 26px; border-radius: 8px; background: var(--x-ok); color: var(--x-ok-ink); display: grid; place-items: center; font-style: normal; font-size: 16px; }
+    .nav { display: flex; gap: 4px; background: var(--x-card); border-radius: 10px; padding: 3px; }
+    .nav button, .tool { border: 0; background: transparent; color: var(--x-mut); padding: 9px 13px; border-radius: 8px; font: 600 14px/1 inherit; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+    .nav button[aria-current="page"] { background: var(--x-ink); color: var(--x-bg); }
+    .tool { background: var(--x-card2); color: var(--x-ink); font-size: 13px; }
+    .tool[aria-pressed="false"] { color: var(--x-mut); }
+    .sp { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--x-ok); display: inline-block; }
+    .dot.off { background: var(--x-bad); }
+    main { padding: 16px max(16px, env(safe-area-inset-right)) 28px max(16px, env(safe-area-inset-left)); display: grid; gap: 16px; align-content: start; min-width: 0; }
+    .live { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
+    .hero { background: var(--x-card); border-radius: 22px; padding: clamp(20px, 4vw, 40px); display: grid; gap: 10px; min-height: 280px; align-content: center; position: relative; overflow: hidden; border: 2px solid transparent; }
+    .hero.flash { animation: flash 2.6s ease-out; }
+    @keyframes flash { 0% { border-color: var(--x-ok); background: #12402a; } 100% { border-color: transparent; background: var(--x-card); } }
+    .hero .pill { justify-self: start; background: var(--x-ok); color: var(--x-ok-ink); font-weight: 800; padding: 6px 12px; border-radius: 999px; font-size: 14px; letter-spacing: .02em; }
+    .hero .pill.test { background: var(--x-warn); }
+    .hero .amt { font-size: clamp(56px, 11vw, 132px); font-weight: 800; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+    .hero .sub { color: var(--x-mut); font-size: clamp(16px, 2.2vw, 22px); }
+    .hero .sub b { color: var(--x-ink); }
+    .hero .wait { color: var(--x-mut); font-size: 20px; text-align: center; }
+    .today { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .stat { background: var(--x-card); border-radius: 16px; padding: 16px; }
+    .stat small { color: var(--x-mut); font-size: 13px; display: block; margin-bottom: 4px; }
+    .stat b { font-size: clamp(24px, 3vw, 36px); font-weight: 800; font-variant-numeric: tabular-nums; }
+    .stat.wide { grid-column: 1 / -1; }
+    .split { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--x-card2); margin-top: 10px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; color: var(--x-mut); font-size: 13px; }
+    .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+    .sec { color: var(--x-mut); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; padding: 4px 2px 0; }
+    .feed { display: grid; gap: 8px; }
+    .row { background: var(--x-card); border-radius: 14px; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+    .row .m { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font: 800 12px/1 inherit; color: #fff; }
+    .row b { font-size: 19px; font-variant-numeric: tabular-nums; }
+    .row small { display: block; color: var(--x-mut); font-size: 13px; margin-top: 2px; }
+    .row .r { text-align: right; color: var(--x-mut); font-size: 13px; display: grid; gap: 6px; justify-items: end; }
+    .row.test { opacity: .7; }
+    .act { border: 0; border-radius: 10px; padding: 9px 13px; font: 700 14px/1 inherit; cursor: pointer; background: var(--x-ink); color: var(--x-bg); white-space: nowrap; }
+    .act.ok { background: var(--x-ok); color: var(--x-ok-ink); }
+    .act.ghost { background: var(--x-card2); color: var(--x-ink); }
+    .act.danger { background: transparent; color: var(--x-bad); border: 1px solid var(--x-bad); }
+    .empty { background: var(--x-card); border-radius: 14px; padding: 36px 16px; text-align: center; color: var(--x-mut); }
+    .card { background: var(--x-card); border-radius: 16px; padding: 4px 16px; }
+    .item { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--x-card2); flex-wrap: wrap; }
+    .item:last-child { border-bottom: 0; }
+    .item > span:first-child { flex: 1 1 260px; }
+    .item b { display: block; }
+    .item small { color: var(--x-mut); font-size: 13px; }
+    .item small b { display: inline; color: var(--x-ink); }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chips button { border: 1px solid var(--x-card2); background: transparent; color: var(--x-mut); padding: 8px 12px; border-radius: 999px; font: 600 13px/1 inherit; cursor: pointer; }
+    .chips button[aria-pressed="true"] { background: var(--x-ink); color: var(--x-bg); border-color: var(--x-ink); }
+    .sw { width: 50px; height: 30px; border-radius: 999px; border: 0; background: var(--x-card2); position: relative; cursor: pointer; flex: none; }
+    .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--x-mut); transition: left .15s; }
+    .sw[aria-checked="true"] { background: var(--x-ok); }
+    .sw[aria-checked="true"]::after { left: 23px; background: #fff; }
+    .inp { background: var(--x-bg); color: var(--x-ink); border: 1px solid var(--x-card2); border-radius: 10px; padding: 10px 12px; font: 14px/1.2 inherit; min-width: 0; }
+    .url { font: 12.5px/1.4 ui-monospace, Menlo, monospace; color: var(--x-ink); background: var(--x-bg); border-radius: 8px; padding: 8px 10px; word-break: break-all; display: block; margin-top: 6px; }
+    .key { font: 700 16px/1.4 ui-monospace, Menlo, monospace; background: var(--x-bg); border: 1px dashed var(--x-ok); border-radius: 10px; padding: 12px; word-break: break-all; }
+    .gw { display: grid; gap: 8px; grid-template-columns: 1fr auto; width: 100%; }
+    .hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--x-ok); color: var(--x-ok-ink); padding: 12px 18px; border-radius: 999px; font-weight: 700; font-size: 15px; z-index: 9; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+    .mask { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 10; padding: 16px; }
+    .dlg { background: var(--x-card); border-radius: 18px; padding: 20px; width: min(440px, 100%); display: grid; gap: 12px; }
+    .dlg h2 { margin: 0; }
+    button:focus-visible, .inp:focus-visible { outline: 2px solid var(--x-ok); outline-offset: 2px; }
+    @media (max-width: 900px) { .live { grid-template-columns: 1fr; } .hero { min-height: 220px; } }
+    @media (prefers-reduced-motion: reduce) { .hero.flash { animation: none; border-color: var(--x-ok); } }
+  </style>
+</head>
+<body class="pp">
+  <div id="login" hidden></div>
+  <div id="app" hidden>
+    <header class="head">
+      <span class="brand"><i>₹</i>PayPlus</span>
+      <nav class="nav" id="nav"></nav>
+      <span class="sp" id="tools"></span>
+    </header>
+    <main id="main"></main>
+  </div>
+  <div id="hint" class="hint" hidden>Tap anywhere to turn on the voice</div>
+  <div id="overlay"></div>
+  <div id="toasts"></div>
+  <script type="module" src="/payplus/payplus.js"></script>
+</body>
+</html>

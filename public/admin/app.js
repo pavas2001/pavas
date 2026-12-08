@@ -11,6 +11,7 @@ const NAV = [
   ['kds', '🍳', 'Kitchen display', ['kds.view'], '/kds'],
   ['signal', '🔔', 'Signal counter display', ['signal.respond', 'orders.create', 'tables.manage'], '/signal'],
   ['signal-app', '📱', 'Signal staff app', ['signal.respond', 'orders.create', 'tables.manage'], '/signal/app'],
+  ['payplus', '🔊', 'PayPlus announcements', ['payments.take', 'reports.view'], '/payplus'],
   ['reservations', '📅', 'Reservations & queue', ['reservations.manage']],
   ['Manage'],
   ['menu', '📖', 'Menu', ['menu.manage']],
