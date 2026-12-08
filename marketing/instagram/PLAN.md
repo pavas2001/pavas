@@ -167,6 +167,16 @@ To change a Reel, edit `reels.js` and run `node marketing/instagram/reels.js` (a
 
 The wording compares PIXBN with a billing machine, not with named competitors, on purpose: "no other software has this" is hard to prove and can get an ad rejected.
 
+### Full walkthrough video (4 min, landscape)
+
+`../video/pixbn-plus-walkthrough.mp4` (1920×1080, 4 min 9 s) is a complete tour of the latest PIXBN Plus, recorded from the real app running a demo café ("Bloom Café"). It covers 18 chapters: sign in, Home, taking an order, the kitchen screen, the token display, a guest ordering from the table QR on their phone (with the location check), confirming QR orders, tables, settling a bill by UPI with split options, menu, dish stock, ingredients and recipes, purchases, customers and Khata, reservations, reports, Ctrl+K search and dark mode, setup, and the Windows / Android apps. It ends on the demo card (+91 92076 08672, pixberry.in). Thumbnail: `../video/pixbn-plus-walkthrough-cover.png`.
+
+Where to use it:
+- **YouTube:** upload as "PIXBN Plus: complete café software walkthrough" and pin it on the channel. Add chapter timestamps from `../video/README.md`.
+- **Instagram:** too long for a Reel. Post it as a video in the feed, or share the link in Stories with a link sticker.
+- **WhatsApp:** send it to every lead who asks "how does it work?" before the demo call.
+- **Website:** put it on the pixberry.in home page.
+
 ### Scripts for real footage (week 3 onwards)
 
 Once some cafés use PIXBN, film real versions of these. Real cafés beat animation for trust.
