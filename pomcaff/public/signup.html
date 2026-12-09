@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3123A">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<title>Sign up · PomCaff</title>
+</head>
+<body data-role="customer" data-mode="signup" data-banner="off" style="padding-bottom:0">
+<main class="auth">
+  <aside class="auth-photo">
+    <img src="/img/coffee-cheers.jpg" alt="">
+    <a class="logo" href="/"><img src="/assets/logo-badge.svg" alt="PomCaff home"></a>
+    <span class="script" style="color:var(--gold);font-size:24px">Coupons · Combos · Cafés</span>
+    <h2>Your table is <em>waiting</em></h2>
+    <p>Create your PomCaff account with your mobile number and start saving at cafés, resto-cafés and hotels today.</p>
+    <div class="chips"><span class="pill pill-gold">Free to join</span><span class="pill pill-dark">Login with a code</span></div>
+  </aside>
+  <section class="auth-main">
+    <div class="auth-card">
+      <div class="switch"><a class="on" href="/signup">I'm a diner</a><a href="/partner/signup">Café owner</a></div>
+      <div><h1>Create account</h1><p class="sub">Just your name and mobile number. No password.</p></div>
+      <div id="msg" class="msg" role="alert" hidden></div>
+      <form id="step1" class="form" novalidate>
+      <label class="field"><span>Your name</span><input id="name" autocomplete="name" maxlength="60" required></label>
+      <label class="field"><span>Mobile number</span><div class="phone"><b>+91</b><input id="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="98765 43210" maxlength="16" required></div></label>
+      
+        <button class="btn btn-gold" type="submit">Send code <span class="arr">→</span></button>
+      </form>
+      <form id="step2" class="form" hidden>
+        <p class="sub">Enter the 6-digit code sent to <b id="sent-to"></b> · <button type="button" class="link-btn" id="change">Change</button></p>
+        <label class="field"><span>Code</span><input id="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+        <button class="btn btn-gold" type="submit">Verify & create account <span class="arr">→</span></button>
+        <button type="button" class="link-btn" id="resend" disabled>Resend code</button>
+      </form>
+      <p class="alt">Already have an account? <a href="/login">Log in</a></p>
+    </div>
+  </section>
+</main>
+<script src="/js/common.js"></script>
+<script src="/js/auth.js"></script>
+</body>
+</html>

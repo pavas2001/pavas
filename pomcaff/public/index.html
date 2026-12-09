@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3123A">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<title>PomCaff · Café coupons & combo offers near you</title>
+<meta name="description" content="Coupons and combo offers from cafés, resto-cafés, bakeries and hotels. Sign up with your mobile number and claim a deal in seconds.">
+</head>
+<body>
+<header class="nav" id="nav"><a class="logo" href="/"><img src="/assets/logo-badge.svg" alt="PomCaff"></a></header>
+
+<!-- Auto-scrolling panel: the newest offers café owners have uploaded -->
+<section class="hero" id="hero" aria-roledescription="carousel" aria-label="Newest offers">
+  <div class="slide on">
+    <div class="bg" style="background-image:url(/img/cafe-interior.jpg)"></div>
+    <div class="slide-in">
+      <div>
+        <div class="tag"><span class="script">Fresh deals</span><span class="eyebrow" style="color:#F2DCC8">Cafés · Resto-cafés · Hotels</span></div>
+        <h1>Eat out<span class="l2">for less</span></h1>
+        <p class="desc">Coupons and combo offers straight from the cafés that make them. Sign up with your mobile number and claim a deal in seconds.</p>
+        <div class="price-row"><a class="btn btn-gold" href="/signup">Get started <span class="arr">→</span></a><a class="btn btn-line" href="#coupons">See coupons</a></div>
+      </div>
+      <div class="photo"><img src="/img/latte.jpg" alt="A latte on a café table"></div>
+    </div>
+  </div>
+  <div class="hero-ctrl" hidden>
+    <button class="round-btn" data-prev aria-label="Previous offer">←</button>
+    <button class="round-btn" data-next aria-label="Next offer">→</button>
+    <div class="dots" role="tablist"></div>
+    <span class="count"></span>
+  </div>
+</section>
+
+<section class="sec" id="for-you-sec" hidden>
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Hand-picked</span><h2 class="big-title">For <em>you</em></h2><p class="ai-note" id="for-you-note"></p></div>
+    <div class="grid" id="for-you"></div>
+  </div>
+</section>
+
+<section class="sec band-paper" id="coupons">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Save on every visit</span><h2 class="big-title">Coupons</h2><p>Discount coupons from places near you. Tap “Get coupon”, show the code when you pay.</p></div>
+    <div class="filters">
+      <div class="tabs" id="type-tabs" role="tablist">
+        <button class="tab on" data-type="">All</button><button class="tab" data-type="cafe">Cafés</button><button class="tab" data-type="resto">Resto-cafés</button><button class="tab" data-type="bakery">Bakeries</button><button class="tab" data-type="hotel">Hotels</button>
+      </div>
+      <input class="search" id="q" type="search" placeholder="Search a dish, café or area" aria-label="Search offers">
+    </div>
+    <div class="grid" id="coupon-grid"><p class="empty">Loading coupons…</p></div>
+  </div>
+</section>
+
+<section class="sec" id="offers">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">More on the plate</span><h2 class="big-title">Combo <em>offers</em></h2><p>Set combos at one price, and you can see exactly which café serves each one.</p></div>
+    <div class="grid" id="combo-grid"><p class="empty">Loading combos…</p></div>
+  </div>
+</section>
+
+<section class="sec band-paper">
+  <div class="wrap">
+    <div class="sec-head"><span class="eyebrow lines">Explore</span><h2 class="big-title">Where to <em>next?</em></h2></div>
+    <div class="types">
+      <a class="type-panel" href="#coupons" data-pick="cafe"><img loading="lazy" src="/img/cafe-window.jpg" alt=""><div><h3>Cafés</h3><p>Coffee, bakes and long chats</p></div></a>
+      <a class="type-panel" href="#coupons" data-pick="resto"><img loading="lazy" src="/img/resto-hall.jpg" alt=""><div><h3>Resto-cafés</h3><p>Full meals, big plates</p></div></a>
+      <a class="type-panel" href="#coupons" data-pick="bakery"><img loading="lazy" src="/img/croissant.jpg" alt=""><div><h3>Bakeries</h3><p>Cakes, croissants, donuts</p></div></a>
+      <a class="type-panel" href="#coupons" data-pick="hotel"><img loading="lazy" src="/img/hotel-resort.jpg" alt=""><div><h3>Hotels</h3><p>Brunch, poolside, fine dining</p></div></a>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="cafes">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Who's serving</span><h2 class="big-title">Cafés</h2><p>Every place on PomCaff, with the deals they run right now.</p></div>
+    <div class="grid" id="cafe-grid"><p class="empty">Loading cafés…</p></div>
+  </div>
+</section>
+
+<section class="sec" style="padding-top:0">
+  <div class="wrap">
+    <div class="owner-cta">
+      <img loading="lazy" src="/img/cafe-busy.jpg" alt="">
+      <div>
+        <span class="eyebrow" style="color:var(--gold)">For café owners</span>
+        <h2>Fill your tables with <em>your own offers</em></h2>
+        <ul><li>Sign up with your mobile number in a minute</li><li>Upload a photo, type a few words: AI writes the offer</li><li>It goes live on the PomCaff front page straight away</li><li>Check diners' codes at the counter</li></ul>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-gold" href="/partner/signup">List your café <span class="arr">→</span></a><a class="btn btn-line" href="/partner/login">Owner login</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec band-paper">
+  <div class="wrap">
+    <div class="sec-head"><span class="eyebrow lines">How it works</span><h2 class="big-title">Three <em>steps</em></h2></div>
+    <div class="steps">
+      <div class="step"><img loading="lazy" src="/img/cafe-sign.jpg" alt=""><div><b>01</b><h3>Sign up with your mobile</h3><p>Enter your number, type the 6-digit code. No password to remember.</p></div></div>
+      <div class="step"><img loading="lazy" src="/img/coffee-cheers.jpg" alt=""><div><b>02</b><h3>Pick a coupon or combo</h3><p>Browse deals from cafés, resto-cafés, bakeries and hotels, or let AI pick for you.</p></div></div>
+      <div class="step"><img loading="lazy" src="/img/barista.jpg" alt=""><div><b>03</b><h3>Show your code</h3><p>Show the code at the counter when you pay. The café checks it and you save.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<footer id="footer"></footer>
+<div class="ticker" id="ticker" aria-hidden="true"></div>
+<script src="/js/common.js"></script>
+<script src="/js/home.js"></script>
+</body>
+</html>

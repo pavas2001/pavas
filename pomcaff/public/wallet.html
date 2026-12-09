@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3123A">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<title>My coupons · PomCaff</title>
+</head>
+<body>
+<header class="nav" id="nav"></header>
+<section class="page-head">
+  <img src="/img/cafe-busy.jpg" alt="">
+  <div class="wrap">
+    <div><span class="script" style="color:var(--gold);font-size:24px" id="hello">Hello!</span><h1>My <em>coupons</em></h1><p>Coupons you claimed, deals picked for you, and every offer live today.</p></div>
+    <div class="stats"><div class="stat"><b id="s-claimed">0</b><span>Claimed</span></div><div class="stat"><b id="s-used">0</b><span>Used</span></div><div class="stat"><b id="s-live">0</b><span>Live deals</span></div></div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Hand-picked</span><h2 class="big-title">For <em>you</em></h2><p class="ai-note" id="fy-note">Finding deals for you…</p></div>
+    <div class="grid" id="for-you"></div>
+  </div>
+</section>
+
+<section class="sec band-paper" id="mine">
+  <div class="wrap">
+    <div class="sec-head"><span class="eyebrow lines">Your wallet</span><h2 class="big-title">Claimed <em>codes</em></h2><p>Show the code at the café when you pay. Each code works once.</p></div>
+    <div class="tickets" id="claims"><p class="empty">Loading…</p></div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Live today</span><h2 class="big-title">All <em>offers</em></h2><p>Every coupon and combo on PomCaff right now.</p></div>
+    <div class="filters"><div class="tabs" id="kind-tabs"><button class="tab on" data-kind="">All</button><button class="tab" data-kind="coupon">Coupons</button><button class="tab" data-kind="combo">Combos</button></div></div>
+    <div class="grid" id="all"></div>
+  </div>
+</section>
+<footer id="footer"></footer>
+<div class="ticker" id="ticker" aria-hidden="true"></div>
+<script src="/js/common.js"></script>
+<script src="/js/wallet.js"></script>
+</body>
+</html>

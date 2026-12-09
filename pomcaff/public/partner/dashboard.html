@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3123A">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<title>Café dashboard · PomCaff</title>
+</head>
+<body>
+<header class="nav" id="nav"></header>
+<section class="page-head">
+  <img id="head-photo" src="/img/cafe-counter.jpg" alt="">
+  <div class="wrap">
+    <div><span class="script" style="color:var(--gold);font-size:24px">Café dashboard</span><h1 id="cafe-title">Your café</h1><p>Post coupons and combos. They go live on the PomCaff front page straight away.</p></div>
+    <div class="stats"><div class="stat"><b id="s-live">0</b><span>Live offers</span></div><div class="stat"><b id="s-claims">0</b><span>Claimed</span></div><div class="stat"><b id="s-red">0</b><span>Used</span></div></div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap dash">
+    <form class="panel" id="offer-form" novalidate>
+      <h2 id="form-title">New offer</h2>
+      <div class="kind-switch"><button type="button" class="on" data-kind="coupon">Coupon</button><button type="button" data-kind="combo">Combo offer</button></div>
+      <label class="drop" id="drop"><span><b>Add a photo</b><br><small>Tap to upload a real photo of the food or your café</small></span><input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp"></label>
+      <div class="ai-box">
+        <h3>✦ Write it with AI</h3>
+        <label class="field"><span>A few words about the deal</span><textarea id="notes" maxlength="600" placeholder="e.g. cappuccino + brownie for 149, usually 220, weekdays only"></textarea></label>
+        <button type="button" class="btn btn-red btn-sm" id="ai-write">Write my offer</button>
+        <small class="muted" id="ai-state"></small>
+      </div>
+      <label class="field"><span>Title</span><input id="f-title" maxlength="60" required></label>
+      <label class="field"><span>Description</span><textarea id="f-desc" maxlength="240"></textarea></label>
+      <div class="row2"><label class="field"><span>Big number</span><input id="f-badge" maxlength="8" placeholder="20% / ₹199 / 1+1"></label><label class="field"><span>Under it</span><input id="f-unit" maxlength="10" placeholder="OFF / COMBO"></label></div>
+      <div data-combo hidden><label class="field"><span>What's in the combo</span><input id="f-items" maxlength="160" placeholder="Latte + Croissant"></label></div>
+      <div class="row2" data-combo hidden><label class="field"><span>Combo price ₹</span><input id="f-price" type="number" min="0" inputmode="numeric"></label><label class="field"><span>Usual price ₹</span><input id="f-orig" type="number" min="0" inputmode="numeric"></label></div>
+      <label class="field"><span>Terms</span><input id="f-terms" maxlength="140" placeholder="One use per person"></label>
+      <label class="field"><span>Valid until (optional)</span><input id="f-until" type="date"></label>
+      <div id="form-msg" class="msg" hidden></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-gold" type="submit" id="publish">Publish offer <span class="arr">→</span></button><button type="button" class="btn btn-ghost" id="cancel-edit" hidden>Cancel edit</button></div>
+    </form>
+
+    <div style="display:grid;gap:30px">
+      <div class="panel">
+        <h2>Check a diner's code</h2>
+        <p class="hint">Type the code the diner shows you (like PC-1A2B-3C4D) before they pay.</p>
+        <form class="redeem" id="redeem"><input class="input" id="r-code" placeholder="PC-XXXX-XXXX" maxlength="20" aria-label="Diner's code"><button class="btn btn-red" type="submit">Check</button></form>
+        <div id="r-msg" class="msg" hidden></div>
+      </div>
+      <div class="panel">
+        <h2>Your offers</h2>
+        <div class="list" id="my-offers"><p class="hint">Loading…</p></div>
+      </div>
+      <form class="panel" id="cafe-form" novalidate>
+        <h2>Café profile</h2>
+        <label class="drop" id="cafe-drop" style="min-height:140px"><span><b>Café photo</b><br><small>Tap to change</small></span><input type="file" id="cafe-file" accept="image/jpeg,image/png,image/webp"></label>
+        <label class="field"><span>Name</span><input id="c-name" maxlength="80"></label>
+        <label class="field"><span>Type</span><select id="c-type"><option value="cafe">Café</option><option value="resto">Resto-café</option><option value="bakery">Bakery</option><option value="hotel">Hotel</option></select></label>
+        <div class="row2"><label class="field"><span>Area</span><input id="c-area" maxlength="60"></label><label class="field"><span>City</span><input id="c-city" maxlength="60"></label></div>
+        <label class="field"><span>Address</span><input id="c-address" maxlength="160"></label>
+        <label class="field"><span>About</span><textarea id="c-about" maxlength="300"></textarea></label>
+        <button class="btn btn-gold" type="submit">Save profile</button>
+      </form>
+    </div>
+  </div>
+</section>
+<footer id="footer"></footer>
+<script src="/js/common.js"></script>
+<script src="/js/dashboard.js"></script>
+</body>
+</html>

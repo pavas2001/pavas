@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PomCaff · Website structure</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root { --crimson:#B3123A; --wine:#5E0A1E; --gold:#FFC20E; --gold-2:#F5A800; --paper:#FBF5EF; --line:#E8D6CA; --muted:#6F5A50; --green:#1F8A4C; --ink:#1E0F0A; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font: 14px/1.45 'Archivo', system-ui, sans-serif; color: var(--ink); background: var(--paper); padding: 40px; }
+  h1 { font-family: Anton, sans-serif; font-weight: 400; text-transform: uppercase; font-size: 54px; line-height: 1; color: var(--crimson); }
+  .sub { color: var(--muted); margin: 8px 0 28px; font-size: 16px; }
+  .lane { display: grid; grid-template-columns: 170px 1fr; gap: 20px; margin-bottom: 22px; align-items: stretch; }
+  .lane > h2 { font-stretch: 125%; font-weight: 900; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: #fff; background: var(--crimson); border-radius: 18px; padding: 18px; display: flex; align-items: center; }
+  .lane.owner > h2 { background: var(--wine); }
+  .lane.sys > h2 { background: #3A160B; }
+  .row { display: flex; align-items: stretch; gap: 0; flex-wrap: nowrap; }
+  .page { background: #fff; border: 2px solid var(--line); border-radius: 18px; padding: 14px 16px; flex: 1; min-width: 0; }
+  .page.key { border-color: var(--gold-2); box-shadow: 0 0 0 4px rgba(255,194,14,.25); }
+  .page b.t { font-family: Anton, sans-serif; font-weight: 400; text-transform: uppercase; font-size: 21px; color: var(--crimson); display: block; line-height: 1.05; }
+  .page code { font-size: 11.5px; color: var(--muted); }
+  .page ul { margin-top: 8px; padding-left: 16px; color: #3C2A22; font-size: 12.5px; }
+  .arrow { flex: none; width: 34px; display: grid; place-items: center; color: var(--gold-2); font-size: 26px; font-weight: 900; }
+  .tag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: var(--gold); color: var(--wine); margin-top: 6px; }
+  .tag.ai { background: #EDE3FF; color: #5B21B6; }
+  .nav { display: flex; gap: 10px; align-items: center; background: linear-gradient(90deg,#8A0D2C,#B3123A 50%,#8A0D2C); border: 2px solid var(--gold-2); border-radius: 99px; padding: 10px 18px; color: #F6D5DC; font-stretch: 125%; font-weight: 800; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 26px; }
+  .nav img { height: 40px; } .nav span { padding: 6px 12px; } .nav .g { margin-left: auto; background: var(--gold); color: var(--wine); border-radius: 99px; }
+  .note { margin-top: 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .note div { background: #fff; border: 1px dashed #CDB8AA; border-radius: 16px; padding: 14px 16px; font-size: 12.5px; color: #3C2A22; }
+  .note b { color: var(--crimson); }
+</style>
+</head>
+<body>
+<h1>PomCaff — website structure</h1>
+<p class="sub">Every page, who uses it, and how an owner's offer reaches the front page.</p>
+
+<div class="nav"><img src="assets/logo-badge.svg" alt="PomCaff"><span>Main panel →</span><span>Coupons</span><span>Offers</span><span>Cafés</span><span>Login</span><span class="g">Login / My coupons / Dashboard</span></div>
+
+<div class="lane"><h2>Home page</h2><div class="row">
+  <div class="page key"><b class="t">Auto-scroll panel</b><code>/ · hero</code><ul><li>Newest offers slide by every 5.5 s</li><li>Owners' new uploads come first</li><li>Photo, price stamp, café name, “Get” button</li></ul><span class="tag">Live from owners</span></div><div class="arrow">→</div>
+  <div class="page"><b class="t">Coupons</b><code>/#coupons</code><ul><li>Filter: cafés, resto-cafés, bakeries, hotels</li><li>Search dish, café or area</li></ul></div><div class="arrow">→</div>
+  <div class="page"><b class="t">Combo offers</b><code>/#offers</code><ul><li>Items, price, saving</li><li>Which café serves it</li></ul></div><div class="arrow">→</div>
+  <div class="page"><b class="t">Cafés</b><code>/#cafes · /cafe?id=</code><ul><li>Photo cards, rating, live offer count</li><li>Café page lists its offers</li></ul></div><div class="arrow">→</div>
+  <div class="page"><b class="t">Owner panel · steps · footer</b><ul><li>“List your café” call-out</li><li>How it works in 3 photos</li><li>Deals ticker along the bottom</li></ul></div>
+</div></div>
+
+<div class="lane"><h2>Diners</h2><div class="row">
+  <div class="page"><b class="t">Sign up</b><code>/signup</code><ul><li>Name + mobile number</li><li>6-digit code by SMS</li></ul></div><div class="arrow">→</div>
+  <div class="page"><b class="t">Login</b><code>/login</code><ul><li>Mobile number + code</li><li>No passwords</li></ul></div><div class="arrow">→</div>
+  <div class="page key"><b class="t">My coupons</b><code>/wallet</code><ul><li>Picked for you</li><li>Claimed codes (ready / used)</li><li>All live coupons and combos</li></ul><span class="tag ai">AI picks deals</span></div><div class="arrow">→</div>
+  <div class="page"><b class="t">Claim</b><code>“Get coupon” button</code><ul><li>Code like PC-1A2B-3C4D</li><li>Shown at the counter</li></ul></div>
+</div></div>
+
+<div class="lane owner"><h2>Café owners</h2><div class="row">
+  <div class="page"><b class="t">Owner sign up</b><code>/partner/signup</code><ul><li>Name, mobile, café name</li><li>Type, area, city</li></ul></div><div class="arrow">→</div>
+  <div class="page"><b class="t">Owner login</b><code>/partner/login</code><ul><li>Mobile number + code</li></ul></div><div class="arrow">→</div>
+  <div class="page key"><b class="t">Dashboard</b><code>/partner/dashboard</code><ul><li>Upload food photo</li><li>Type a few words → AI writes the offer</li><li>Publish coupon or combo</li><li>Edit, pause, delete</li></ul><span class="tag ai">AI writes offers</span></div><div class="arrow">→</div>
+  <div class="page"><b class="t">Check a code</b><code>dashboard</code><ul><li>Type the diner's code</li><li>Marked as used, once only</li></ul></div><div class="arrow">→</div>
+  <div class="page"><b class="t">Café profile</b><code>dashboard</code><ul><li>Photo, name, address, about</li><li>Stats: live, claimed, used</li></ul></div>
+</div></div>
+
+<div class="lane sys"><h2>Behind it</h2><div class="row">
+  <div class="page"><b class="t">Server</b><ul><li>Node + Express</li><li>SQLite database on a volume</li><li>Photos saved to /uploads</li></ul></div><div class="arrow">·</div>
+  <div class="page"><b class="t">Login codes</b><ul><li>SMS via Twilio when keys are set</li><li>Test mode shows the code on screen</li><li>5 tries, 10 min expiry, rate limits</li></ul></div><div class="arrow">·</div>
+  <div class="page"><b class="t">AI</b><ul><li>Claude writes offers from notes + photo</li><li>Claude ranks deals for each diner</li><li>Simple rules if no API key</li></ul></div><div class="arrow">·</div>
+  <div class="page"><b class="t">Starter content</b><ul><li>8 sample cafés, 18 offers written by AI</li><li>Tagged “Sample”, removable</li></ul></div>
+</div></div>
+
+<div class="note">
+  <div><b>Owner → front page:</b> an offer published on the dashboard appears first in the auto-scroll panel, the coupons or combos grid, the café's page and the ticker, straight away.</div>
+  <div><b>Photos only:</b> every picture on the site is a real photograph (owners' uploads or Unsplash food and café photos). The logo is the only drawn artwork.</div>
+  <div><b>Before launch:</b> add SMS keys so codes go by text, add an Anthropic API key for AI, and remove the sample cafés when real ones join.</div>
+</div>
+</body>
+</html>

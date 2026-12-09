@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3123A">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<title>List your café · PomCaff</title>
+</head>
+<body data-role="owner" data-mode="signup" data-banner="off" style="padding-bottom:0">
+<main class="auth">
+  <aside class="auth-photo">
+    <img src="/img/barista.jpg" alt="">
+    <a class="logo" href="/"><img src="/assets/logo-badge.svg" alt="PomCaff home"></a>
+    <span class="script" style="color:var(--gold);font-size:24px">For café owners</span>
+    <h2>Bring diners <em>to your door</em></h2>
+    <p>Sign up your café, resto-café, bakery or hotel. Upload combos and coupons and they show on the PomCaff front page straight away.</p>
+    <div class="chips"><span class="pill pill-gold">AI writes your offers</span><span class="pill pill-dark">Live on the front page</span></div>
+  </aside>
+  <section class="auth-main">
+    <div class="auth-card">
+      <div class="switch"><a href="/login">I'm a diner</a><a class="on" href="/partner/signup">Café owner</a></div>
+      <div><h1>List your café</h1><p class="sub">Owner account. Your mobile number is your login.</p></div>
+      <div id="msg" class="msg" role="alert" hidden></div>
+      <form id="step1" class="form" novalidate>
+      <label class="field"><span>Your name</span><input id="name" autocomplete="name" maxlength="60" required></label>
+      <label class="field"><span>Mobile number</span><div class="phone"><b>+91</b><input id="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="98765 43210" maxlength="16" required></div></label>
+      <label class="field"><span>Café name</span><input id="cafe-name" maxlength="80" required></label>
+      <label class="field"><span>Type of place</span><select id="cafe-type" required><option value="cafe">Café</option><option value="resto">Resto-café</option><option value="bakery">Bakery</option><option value="hotel">Hotel</option></select></label>
+      <div class="row2"><label class="field"><span>Area</span><input id="cafe-area" maxlength="60" placeholder="e.g. Indiranagar"></label><label class="field"><span>City</span><input id="cafe-city" maxlength="60" placeholder="e.g. Bengaluru"></label></div>
+        <button class="btn btn-gold" type="submit">Send code <span class="arr">→</span></button>
+      </form>
+      <form id="step2" class="form" hidden>
+        <p class="sub">Enter the 6-digit code sent to <b id="sent-to"></b> · <button type="button" class="link-btn" id="change">Change</button></p>
+        <label class="field"><span>Code</span><input id="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+        <button class="btn btn-gold" type="submit">Verify & create account <span class="arr">→</span></button>
+        <button type="button" class="link-btn" id="resend" disabled>Resend code</button>
+      </form>
+      <p class="alt">Already listed? <a href="/partner/login">Owner login</a></p>
+    </div>
+  </section>
+</main>
+<script src="/js/common.js"></script>
+<script src="/js/auth.js"></script>
+</body>
+</html>
