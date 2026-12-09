@@ -9,7 +9,7 @@ const coupons = [
 ];
 
 const combos = [
-  { name: 'Morning Kick',  items: ['Cappu-ccino', 'Butter Croissant'], desc: 'Cappuccino + butter croissant',             price: 249, was: 340, venue: 'The Brew Room',         kind: 'Café · Bandra West',         rating: '4.7', color: '#E8432A', bg: 'linear-gradient(135deg,#F4B73F,#E8432A)' },
+  { name: 'Morning Kick',  items: ['Cappu-ccino', 'Butter Croissant'], desc: 'Cappuccino + butter croissant',             price: 249, was: 340, venue: 'The Brew Room',         kind: 'Café · Bandra West',         rating: '4.7', color: '#C42A1C', bg: 'linear-gradient(135deg,#FFC93C,#F7931E)' },
   { name: 'Lunch for Two', items: ['2 Pastas', '2 Iced Teas', 'Tira-misu'], desc: '2 pastas + 2 iced teas + tiramisu',  price: 899, was: 1260, venue: 'Olive & Ember',       kind: 'Resto-café · Koregaon Park', rating: '4.6', color: '#2F7A5A', bg: 'linear-gradient(135deg,#7FB89A,#2F7A5A)' },
   { name: 'High Tea',      items: ['Pot of Tea', 'Scones', 'Sand-wiches'], desc: 'Pot of tea + scones + finger sandwiches', price: 699, was: 1050, venue: 'Hotel Sapphire',      kind: 'Hotel lounge · Indiranagar', rating: '4.8', color: '#6B4A3A', bg: 'linear-gradient(135deg,#D9B99B,#6B4A3A)' },
 ];
