@@ -1,4 +1,16 @@
 'use strict';
+// Node 22.5–22.12 only expose node:sqlite behind a flag. Hosts that start this file directly
+// (e.g. Hostinger's Node.js apps) may run such a version, so restart once with the flag.
+if (require.main === module && !process.env.POMCAFF_CHILD) {
+  try { require('node:sqlite'); } catch {
+    const { spawn } = require('node:child_process');
+    const child = spawn(process.execPath, ['--experimental-sqlite', '--no-warnings', __filename, ...process.argv.slice(2)],
+      { stdio: 'inherit', env: { ...process.env, POMCAFF_CHILD: '1' } });
+    for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig));
+    child.on('exit', code => process.exit(code ?? 1));
+    return;
+  }
+}
 const path = require('node:path');
 const express = require('express');
 const { UPLOAD_DIR } = require('./db');

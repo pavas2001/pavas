@@ -61,3 +61,25 @@ directory and attach a volume at `/data`.
 
 **Fonts:** Anton (headlines, prices), Archivo (body; wide capitals for labels and buttons), Kalam (handwritten accents), all from Google Fonts.
 **Colours:** Crimson #B3123A, Crimson dark #8E0E2E, Wine #5E0A1E, Ember #6E2A14, Gold #FFC20E, Orange #F15A24, Linen #E8D2B2, Green #1F8A4C.
+
+## Hosting on Hostinger
+
+Needs a plan that runs Node.js apps (Business or Cloud). In hPanel: **Websites → Add website → Node.js app**
+(or Websites → Manage → Node.js), then **Upload files** and pick the `app_*.zip`.
+
+| Setting | Value |
+|---|---|
+| Framework | Express |
+| Node.js version | 22.x |
+| Entry file | `server/index.js` |
+| Start command | `npm start` (if asked) |
+| Build command | none (leave empty) |
+
+Environment variables (Node.js app → Environment variables):
+- `DATA_DIR` = a folder **outside** the app folder, e.g. `/home/<your hPanel user>/pomcaff-data`, so the
+  database and uploaded photos survive redeploys. Without it they live in `data/` inside the app and a new
+  upload can wipe them.
+- `NODE_ENV` = `production`
+- `ANTHROPIC_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `SEED_SAMPLES` as above.
+
+The app listens on the `PORT` Hostinger gives it. Check it at `https://your-domain/healthz`.
