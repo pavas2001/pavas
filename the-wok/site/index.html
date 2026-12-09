@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Wok</title>
-<meta name="claude:search" content="One-page website for The Wok, a Chinese kitchen and cocktail bar by the sea. Spin a top-down dinner table of signature dishes, set your own table with a live order ticket, turn the pages of a menu book by scrolling, slide through a cocktail reel, browse bar nights and book a table. Crimson, sun yellow and cream with heavy condensed poster type; a restaurant site with drawn food and drinks.">
+<title>Jade Tide</title>
+<meta name="claude:search" content="One-page website for Jade Tide, a Chinese kitchen and cocktail bar by the sea. Spin a top-down dinner table of signature dishes, set your own table with a live order ticket, turn the pages of a menu book by scrolling, slide through a cocktail reel, browse bar nights and book a table. Crimson, sun yellow and cream with heavy condensed poster type and full-bleed food and bar photography; a premium restaurant landing page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
@@ -14,7 +14,7 @@
 <svg class="defs" aria-hidden="true" width="0" height="0"><defs><radialGradient id="plate" cx=".38" cy=".32"><stop offset="0" stop-color="#fbf8f1"/><stop offset="1" stop-color="#e2d9c8"/></radialGradient><radialGradient id="gloss" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="dumpling" cx=".4" cy=".35"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#e6dac2"/></radialGradient><pattern id="crumb" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#4a2a14"/></pattern><pattern id="linen" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#efe2c4"/><path d="M0 3.5H14M0 10.5H14" stroke="#e3d2ad" stroke-width="1"/><path d="M3.5 0V14M10.5 0V14" stroke="#f6ecd6" stroke-width="1"/></pattern></defs></svg>
 
 <header class="nav" id="nav">
-  <a class="logo" href="#home" aria-label="The Wok, home"><span>The</span>W<i>o</i>k</a>
+  <a class="logo" href="#home" aria-label="Jade Tide, home"><span>Jade</span>T<i>i</i>de</a>
   <nav class="links" aria-label="Sections">
     <a href="#home" class="on">Home</a><a href="#cocktails">Cocktails</a><a href="#menu">Menu</a><a href="#kitchen">Kitchen</a><a href="#nights">Bar nights</a>
   </nav>
@@ -28,7 +28,7 @@
 <!-- 1. Hero: rotating table -->
 <section class="hero" id="home">
   <div class="hero-copy">
-    <p class="eyebrow">The Wok · Chinese kitchen by the sea</p>
+    <p class="eyebrow">Jade Tide · Chinese kitchen by the sea</p>
     <p class="open" id="open"><i></i><span>Open now</span></p>
     <p class="count"><b id="hIdx">01</b> / 08 · Today's table</p>
     <h1 class="dish-name" id="hName">Truffle <em>Xiao Long Bao</em></h1>
@@ -67,6 +67,7 @@
 <!-- 3. Kitchen -->
 <section class="sec white" id="kitchen">
   <div class="kitchen">
+    <img class="k-bg" src="img/w-chef.webp" alt="" loading="lazy">
     <canvas id="embers" aria-hidden="true"></canvas>
     <div class="k-copy">
       <p class="kick light">The kitchen</p>
@@ -81,7 +82,7 @@
 <!-- 4. Dining strips -->
 <section class="sec white" id="dining">
   <p class="kick center">Food &amp; spaces</p>
-  <h2 class="h-poster center">Dining at <span>The Wok</span></h2>
+  <h2 class="h-poster center">Dining at <span>Jade Tide</span></h2>
   <p class="lead center">A seaside kitchen built around fire, steam and long tables. Move across the strips to look around.</p>
   <div class="strips" id="strips"></div>
 </section>
@@ -158,8 +159,8 @@
 <section class="fs" id="stations">
   <div class="marquee m1" aria-hidden="true"><span>FIRE &amp; STEAM ✦ WOK HEI ✦ DIM SUM ✦ FIRE &amp; STEAM ✦ WOK HEI ✦ DIM SUM ✦ </span><span>FIRE &amp; STEAM ✦ WOK HEI ✦ DIM SUM ✦ FIRE &amp; STEAM ✦ WOK HEI ✦ DIM SUM ✦ </span></div>
   <div class="wipe" id="wipe">
-    <canvas id="cFire" aria-hidden="true"></canvas>
-    <div class="w-top" id="wTop"><canvas id="cSteam" aria-hidden="true"></canvas></div>
+    <img class="w-img" src="img/w-wok.webp" alt="" loading="lazy"><canvas id="cFire" aria-hidden="true"></canvas>
+    <div class="w-top" id="wTop"><img class="w-img" src="img/w-steam.webp" alt="" loading="lazy"><canvas id="cSteam" aria-hidden="true"></canvas></div>
     <p class="w-lbl l"><small>02</small><b>Fire</b><span>Wok hei at 400°</span></p>
     <p class="w-lbl r"><small>03</small><b>Steam</b><span>Bamboo, slow &amp; soft</span></p>
     <div class="w-mid"><h2>Two stations.<br>One kitchen.</h2><p>Watch both sides of the pass from your table.</p><a class="btn sun sm" href="#book">Book a reservation</a></div>
@@ -179,8 +180,8 @@
       <div><h3>Explore</h3><p><a href="#menu">The menu</a><br><a href="#cocktails">Cocktails</a><br><a href="#nights">Bar nights</a><br><a href="#build">Set your table</a></p></div>
     </div>
   </div>
-  <div class="f-logo" aria-hidden="true">THE WOK</div>
-  <p class="f-legal">© <span id="yr"></span> The Wok – Chinese kitchen by the sea. Food, drinks and venue pictures are drawn stand-ins; address, phone and some prices are samples.</p>
+  <div class="f-logo" aria-hidden="true">JADE TIDE</div>
+  <p class="f-legal">© <span id="yr"></span> <span data-name>Jade Tide</span> – Chinese kitchen by the sea. Address, phone and some prices are samples. <span id="credit"></span>.</p>
 </footer>
 
 <div class="modal" id="m3d" hidden>

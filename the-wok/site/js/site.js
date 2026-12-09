@@ -1,6 +1,8 @@
 {
 window.__loops = [];
 const D = window.DATA, A = window.Art;
+const pic = (n, eager) => `<img src="img/${n}.webp" alt="" decoding="async"${eager ? '' : ' loading="lazy"'}>`;
+const plate = (n, eager) => `<span class="pp">${pic(n, eager)}</span>`;
 const $ = s => document.querySelector(s);
 const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,7 +50,7 @@ function addItem(key, item, n) {
   const table = $('#table'), stage = $('#tStage'), hero = $('#home'), props = $('#props');
   let cur = 0, rot = 0, timer = null, viewing = false;
   const base = () => isPhone() ? -90 : 180;
-  table.insertAdjacentHTML('beforeend', keys.map((k, i) => `<div class="dish" data-i="${i}"><div class="up">${A.plate(D.dishes[k].kind)}</div></div>`).join(''));
+  table.insertAdjacentHTML('beforeend', keys.map((k, i) => `<div class="dish" data-i="${i}"><div class="up">${plate(D.dishes[k].img, true)}</div></div>`).join(''));
   const dishes = [...table.querySelectorAll('.dish')];
   const place = () => dishes.forEach((d, i) => { const a = (base() + i * step) * Math.PI / 180; d.style.left = 50 + Math.cos(a) * 36 + '%'; d.style.top = 50 + Math.sin(a) * 36 + '%'; });
   place();
@@ -127,18 +129,18 @@ function addItem(key, item, n) {
   const renderList = () => {
     list.innerHTML = Object.entries(D.dishes).filter(([, d]) => d.cat === tab).map(([k, d]) => {
       const q = order.get(k)?.qty;
-      return `<li><span class="th">${A.plate(d.kind)}</span><div><h3><span class="veg${d.veg ? '' : ' non'}" title="${d.veg ? 'Vegetarian' : 'Non-vegetarian'}"></span>${esc(d.name)} ·<i>${esc(d.cn)}</i></h3><p>${esc(d.desc)}</p></div><span class="pr">${inr(d.price)}</span><button class="add" data-k="${k}" aria-label="Add ${esc(d.name)}"${q ? ` data-q="${q}"` : ''}>+</button></li>`;
+      return `<li><span class="th">${plate(d.img)}</span><div><h3><span class="veg${d.veg ? '' : ' non'}" title="${d.veg ? 'Vegetarian' : 'Non-vegetarian'}"></span>${esc(d.name)} ·<i>${esc(d.cn)}</i></h3><p>${esc(d.desc)}</p></div><span class="pr">${inr(d.price)}</span><button class="add" data-k="${k}" aria-label="Add ${esc(d.name)}"${q ? ` data-q="${q}"` : ''}>+</button></li>`;
     }).join('');
   };
   tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.k; [...tabs.children].forEach(x => x.setAttribute('aria-selected', x === b)); renderList(); });
-  list.addEventListener('click', e => { const b = e.target.closest('.add'); if (!b) return; const d = D.dishes[b.dataset.k]; addItem(b.dataset.k, { name: d.name, price: d.price, kind: d.kind }, 1); });
+  list.addEventListener('click', e => { const b = e.target.closest('.add'); if (!b) return; const d = D.dishes[b.dataset.k]; addItem(b.dataset.k, { name: d.name, price: d.price, kind: d.img }, 1); });
   let shown = [];
   const renderTable = () => {
     const keys = [...order.keys()].filter(k => order.get(k).kind).slice(0, slots.length);
     bt.querySelectorAll('.bdish').forEach(el => { if (!keys.includes(el.dataset.k)) el.remove(); });
     keys.forEach((k, i) => {
       let el = bt.querySelector(`.bdish[data-k="${k}"]`);
-      if (!el) { el = document.createElement('div'); el.className = 'bdish'; el.dataset.k = k; el.innerHTML = A.plate(order.get(k).kind) + '<b hidden></b>'; bt.appendChild(el); }
+      if (!el) { el = document.createElement('div'); el.className = 'bdish'; el.dataset.k = k; el.innerHTML = plate(order.get(k).kind) + '<b hidden></b>'; bt.appendChild(el); }
       el.style.left = slots[i][0] + '%'; el.style.top = slots[i][1] + '%';
       const q = order.get(k).qty, b = el.querySelector('b'); b.hidden = q < 2; b.textContent = '×' + q;
     });
@@ -154,14 +156,14 @@ function addItem(key, item, n) {
   };
   $('#tLines').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) addItem(b.dataset.k, order.get(b.dataset.k), +b.dataset.d); });
   orderListeners.push(renderList, renderTable, renderTicket);
-  ['kungpao', 'greens', 'xlb'].forEach(k => { const d = D.dishes[k]; order.set(k, { name: d.name, price: d.price, kind: d.kind, qty: k === 'kungpao' ? 2 : 1 }); });
+  ['kungpao', 'chicken', 'xlb'].forEach(k => { const d = D.dishes[k]; order.set(k, { name: d.name, price: d.price, kind: d.img, qty: k === 'kungpao' ? 2 : 1 }); });
   changed();
   $('#tOrder').onclick = () => { window.__preorder = true; changed(); document.getElementById('book').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); toast('Your table is added to the booking as a pre-order'); };
 }
 
 /* ---------- 3. kitchen: embers + combos ---------- */
 {
-  $('#combos').innerHTML = D.combos.map((c, i) => `<article class="combo"><div class="c-img">${A.plate(c.kind)}<span class="c-tag">${esc(c.tag)}</span><span class="c-rate">★ ${c.rating}</span></div><div class="c-body"><h3>${esc(c.name)}</h3><p>${esc(c.items)}</p><div class="c-price"><s>${inr(c.old)}</s><b>${inr(c.price)}</b><em>Save ${inr(c.old - c.price)}</em></div><button class="btn" data-c="${i}">Add to booking</button></div></article>`).join('');
+  $('#combos').innerHTML = D.combos.map((c, i) => `<article class="combo"><div class="c-img">${pic(c.img)}<span class="c-tag">${esc(c.tag)}</span><span class="c-rate">★ ${c.rating}</span></div><div class="c-body"><h3>${esc(c.name)}</h3><p>${esc(c.items)}</p><div class="c-price"><s>${inr(c.old)}</s><b>${inr(c.price)}</b><em>Save ${inr(c.old - c.price)}</em></div><button class="btn" data-c="${i}">Add to booking</button></div></article>`).join('');
   $('#combos').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = D.combos[+b.dataset.c]; addItem('combo' + b.dataset.c, { name: c.name, price: c.price }, 1); window.__preorder = true; changed(); toast(c.name + ' added to your booking'); });
   const cv = $('#embers'), ctx = cv.getContext('2d');
   const sprite = document.createElement('canvas'); sprite.width = sprite.height = 64;
@@ -183,7 +185,7 @@ function addItem(key, item, n) {
 /* ---------- 4. dining strips ---------- */
 {
   const wrap = $('#strips');
-  wrap.innerHTML = D.dining.map(([n, t, k, c1, c2], i) => `<button class="strip${i === 7 ? ' open' : ''}" data-i="${i}" aria-label="${esc(n)}">${A.scene(k, c1, c2, 600, 900)}<span class="s-v">${esc(n)}</span><span class="s-o"><small>${String(i + 1).padStart(2, '0')} / ${D.dining.length}</small><b>${esc(n)}</b><span>${esc(t)}</span></span></button>`).join('');
+  wrap.innerHTML = D.dining.map(([n, t, k], i) => `<button class="strip${i === 7 ? ' open' : ''}" data-i="${i}" aria-label="${esc(n)}">${pic(k)}<span class="s-v">${esc(n)}</span><span class="s-o"><small>${String(i + 1).padStart(2, '0')} / ${D.dining.length}</small><b>${esc(n)}</b><span>${esc(t)}</span></span></button>`).join('');
   const strips = [...wrap.children];
   const open = i => strips.forEach((s, j) => s.classList.toggle('open', j === i));
   let lockY = null;
@@ -203,9 +205,9 @@ function addItem(key, item, n) {
 /* ---------- 5. menu book ---------- */
 {
   const ch = D.menuChapters, sec = $('#menu'), book = $('#book'), wrap = book.parentElement;
-  const list = (c, n) => `<div class="pg-kick"><span>The Wok · Menu</span><span>${String(n + 1).padStart(2, '0')}</span></div><div class="pg-title"><i>${esc(c.cn)}</i><b>${esc(c.name)}</b></div><p class="pg-note">${esc(c.note)}</p><ul class="pg-list">${c.items.map(([nm, cn, p, v]) => `<li><span class="veg${v ? '' : ' non'}"></span><span>${esc(nm)}</span><span class="dots"></span><em>${inr(p)}</em><small>${esc(cn)}</small></li>`).join('')}</ul><div class="pg-foot"><span>Prices include GST</span><span>${n * 2 + 2}</span></div>`;
-  const photo = (c, i) => `${A.scene(c.art, '#2a120c', i % 2 ? '#ffb02e' : '#ff6a1a', 400, 560)}<div class="ph-cap"><i>${esc(c.cn)}</i><b>${esc(c.name)}</b><span>${esc(c.note)}</span></div>`;
-  const faces = [['cover', `<div><div class="c-logo"><span>The</span>WOK</div><div class="c-menu">The Menu</div><small>Chinese kitchen by the sea</small></div>`]];
+  const list = (c, n) => `<div class="pg-kick"><span>${esc(D.name)} · Menu</span><span>${String(n + 1).padStart(2, '0')}</span></div><div class="pg-title"><i>${esc(c.cn)}</i><b>${esc(c.name)}</b></div><p class="pg-note">${esc(c.note)}</p><ul class="pg-list">${c.items.map(([nm, cn, p, v]) => `<li><span class="veg${v ? '' : ' non'}"></span><span>${esc(nm)}</span><span class="dots"></span><em>${inr(p)}</em><small>${esc(cn)}</small></li>`).join('')}</ul><div class="pg-foot"><span>Prices include GST</span><span>${n * 2 + 2}</span></div>`;
+  const photo = (c, i) => `${pic(c.img)}<div class="ph-cap"><i>${esc(c.cn)}</i><b>${esc(c.name)}</b><span>${esc(c.note)}</span></div>`;
+  const faces = [['cover', `<div><div class="c-logo"><span>Jade</span>TIDE</div><div class="c-menu">The Menu</div><small>Chinese kitchen by the sea</small></div>`]];
   const backs = [];
   ch.forEach((c, i) => { backs.push(['photo', photo(c, i)]); faces.push(['page', list(c, i)]); });
   backs.push(['endpaper', `<div><b>Thank you</b><p>Ask about today's specials and the seven-course tasting.</p><a class="btn sun sm" href="#book">Reserve the tasting</a></div>`]);
@@ -259,8 +261,8 @@ function addItem(key, item, n) {
     const d = st.date !== null ? days[st.date] : null, today = d && st.date === 0, nowM = now.getHours() * 60 + now.getMinutes();
     $('#fTimes').innerHTML = D.slots.map(t => `<button type="button" data-t="${t}" aria-pressed="${st.time === t}" ${today && toMin(t) <= nowM + 30 ? 'disabled' : ''}>${fmtT(t)}</button>`).join('');
   };
-  $('#fZones').innerHTML = D.zones.map(([n, , c1, c2], i) => `<button type="button" data-z="${i}" aria-pressed="false">${A.scene(['glass', 'sun', 'neon', 'sun'][i], c1, c2, 200, 120)}<span>${esc(n)}</span></button>`).join('');
-  $('#bSlides').innerHTML = D.zones.map(([, , c1, c2], i) => `<div${i === 0 ? ' class="on"' : ''}>${A.scene(['glass', 'sun', 'neon', 'table'][i], c1, c2, 500, 700)}</div>`).join('');
+  $('#fZones').innerHTML = D.zones.map(([n, , im], i) => `<button type="button" data-z="${i}" aria-pressed="false">${pic(im)}<span>${esc(n)}</span></button>`).join('');
+  $('#bSlides').innerHTML = D.zones.map(([, , im], i) => `<div${i === 0 ? ' class="on"' : ''}>${pic(im)}</div>`).join('');
   const slides = [...$('#bSlides').children]; let si = 0;
   const showSlide = i => { si = i; slides.forEach((s, j) => s.classList.toggle('on', j === i)); };
   if (!reduce) setInterval(() => { if (st.zone === null && !document.hidden) showSlide((si + 1) % slides.length); }, 4200);
@@ -306,7 +308,7 @@ function addItem(key, item, n) {
 /* ---------- 7. cocktail reel ---------- */
 {
   const sec = $('#cocktails'), track = $('#track');
-  track.innerHTML = D.cocktails.map(([n, d, c, bg, type], i) => `<div class="cc"><span class="no">${String(i + 1).padStart(2, '0')}</span><div class="card" style="--tilt:${i % 2 ? 2 : -2}deg">${A.cocktail(c, bg, type)}<div class="nm"><b>${esc(n)}</b><span>${esc(d)}</span></div></div></div>`).join('');
+  track.innerHTML = D.cocktails.map(([n, d, im], i) => `<div class="cc"><span class="no">${String(i + 1).padStart(2, '0')}</span><div class="card" style="--tilt:${i % 2 ? 2 : -2}deg">${pic(im)}<div class="nm"><b>${esc(n)}</b><span>${esc(d)}</span></div></div></div>`).join('');
   const cards = [...track.querySelectorAll('.card')];
   let top = 0, span = 1, maxX = 0, x = 0, lastP = -1, hold = 0;
   const measure = () => {
@@ -357,7 +359,7 @@ function addItem(key, item, n) {
 /* ---------- 8. offers ---------- */
 {
   const tr = $('#oTrack');
-  tr.innerHTML = D.offers.map(o => `<article class="o-slide"><div><small>${esc(o.kicker)}</small><h3>${esc(o.title)}</h3><p>${esc(o.text)}</p><a class="btn sun" href="#book">${esc(o.cta)} <b>→</b></a></div><div class="o-art">${o.kind === 'glass' ? A.scene('glass', '#7d0a1f', '#ffc21a', 360, 360).replace('<svg', '<svg style="border-radius:50%"') : A.plate(o.kind)}</div></article>`).join('');
+  tr.innerHTML = D.offers.map(o => `<article class="o-slide"><div><small>${esc(o.kicker)}</small><h3>${esc(o.title)}</h3><p>${esc(o.text)}</p><a class="btn sun" href="#book">${esc(o.cta)} <b>→</b></a></div><div class="o-art">${plate(o.img)}${o.badge ? `<span class="badge"><small>Up to</small><b>${esc(o.badge)}</b><small>${o.badge.includes('%') ? 'off' : 'cocktails'}</small></span>` : ''}</div></article>`).join('');
   $('#oDots').innerHTML = D.offers.map((o, i) => `<button aria-label="Offer ${i + 1}"></button>`).join('');
   const dots = [...$('#oDots').children];
   const idx = () => Math.round(tr.scrollLeft / tr.clientWidth);
@@ -375,7 +377,7 @@ function addItem(key, item, n) {
 /* ---------- 9. bar nights ---------- */
 {
   const tr = $('#nTrack');
-  const card = (n, i) => `<div class="nc" style="--r:${[-3, 2, -1.5, 3][i % 4]}deg"><button aria-expanded="false"><div class="ph">${A.scene(['neon', 'neon', 'glass', 'sun', 'glass', 'table', 'neon', 'glass'][i % 8], n.hue[0], n.hue[1], 250, 260)}<span class="day">${esc(n.day)}</span></div><div class="bar"><b>${esc(n.title)}</b><i>→</i></div></button><div class="det"><div><dl><dt>Category</dt><dd>${esc(n.cat)}</dd><dt>When</dt><dd>${esc(n.day)}</dd></dl><p>${esc(n.text)}</p></div></div></div>`;
+  const card = (n, i) => `<div class="nc" style="--r:${[-3, 2, -1.5, 3][i % 4]}deg"><button aria-expanded="false"><div class="ph">${pic(n.img)}<span class="cat">${esc(n.cat)}</span><span class="day">${esc(n.day)}</span></div><div class="bar"><b>${esc(n.title)}</b><i>→</i></div></button><div class="det"><div><dl><dt>Category</dt><dd>${esc(n.cat)}</dd><dt>When</dt><dd>${esc(n.day)}</dd></dl><p>${esc(n.text)}</p></div></div></div>`;
   tr.innerHTML = D.nights.map(card).join('') + D.nights.map(card).join('');
   const all = [...tr.children];
   all.slice(D.nights.length).forEach(c => c.setAttribute('aria-hidden', 'true'));
@@ -403,21 +405,11 @@ function addItem(key, item, n) {
   handle.addEventListener('pointerup', () => dragging = false);
   handle.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { touched = true; set(pos - .05); } if (e.key === 'ArrowRight') { touched = true; set(pos + .05); } });
   wipe.addEventListener('click', e => { if (e.target.closest('a,button')) return; touched = true; fromEv(e); });
-  const scenery = (c, kind) => {
-    if (kind === 'fire') {
-      const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1a0805'); g.addColorStop(1, '#3a1206'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-      c.fillStyle = '#0c0706'; c.beginPath(); c.ellipse(W * .27, H * .78, W * .2, H * .08, 0, 0, 6.28); c.fill();
-      c.strokeStyle = '#2a2020'; c.lineWidth = 10; c.beginPath(); c.ellipse(W * .27, H * .72, W * .17, H * .1, 0, 0, Math.PI); c.stroke();
-      c.fillStyle = '#1e1614'; c.fillRect(W * .44, H * .62, W * .12, 10);
-    } else {
-      const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a2a2c'); g.addColorStop(1, '#5a4a3a'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-      for (let k = 0; k < 3; k++) { const x = W * (.62 + k * .12), y = H * (.62 - (k % 2) * .05); for (let j = 0; j < 3; j++) { c.fillStyle = j % 2 ? '#b98a4e' : '#a47838'; c.fillRect(x - W * .055, y + j * H * .06, W * .11, H * .055); c.fillStyle = '#7a5428'; c.fillRect(x - W * .055, y + j * H * .06, W * .11, 4); } }
-    }
-  };
+  const scenery = c => c.clearRect(0, 0, W, H);
   window.__loops.push(ts => {
     if (!visible.stations || !W) return;
     if (!touched && !reduce) set(.5 + Math.sin(ts / 1600) * .18);
-    scenery(fx, 'fire'); scenery(sx, 'steam');
+    scenery(fx); scenery(sx);
     if (fp.length < 140) fp.push({ x: W * (.15 + Math.random() * .24), y: H * .72, v: 1.5 + Math.random() * 3, s: 14 + Math.random() * 30, l: 1 });
     if (sp.length < 60) sp.push({ x: W * (.55 + Math.random() * .4), y: H * .62, v: .4 + Math.random() * .8, s: 30 + Math.random() * 50, l: 1, w: Math.random() * 6 });
     fx.globalCompositeOperation = 'lighter';
@@ -434,7 +426,8 @@ function addItem(key, item, n) {
   const layout = [[0, 0, 44, 46], [48, 0, 52, 46], [0, 52, 44, 48], [48, 52, 52, 48]];
   const taken = new Set(['B2', 'T1', 'L3', 'S4']);
   let pick = null, last = null;
-  floor.innerHTML = D.zones.map(([n, , c1, c2], z) => { const [l, t, w, h] = layout[z], code = n[0];
+  const zc = [['#1a0f1e', '#e0a43a'], ['#22080c', '#c9182b'], ['#2a1608', '#ffb02e'], ['#3a1407', '#ff7a3a']];
+  floor.innerHTML = D.zones.map(([n], z) => { const [c1, c2] = zc[z]; const [l, t, w, h] = layout[z], code = n[0];
     return `<div class="zone" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%;background:linear-gradient(135deg,${c2},${c1})"><span>${esc(n)}</span>${[1, 2, 3, 4].map(k => `<button class="seat${taken.has(code + k) ? ' taken' : ''}" data-z="${z}" data-s="${code}${k}" ${taken.has(code + k) ? 'disabled aria-label="Taken"' : `aria-label="${esc(n)} table ${k}"`}>${code}${k}</button>`).join('')}</div>`; }).join('');
   const openM = () => { last = document.activeElement; m.hidden = false; $('#m3dX').focus(); };
   const close = () => { m.hidden = true; last?.focus?.(); };
@@ -461,6 +454,8 @@ function addItem(key, item, n) {
   const dn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   $('#fHours').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(i => `<li><span>${dn[i]}</span><span>${D.hours[i] ? D.hours[i][0] + '–' + D.hours[i][1] : 'Closed'}</span></li>`).join('');
   $('#yr').textContent = new Date().getFullYear();
+  $('#credit').textContent = D.photoCredit;
+  document.querySelectorAll('[data-name]').forEach(e => e.textContent = D.name);
 }
 
 /* ---------- one animation loop for everything ---------- */

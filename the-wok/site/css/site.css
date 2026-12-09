@@ -470,3 +470,36 @@ p{margin:0 0 12px}
 .toast.show{transform:translate(-50%,0);opacity:1}
 
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}html{scroll-behavior:auto}}
+
+/* photos */
+.strip img,.photo img,.b-slides img,.zones button img,.cc .card img,.nc .ph img,.c-img img,.k-bg,.w-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pp{display:block;width:100%;height:100%;border-radius:50%;padding:6%;background:radial-gradient(circle at 35% 30%,#fffdf8,#e7ddcc);box-shadow:inset 0 0 0 2px #6b4a3a,inset 0 0 0 5px #f4ede0,0 14px 24px #3b1a1240}
+.pp img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;box-shadow:inset 0 0 12px #0006}
+.dish .pp{box-shadow:inset 0 0 0 2px #6b4a3a,inset 0 0 0 5px #f4ede0,10px 18px 22px #4a1a0a66}
+.th .pp{width:56px;height:56px;padding:4px;box-shadow:inset 0 0 0 1.5px #6b4a3a,0 4px 10px #3b1a1233}
+.bdish .pp{box-shadow:inset 0 0 0 2px #6b4a3a,inset 0 0 0 5px #f4ede0,6px 10px 14px #4a1a0a55}
+.k-bg{opacity:.5;filter:saturate(1.1)}
+.kitchen::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#0c0506f0 0%,#0c0506b0 45%,#0c050633 100%);pointer-events:none}
+#embers{z-index:2}.k-copy{z-index:3}
+.c-img{aspect-ratio:4/3}
+.c-img::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 60%,#0008)}
+.c-tag,.c-rate{z-index:2}
+.photo::after{z-index:1}
+.w-img{filter:brightness(.8)}
+.wipe::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(transparent 55%,#000a)}
+.w-lbl,.w-mid,.w-handle,.seat3d{z-index:5}
+.o-art{position:relative}
+.o-art .pp{width:min(100%,380px);height:auto;aspect-ratio:1;box-shadow:inset 0 0 0 3px #c9a25a,inset 0 0 0 7px #fffaf0,0 30px 40px #3e0510aa}
+.badge{position:absolute;top:4%;right:2%;width:118px;height:118px;border-radius:50%;border:2px dashed var(--sun);background:#7d0a1fe6;color:#fff;display:grid;place-content:center;text-align:center;transform:rotate(12deg);line-height:1}
+.badge small{font-family:Anton,Impact,sans-serif;font-size:16px;text-transform:uppercase}
+.badge b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:40px;color:var(--sun)}
+.nc .cat{position:absolute;left:12px;bottom:12px;background:var(--sun);color:var(--deep);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:4px 10px}
+.nc{width:280px}.nc .ph{height:290px}
+.zones button::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 30%,#000b)}
+.zones button span{z-index:2}
+.b-slides div::after{content:"";position:absolute;inset:0;background:#2a030a33}
+.cc .card img{transition:transform .6s}
+.cc .card:hover img{transform:scale(1.05)}
+.strip img{transition:transform .8s}
+.strip.open img{transform:scale(1.04)}
+.kitchen{isolation:isolate}
