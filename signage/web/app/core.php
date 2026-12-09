@@ -1,6 +1,5 @@
 <?php
 // Jobs, reports and Excel row import.
-declare(strict_types=1);
 if (!defined('SG_ROOT')) { http_response_code(403); exit; }
 
 function log_activity($jobId, ?array $user, string $text): void {

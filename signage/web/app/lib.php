@@ -1,6 +1,5 @@
 <?php
 // Signage Work Manager (PHP edition) — database, helpers and calculations.
-declare(strict_types=1);
 
 if (!defined('SG_ROOT')) { http_response_code(403); exit; }
 
@@ -9,6 +8,12 @@ class HttpError extends Exception {
   public function __construct(int $status, string $msg) { parent::__construct($msg); $this->status = $status; }
 }
 function bad(string $m): HttpError { return new HttpError(400, $m); }
+function sg_error_text(Throwable $e): string {
+  $m = $e->getMessage();
+  if ($e instanceof PDOException && stripos($m, 'could not find driver') !== false) return 'SQLite is switched off on this hosting. In your hosting panel open PHP settings › PHP extensions, tick pdo_sqlite and sqlite3, save, then reload this page.';
+  if ($e instanceof PDOException && preg_match('/unable to open|readonly|read-only|disk I\/O/i', $m)) return 'The database file cannot be written. Set the data folder (and the files in it) to permission 755 or 775 in File Manager. (' . $m . ')';
+  return 'Server error: ' . str_replace(SG_ROOT, '', $m) . ' [' . basename($e->getFile()) . ':' . $e->getLine() . ']';
+}
 
 // ---------- config & database ----------
 function sg_config(): array {
@@ -25,7 +30,7 @@ function sg_config(): array {
     file_put_contents($file, "<?php\n// Created on first run. Keep this file private.\nreturn " . var_export($new, true) . ";\n", LOCK_EX);
   }
   $cfg = require $file;
-  if (!str_starts_with((string)$cfg['db'], '/')) $cfg['db'] = $dir . '/' . $cfg['db'];
+  if (strncmp((string)$cfg['db'], '/', 1) !== 0 && !preg_match('#^[A-Za-z]:[\\\\/]#', (string)$cfg['db'])) $cfg['db'] = $dir . '/' . $cfg['db'];
   return $cfg;
 }
 

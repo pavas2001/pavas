@@ -11,7 +11,7 @@ It comes in two editions with the same screens and features:
 
 ## Put it on your web hosting (PHP edition)
 
-**You need:** hosting with **PHP 8.0 or newer** and the **SQLite** extension (`pdo_sqlite`). Nearly every host has this switched on. There's no MySQL database to create.
+**You need:** hosting with **PHP 7.4 or newer (8.2+ recommended)** and the **SQLite** extension (`pdo_sqlite`). Nearly every host has this switched on. There's no MySQL database to create.
 
 1. Download **`signage-web.zip`**.
 2. In your hosting control panel, open **File Manager** and go to `public_html`. To put it on a subdomain such as `work.yourdomain.com`, or in a folder such as `yourdomain.com/work`, open that folder instead.
@@ -27,7 +27,13 @@ It comes in two editions with the same screens and features:
 
 **Updating to a newer version:** upload the new zip and extract it over the old files. Keep your `data` folder, which the zip never contains, so your records stay.
 
-**If something goes wrong:**
+**If something goes wrong:** open **`yoursite/check.php`**. It checks the PHP version, SQLite, folder permissions and app files, and says exactly what to change. You can delete it once everything is green.
+
+On **Hostinger**, the settings are in hPanel › Websites › Dashboard › Advanced › **PHP Configuration**:
+- **PHP version:** choose 8.2 or newer.
+- **PHP extensions:** tick `pdo_sqlite` and `sqlite3`.
+
+Common messages:
 - *"Server error 500"* or a blank page: in the hosting panel's PHP settings, choose **PHP 8.x** and enable the **pdo_sqlite** / **sqlite3** extensions.
 - *"The data folder is not writable"*: set the `data` folder's permissions to 755 or 775.
 - *A page shows a list of files instead of the app:* `index.html` is in a subfolder. Move the files up one level.

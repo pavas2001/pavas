@@ -32,8 +32,12 @@ async function api(path, opt = {}) {
   if (opt.body !== undefined) { o.body = JSON.stringify(opt.body); o.headers['Content-Type'] = 'application/json'; }
   const r = await fetch(url, o);
   if (r.status === 401 && path !== '/login') { logout(true); throw new Error('Please sign in'); }
+  const text = await r.text();
   let data;
-  try { data = await r.json(); } catch { throw new Error(r.ok ? 'The server sent an unexpected reply' : `Server error ${r.status}. Check that PHP 8 with SQLite is enabled on your hosting.`); }
+  try { data = JSON.parse(text); } catch {
+    const detail = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+    throw new Error(`Server error ${r.status}${detail ? ': ' + detail : ''}. Open check.php on your site to see what to fix.`);
+  }
   if (!r.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
@@ -134,7 +138,7 @@ window.addEventListener('hashchange', route);
 
 async function boot() {
   if (!S.token) {
-    try { if ((await api('/setup')).needed) return setupView(); } catch (e) { $('#app').innerHTML = `<div class="login card"><h1>Can't reach the server</h1><p class="bad">${esc(e.message)}</p></div>`; return; }
+    try { if ((await api('/setup')).needed) return setupView(); } catch (e) { $('#app').innerHTML = `<div class="login card"><h1>Can't reach the server</h1><p class="bad">${esc(e.message)}</p><p><a class="btn primary" href="check.php">Run the hosting check</a></p><p class="small muted">It shows exactly what to switch on in your hosting panel (PHP version, SQLite, folder permissions).</p></div>`; return; }
     return loginView();
   }
   try { S.meta = await api('/meta'); } catch { return loginView(); }
