@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3123A">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<meta name="robots" content="noindex">
+<title>QR table card · PomCaff</title>
+<style>
+  body { background: #eee; padding: 30px 0; }
+  .card-qr { width: 420px; margin: 0 auto; background: linear-gradient(180deg,#B3123A,#8E0E2E); border: 6px solid var(--gold-2); border-radius: 30px; color: #fff; text-align: center; padding: 30px 30px 26px; display: grid; gap: 14px; justify-items: center; }
+  .card-qr .logo { height: 70px; }
+  .card-qr h1 { font-family: var(--cond); font-weight: 400; text-transform: uppercase; font-size: 40px; line-height: .95; }
+  .card-qr .qr { background: #fff; border-radius: 20px; padding: 14px; }
+  .card-qr .qr img { width: 260px; height: 260px; display: block; }
+  .card-qr .big { font-family: var(--cond); font-size: 30px; text-transform: uppercase; color: var(--gold); line-height: 1; }
+  .card-qr p { color: #F7DCE2; font-size: 14px; }
+  .noprint { text-align: center; margin-top: 20px; }
+  @media print { body { background: #fff; padding: 0; } .noprint { display: none; } .card-qr { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body data-banner="off" class="qr-print-page">
+<div class="card-qr">
+  <img class="logo" src="/assets/logo-badge.svg" alt="PomCaff">
+  <h1 id="cafe">Your café</h1>
+  <span class="script" style="color:var(--gold);font-size:22px" id="tbl"></span>
+  <div class="qr"><img id="qr" alt="Scan for the menu"></div>
+  <div class="big">Scan · Order · Save</div>
+  <p>See today's offer items and combos, order from your table and use promo codes.</p>
+</div>
+<div class="noprint"><button class="btn btn-gold" onclick="print()">Print</button></div>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { user, cafe } = await PC.me();
+  if (!user || user.role !== 'owner') { location.replace('/partner/login'); return; }
+  const t = (new URLSearchParams(location.search).get('t') || '').slice(0, 12);
+  document.getElementById('cafe').textContent = cafe ? cafe.name : '';
+  document.getElementById('tbl').textContent = t ? 'Table ' + t : '';
+  const img = document.getElementById('qr');
+  img.onload = () => setTimeout(() => print(), 300);
+  img.src = '/api/partner/qr' + (t ? '?t=' + encodeURIComponent(t) : '');
+})();
+</script>
+</body>
+</html>

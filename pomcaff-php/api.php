@@ -5,6 +5,7 @@ require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/ai.php';
 require __DIR__ . '/lib/seed.php';
 require __DIR__ . '/lib/admin.php';
+require __DIR__ . '/lib/menu.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -25,6 +26,8 @@ function public_offer(array $o): array
         'items' => $o['items'], 'price' => $o['price'] === null ? null : (int) $o['price'], 'originalPrice' => $o['original_price'] === null ? null : (int) $o['original_price'],
         'terms' => $o['terms'], 'validUntil' => $o['valid_until'], 'photo' => $o['photo'] ?: $o['cafe_photo'], 'sample' => (bool) $o['sample'], 'ai' => (bool) $o['ai'],
         'active' => (bool) $o['active'], 'createdAt' => (int) $o['created_at'],
+        'promoCode' => $o['promo_code'] ?? '', 'discountType' => $o['discount_type'] ?? '', 'discountValue' => isset($o['discount_value']) ? (int) $o['discount_value'] : null,
+        'minBill' => isset($o['min_bill']) ? (int) $o['min_bill'] : null,
         'cafe' => ['id' => (int) $o['cafe_id'], 'name' => $o['cafe_name'], 'type' => $o['type'], 'area' => $o['area'], 'city' => $o['city'], 'rating' => $o['rating'] === null ? null : (float) $o['rating']],
     ];
 }
@@ -55,10 +58,23 @@ function offer_fields(array $b, string $kind): array
         'original_price' => $kind === 'combo' ? int_or_null($b['originalPrice'] ?? null) : null, 'terms' => str($b['terms'] ?? '', 140), 'photo' => photo_path($b['photo'] ?? ''),
         'valid_until' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($b['validUntil'] ?? '')) ? $b['validUntil'] : null, 'ai' => empty($b['ai']) ? 0 : 1,
     ];
+    $f['promo_code'] = $kind === 'coupon' ? strtoupper(preg_replace('/[^A-Za-z0-9]/', '', str($b['promoCode'] ?? '', 16))) : '';
+    $f['discount_type'] = $kind === 'coupon' && in_array($b['discountType'] ?? '', ['percent', 'flat'], true) ? $b['discountType'] : '';
+    $f['discount_value'] = $f['discount_type'] !== '' ? int_or_null($b['discountValue'] ?? null) : null;
+    $f['min_bill'] = $kind === 'coupon' ? int_or_null($b['minBill'] ?? null) : null;
+    if ($f['promo_code'] !== '' && strlen($f['promo_code']) < 4) throw new HttpError(400, 'Promo codes need at least 4 letters or numbers.');
+    if ($f['promo_code'] !== '' && str_starts_with($f['promo_code'], 'PC')) throw new HttpError(400, 'Promo codes cannot start with “PC”. Pick another code.');
+    if ($f['discount_type'] === 'percent' && ($f['discount_value'] < 1 || $f['discount_value'] > 90)) throw new HttpError(400, 'Percent discount must be between 1 and 90.');
+    if ($f['discount_type'] === 'flat' && !$f['discount_value']) throw new HttpError(400, 'Add the ₹ amount of the discount.');
     if ($f['title'] === '') throw new HttpError(400, 'Give the offer a title.');
     if ($f['badge'] === '') throw new HttpError(400, 'Add the headline number, like 20% or ₹199.');
     if ($kind === 'combo' && $f['items'] === '') throw new HttpError(400, 'List what is in the combo.');
     return $f;
+}
+function promo_unique(int $cafeId, string $code, int $exceptId): void
+{
+    if ($code !== '' && one("SELECT id FROM offers WHERE cafe_id = ? AND UPPER(promo_code) = ? AND id != ?", [$cafeId, $code, $exceptId]))
+        throw new HttpError(409, "You already use the promo code $code on another coupon.");
 }
 function offer_by_id(int $id): array { return public_offer(one(OFFER_SELECT . ' WHERE o.id = ?', [$id])); }
 
@@ -71,6 +87,7 @@ try {
     $id = end($seg);
 
     if (str_starts_with($path, 'admin/')) admin_route($method, substr($path, 6));
+    menu_route($method, $path);
 
     switch ($route) {
         // ---------- auth ----------
@@ -188,8 +205,9 @@ try {
             $kind = ($b['kind'] ?? '') === 'combo' ? 'combo' : 'coupon';
             if (one('SELECT COUNT(*) n FROM offers WHERE cafe_id = ?', [$c['id']])['n'] >= 50) throw new HttpError(400, 'You can have up to 50 offers. Delete an old one first.');
             $f = offer_fields($b, $kind);
-            $newId = run('INSERT INTO offers (cafe_id, kind, title, description, badge, unit, items, price, original_price, terms, valid_until, photo, ai, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                [$c['id'], $kind, $f['title'], $f['description'], $f['badge'], $f['unit'], $f['items'], $f['price'], $f['original_price'], $f['terms'], $f['valid_until'], $f['photo'], $f['ai'], now_ms()]);
+            promo_unique($c['id'], $f['promo_code'], 0);
+            $newId = run('INSERT INTO offers (cafe_id, kind, title, description, badge, unit, items, price, original_price, terms, valid_until, photo, ai, promo_code, discount_type, discount_value, min_bill, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$c['id'], $kind, $f['title'], $f['description'], $f['badge'], $f['unit'], $f['items'], $f['price'], $f['original_price'], $f['terms'], $f['valid_until'], $f['photo'], $f['ai'], $f['promo_code'], $f['discount_type'], $f['discount_value'], $f['min_bill'], now_ms()]);
             out(['offer' => offer_by_id($newId)]);
 
         case 'PATCH partner/offers/:id':
@@ -198,8 +216,9 @@ try {
                 run('UPDATE offers SET active = ? WHERE id = ?', [$b['active'] ? 1 : 0, $o['id']]);
             } else {
                 $f = offer_fields($b, $o['kind']);
-                run('UPDATE offers SET title=?, description=?, badge=?, unit=?, items=?, price=?, original_price=?, terms=?, valid_until=?, photo=? WHERE id = ?',
-                    [$f['title'], $f['description'], $f['badge'], $f['unit'], $f['items'], $f['price'], $f['original_price'], $f['terms'], $f['valid_until'], $f['photo'], $o['id']]);
+                promo_unique((int) $o['cafe_id'], $f['promo_code'], (int) $o['id']);
+                run('UPDATE offers SET title=?, description=?, badge=?, unit=?, items=?, price=?, original_price=?, terms=?, valid_until=?, photo=?, promo_code=?, discount_type=?, discount_value=?, min_bill=? WHERE id = ?',
+                    [$f['title'], $f['description'], $f['badge'], $f['unit'], $f['items'], $f['price'], $f['original_price'], $f['terms'], $f['valid_until'], $f['photo'], $f['promo_code'], $f['discount_type'], $f['discount_value'], $f['min_bill'], $o['id']]);
             }
             out(['offer' => offer_by_id((int) $o['id'])]);
 

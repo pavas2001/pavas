@@ -36,6 +36,28 @@ const SAMPLE_OFFERS = [
     ['tandoor', 'combo', 'Burger & soda', 'Our smash burger with fries and a fresh lime soda.', '₹259', 'COMBO', 'Burger + Fries + Lime soda', 259, 370, '/img/burger.jpg', 'Lunch hours.'],
 ];
 
+// [cafe, name, description, offer price, usual price, photo]
+const SAMPLE_ITEMS = [
+    ['brew', 'Cappuccino', 'Double shot, silky milk foam.', 129, 160, '/img/latte.jpg'],
+    ['brew', 'Butter croissant', 'Baked every morning.', 89, 120, '/img/croissant.jpg'],
+    ['brew', 'Iced latte', 'Cold milk, espresso, lots of ice.', 149, 190, '/img/iced-latte.jpg'],
+    ['tandoor', 'Paneer tikka', 'Smoky, from the tandoor.', 229, 290, '/img/paneer-tikka.jpg'],
+    ['tandoor', 'Veg biryani', 'Dum-cooked, with raita.', 249, 320, '/img/biryani.jpg'],
+    ['tandoor', 'Fresh lime soda', 'Sweet, salted or mixed.', 69, 90, '/img/lime-soda.jpg'],
+    ['crumb', 'Chocolate cake slice', 'Dark chocolate, ganache.', 159, 199, '/img/chocolate-cake.jpg'],
+    ['crumb', 'Glazed donut', 'Soft and fresh.', 69, 89, '/img/donuts.jpg'],
+    ['crumb', 'Cold brew', 'Steeped for 18 hours.', 139, 180, '/img/cold-brew.jpg'],
+    ['bean', 'Pancake stack', 'Maple syrup and butter.', 179, 230, '/img/pancakes.jpg'],
+    ['bean', 'Iced tea', 'Lemon or peach.', 79, 110, '/img/iced-tea.jpg'],
+    ['saffron', 'Samosa (2 pcs)', 'With mint chutney.', 49, 70, '/img/samosa.jpg'],
+    ['saffron', 'Paneer butter masala', 'Rich tomato gravy.', 269, 330, '/img/curry.jpg'],
+    ['study', 'Grilled sandwich', 'Veg and cheese.', 119, 150, '/img/sandwich.jpg'],
+    ['palms', 'Mocktail', 'Ask for today’s flavour.', 149, 220, '/img/mocktails.jpg'],
+    ['lumen', 'Hot fudge sundae', 'Vanilla, fudge, nuts.', 199, 260, '/img/sundae.jpg'],
+];
+// Promo codes for the sample coupons, by title.
+const SAMPLE_PROMOS = ['20% off your bill' => 'BREW20', '₹150 off dinner' => 'TANDOOR150', 'Student 10% off' => 'STUDY10', '25% off Sunday brunch' => 'PALMS25', '15% off family dinner' => 'SAFFRON15', '₹500 off fine dining' => 'LUMEN500'];
+
 function seed_samples(): void
 {
     if (!cfg('seed_samples', true) || cfg('seed_samples') === '0') { run('DELETE FROM cafes WHERE sample = 1'); return; }
@@ -52,6 +74,10 @@ function seed_samples(): void
             $t += 60000;
             run('INSERT INTO offers (cafe_id, kind, title, description, badge, unit, items, price, original_price, terms, photo, sample, ai, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,1,?)',
                 [$ids[$cafe], $kind, $title, $desc, $badge, $unit, $items, $price, $orig, $terms, $photo, $t]);
+        }
+        foreach (SAMPLE_PROMOS as $title => $code) run('UPDATE offers SET promo_code = ? WHERE sample = 1 AND title = ?', [$code, $title]);
+        foreach (SAMPLE_ITEMS as [$cafe, $name, $desc, $price, $orig, $photo]) {
+            run('INSERT INTO menu_items (cafe_id, name, description, price, original_price, photo, sample, created_at) VALUES (?,?,?,?,?,?,1,?)', [$ids[$cafe], $name, $desc, $price, $orig, $photo, $t]);
         }
     });
 }

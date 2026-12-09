@@ -26,6 +26,19 @@ everything is saved in the "data" folder.
 5. Open https://deals.yourdomain.com  (your subdomain).
    Check: https://deals.yourdomain.com/healthz should show {"ok":true}
 
+QR menu & table orders (café owners)
+   In the café dashboard:
+   - "Your QR menu": Download PNG or Print table card. Type a table number first for a per-table code.
+   - "Offer items": add single dishes with an offer price (and usual price, photo).
+   - Combos you publish with a price appear on the QR menu too.
+   - Coupons: fill "Promo code for QR menu orders" (e.g. WELCOME20), the discount (% or ₹)
+     and an optional minimum bill.
+   Customers scan → see only offer items and combos → add to order → Confirm order page →
+   type the promo code → see the final price after discount → Place order.
+   Orders appear in "Orders" on the dashboard (refreshes every 15 s): Accept → Ready → Served.
+   Customers see the status change on their phone. Payment is taken at the counter.
+   A diner's PomCaff code (PC-XXXX-XXXX) for one of your coupons also works as a promo code, once.
+
 Website admin login  (https://deals.yourdomain.com/admin)
    1. In File Manager open config.php (right-click → Edit).
    2. Set 'admin_password' => 'your-own-strong-password'  (at least 10 characters). Save.

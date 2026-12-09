@@ -46,7 +46,16 @@ CREATE INDEX IF NOT EXISTS offers_live ON offers (active, created_at);
 CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS admin_attempts (id INTEGER PRIMARY KEY, ip TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS claims (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, offer_id INTEGER NOT NULL REFERENCES offers(id) ON DELETE CASCADE, code TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','redeemed')), created_at INTEGER NOT NULL, redeemed_at INTEGER, UNIQUE (user_id, offer_id));
+CREATE TABLE IF NOT EXISTS menu_items (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT NULL REFERENCES cafes(id) ON DELETE CASCADE, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL, original_price INTEGER, photo TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, sample INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS menu_items_cafe ON menu_items (cafe_id, active);
+CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT NULL REFERENCES cafes(id) ON DELETE CASCADE, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', table_no TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', lines TEXT NOT NULL, subtotal INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, promo_code TEXT NOT NULL DEFAULT '', promo_label TEXT NOT NULL DEFAULT '', claim_id INTEGER, status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','accepted','ready','done','cancelled')), ip TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS orders_cafe ON orders (cafe_id, created_at);
+CREATE INDEX IF NOT EXISTS orders_ip ON orders (ip, created_at);
 SQL);
+    // Columns added after the first release: promo codes and machine-readable discounts on coupons.
+    $cols = array_column($pdo->query('PRAGMA table_info(offers)')->fetchAll(), 'name');
+    foreach (['promo_code' => "TEXT NOT NULL DEFAULT ''", 'discount_type' => "TEXT NOT NULL DEFAULT ''", 'discount_value' => 'INTEGER', 'min_bill' => 'INTEGER'] as $col => $def)
+        if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE offers ADD COLUMN $col $def");
     return $pdo;
 }
 function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql); $s->execute($p); return $s; }

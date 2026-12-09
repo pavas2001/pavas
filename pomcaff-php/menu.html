@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3123A">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<title>Menu · PomCaff</title>
+</head>
+<body data-banner="off" class="menu-page">
+<header class="m-top"><a href="/" class="m-logo"><img src="/assets/logo-badge.svg" alt="PomCaff"></a><span id="m-table" class="pill pill-gold" hidden></span></header>
+
+<section class="m-hero">
+  <img id="m-photo" src="/img/cafe-interior.jpg" alt="">
+  <div class="wrap"><span class="script" style="color:var(--gold);font-size:22px">Scan · Pick · Save</span><h1 id="m-name">Loading menu…</h1><p id="m-where"></p></div>
+</section>
+
+<main class="wrap m-main">
+  <div id="v-menu">
+    <div class="m-note">Only <b>offer items</b> and <b>combo offers</b> can be ordered here. Prices already include the offer.</div>
+    <div id="m-promos" class="m-promos" hidden></div>
+    <section id="sec-items"><h2 class="m-h">Offer items</h2><div class="m-grid" id="g-items"></div></section>
+    <section id="sec-combos"><h2 class="m-h">Combo offers</h2><div class="m-grid" id="g-combos"></div></section>
+  </div>
+
+  <div id="v-confirm" hidden>
+    <button class="link-btn" id="back-menu">← Back to menu</button>
+    <h2 class="m-h">Confirm order</h2>
+    <div class="panel">
+      <div id="c-lines" class="c-lines"></div>
+      <form id="c-promo" class="redeem"><input class="input" id="promo" placeholder="Promo code" maxlength="20" autocomplete="off" aria-label="Promo code"><button class="btn btn-red" type="submit">Apply</button></form>
+      <div id="promo-msg" class="msg" hidden></div>
+      <div class="bill" id="bill"></div>
+    </div>
+    <form class="panel form" id="c-form" novalidate style="margin-top:18px">
+      <div class="row2"><label class="field"><span>Your name</span><input id="o-name" maxlength="60" autocomplete="given-name" required></label>
+      <label class="field"><span>Table number</span><input id="o-table" maxlength="12" placeholder="e.g. 5 or takeaway" required></label></div>
+      <label class="field"><span>Mobile (optional)</span><input id="o-phone" type="tel" inputmode="tel" maxlength="16" placeholder="For updates from the café"></label>
+      <label class="field"><span>Note for the kitchen (optional)</span><input id="o-note" maxlength="200" placeholder="Less spicy, no sugar…"></label>
+      <div id="o-msg" class="msg err" hidden></div>
+      <button class="btn btn-gold" type="submit" id="place">Place order <span class="arr">→</span></button>
+      <p class="hint" style="text-align:center">Pay at the counter or to the staff. The café confirms your order on their screen.</p>
+    </form>
+  </div>
+
+  <div id="v-done" hidden>
+    <div class="panel" style="text-align:center;justify-items:center">
+      <span class="script" style="color:var(--orange);font-size:24px">Thank you!</span>
+      <h2 class="m-h" style="margin:0">Order <span id="d-num"></span></h2>
+      <p class="muted" id="d-where"></p>
+      <ol class="track" id="d-track"><li data-s="new">Placed</li><li data-s="accepted">Accepted</li><li data-s="ready">Ready</li><li data-s="done">Served</li></ol>
+      <p id="d-cancel" class="msg err" hidden>The café cancelled this order. Please ask the staff.</p>
+      <div class="bill" id="d-bill" style="width:100%"></div>
+      <button class="btn btn-ghost" id="new-order">Order something else</button>
+    </div>
+  </div>
+</main>
+
+<div class="cartbar" id="cartbar" hidden><div><b id="cb-count">0 items</b><span id="cb-total">₹0</span></div><button class="btn btn-gold" id="to-confirm">Confirm order <span class="arr">→</span></button></div>
+<script src="/js/common.js"></script>
+<script src="/js/menu.js"></script>
+</body>
+</html>
