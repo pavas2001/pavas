@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Wok</title>
+<meta name="claude:search" content="One-page website for The Wok, a Chinese kitchen and cocktail bar by the sea. Spin a top-down dinner table of signature dishes, set your own table with a live order ticket, turn the pages of a menu book by scrolling, slide through a cocktail reel, browse bar nights and book a table. Crimson, sun yellow and cream with heavy condensed poster type; a restaurant site with drawn food and drinks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<svg class="defs" aria-hidden="true" width="0" height="0"><defs><radialGradient id="plate" cx=".38" cy=".32"><stop offset="0" stop-color="#fbf8f1"/><stop offset="1" stop-color="#e2d9c8"/></radialGradient><radialGradient id="gloss" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="dumpling" cx=".4" cy=".35"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#e6dac2"/></radialGradient><pattern id="crumb" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#4a2a14"/></pattern><pattern id="linen" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#efe2c4"/><path d="M0 3.5H14M0 10.5H14" stroke="#e3d2ad" stroke-width="1"/><path d="M3.5 0V14M10.5 0V14" stroke="#f6ecd6" stroke-width="1"/></pattern></defs></svg>
+
+<header class="nav" id="nav">
+  <a class="logo" href="#home" aria-label="The Wok, home"><span>The</span>W<i>o</i>k</a>
+  <nav class="links" aria-label="Sections">
+    <a href="#home" class="on">Home</a><a href="#cocktails">Cocktails</a><a href="#menu">Menu</a><a href="#kitchen">Kitchen</a><a href="#nights">Bar nights</a>
+  </nav>
+  <div class="nav-cta">
+    <button class="btn ghost sm" data-open3d>Book in 3D</button>
+    <a class="btn sun sm" href="#book">Book a table <b>→</b></a>
+  </div>
+</header>
+
+<main>
+<!-- 1. Hero: rotating table -->
+<section class="hero" id="home">
+  <div class="hero-copy">
+    <p class="eyebrow">The Wok · Chinese kitchen by the sea</p>
+    <p class="open" id="open"><i></i><span>Open now</span></p>
+    <p class="count"><b id="hIdx">01</b> / 08 · Today's table</p>
+    <h1 class="dish-name" id="hName">Truffle <em>Xiao Long Bao</em></h1>
+    <p class="dish-desc" id="hDesc"></p>
+    <div class="price-row"><span class="price" id="hPrice">₹595</span><button class="btn light" id="hView">View the dish</button></div>
+    <div class="hero-arrows"><button class="round" id="hPrev" aria-label="Previous dish">←</button><div class="dots" id="hDots"></div><button class="round" id="hNext" aria-label="Next dish">→</button></div>
+    <p class="hint">Drag the table or use the arrows</p>
+  </div>
+  <div class="table-stage" id="tStage">
+    <div class="table" id="table"><svg class="ring-text" viewBox="0 0 100 100" aria-hidden="true"><path id="ringP" d="M50 50m-19 0a19 19 0 1 1 38 0a19 19 0 1 1 -38 0" fill="none"/><text><textPath href="#ringP">BY THE SEA ✦ WOK HEI ✦ DIM SUM ✦ BY THE SEA ✦ WOK HEI ✦</textPath></text></svg></div>
+    <div class="props" id="props"></div>
+  </div>
+  <div class="ticker" aria-hidden="true"><div class="ticker-in" id="ticker"></div></div>
+</section>
+
+<!-- 2. Set your own table -->
+<section class="sec white" id="build">
+  <div class="build">
+    <div class="build-table"><div class="btable" id="btable"><p class="empty" id="bEmpty">Tap + to set a dish on your table</p></div></div>
+    <div class="build-list">
+      <p class="kick">The menu</p>
+      <h2 class="h-poster">Set your own <span>table</span></h2>
+      <div class="tabs" id="bTabs" role="tablist"></div>
+      <ul class="blist" id="bList"></ul>
+    </div>
+    <aside class="ticket" id="ticket">
+      <div class="t-head"><small>Your order</small><b>Your table</b><span id="tCount">0 dishes</span></div>
+      <ul class="t-lines" id="tLines"><li class="muted">No dishes yet</li></ul>
+      <div class="t-total"><span>Total</span><b id="tTotal">₹0</b></div>
+      <button class="btn sun wide" id="tOrder" disabled>Order with my booking <b>→</b></button>
+      <div class="barcode" aria-hidden="true"></div>
+    </aside>
+  </div>
+</section>
+
+<!-- 3. Kitchen -->
+<section class="sec white" id="kitchen">
+  <div class="kitchen">
+    <canvas id="embers" aria-hidden="true"></canvas>
+    <div class="k-copy">
+      <p class="kick light">The kitchen</p>
+      <h2 class="h-poster light">Clean flavours, fierce fire, <span>honest</span> ingredients</h2>
+      <p>No shortcuts. Stocks simmered overnight, noodles pulled to order, and a wok station that runs at full flame from noon to close.</p>
+      <a class="btn outline" href="#menu">See the menu →</a>
+    </div>
+  </div>
+  <div class="combos" id="combos"></div>
+</section>
+
+<!-- 4. Dining strips -->
+<section class="sec white" id="dining">
+  <p class="kick center">Food &amp; spaces</p>
+  <h2 class="h-poster center">Dining at <span>The Wok</span></h2>
+  <p class="lead center">A seaside kitchen built around fire, steam and long tables. Move across the strips to look around.</p>
+  <div class="strips" id="strips"></div>
+</section>
+
+<!-- 5. Menu book -->
+<section class="book-sec" id="menu">
+  <div class="book-pin">
+    <p class="kick center">The menu</p>
+    <h2 class="h-poster center">Open the <span>book</span></h2>
+    <div class="cn-bg" aria-hidden="true">菜单</div>
+    <div class="book-wrap"><div class="book" id="book"></div></div>
+    <div class="chips" id="bookChips"></div>
+  </div>
+</section>
+
+<!-- 6. Booking -->
+<section class="sec white" id="book">
+  <form class="booking" id="bookForm" novalidate>
+    <div class="b-photo" id="bPhoto"><div class="b-slides" id="bSlides"></div>
+      <div class="b-cover"><p class="kick light">Reservations</p><h2 class="h-poster light">Book a <span>table.</span></h2></div>
+      <div class="b-ticket" id="bTicket">
+        <div class="bt-head"><b>Your table</b><span id="btStamp">Draft</span></div>
+        <dl><div><dt>Date</dt><dd id="btDate">–</dd></div><div><dt>Time</dt><dd id="btTime">–</dd></div><div><dt>Guests</dt><dd id="btGuests">2</dd></div><div><dt>Seat</dt><dd id="btSeat">–</dd></div></dl>
+        <p class="bt-pre" id="btPre" hidden></p>
+      </div>
+    </div>
+    <div class="b-form">
+      <h2 class="h-poster light desk-only">Book a <span>table.</span></h2>
+      <div class="f-row"><span class="f-lbl">Date</span><div class="chiprow" id="fDates"></div></div>
+      <div class="f-row"><span class="f-lbl">Time</span><div class="chiprow" id="fTimes"></div></div>
+      <div class="f-row"><span class="f-lbl">Seat</span><div class="zones" id="fZones"></div></div>
+      <div class="f-grid">
+        <div class="f-row"><span class="f-lbl">Guests</span><div class="stepper"><button type="button" id="gMinus" aria-label="Fewer guests">−</button><output id="gOut">2</output><button type="button" id="gPlus" aria-label="More guests">+</button></div></div>
+        <label class="f-row"><span class="f-lbl">Name</span><input id="fName" autocomplete="name" placeholder="Your name"></label>
+        <label class="f-row"><span class="f-lbl">Phone</span><input id="fPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="10-digit mobile"></label>
+      </div>
+      <p class="f-pre" id="fPre" hidden></p>
+      <p class="f-err" id="fErr" role="alert"></p>
+      <div class="f-actions"><button class="btn sun" type="submit">Request my table <b>→</b></button><button class="btn ghost" type="button" data-open3d>Book in 3D view</button></div>
+    </div>
+  </form>
+</section>
+
+<!-- 7. Cocktail reel -->
+<section class="reel" id="cocktails">
+
+  <div class="reel-pin">
+  <div class="ribbon" aria-hidden="true"><svg id="ribbon" preserveAspectRatio="none"><path id="ribPath" fill="none"/><path id="ribBand" class="rib-band"/><text><textPath id="ribText" href="#ribPath"></textPath></text></svg></div>
+    <div class="reel-head"><p class="kick">From the bar</p><h2 class="type"><span id="typed">Wildly</span><i class="caret"></i><br>delicious.</h2></div>
+    <div class="reel-track" id="track"></div>
+    <div class="reel-prog"><span id="reelNum">01 / 08</span><div class="bar"><i id="reelBar"></i></div></div>
+  </div>
+</section>
+
+<!-- 8. Offers -->
+<section class="sec white" id="offers">
+  <div class="offers">
+    <div class="o-track" id="oTrack"></div>
+    <button class="round o-prev" id="oPrev" aria-label="Previous offer">←</button>
+    <button class="round o-next" id="oNext" aria-label="Next offer">→</button>
+  </div>
+  <div class="o-dots" id="oDots"></div>
+</section>
+
+<!-- 9. Every night has a mood -->
+<section class="sec white" id="nights">
+  <div class="nights">
+    <div class="n-head"><p class="kick light">At the bar this week</p><h2 class="h-poster light">Every night has a mood.</h2></div>
+    <div class="n-strip" id="nStrip"><div class="n-track" id="nTrack"></div></div>
+  </div>
+</section>
+
+<!-- 10. Fire & Steam -->
+<section class="fs" id="stations">
+  <div class="marquee m1" aria-hidden="true"><span>FIRE &amp; STEAM ✦ WOK HEI ✦ DIM SUM ✦ FIRE &amp; STEAM ✦ WOK HEI ✦ DIM SUM ✦ </span><span>FIRE &amp; STEAM ✦ WOK HEI ✦ DIM SUM ✦ FIRE &amp; STEAM ✦ WOK HEI ✦ DIM SUM ✦ </span></div>
+  <div class="wipe" id="wipe">
+    <canvas id="cFire" aria-hidden="true"></canvas>
+    <div class="w-top" id="wTop"><canvas id="cSteam" aria-hidden="true"></canvas></div>
+    <p class="w-lbl l"><small>02</small><b>Fire</b><span>Wok hei at 400°</span></p>
+    <p class="w-lbl r"><small>03</small><b>Steam</b><span>Bamboo, slow &amp; soft</span></p>
+    <div class="w-mid"><h2>Two stations.<br>One kitchen.</h2><p>Watch both sides of the pass from your table.</p><a class="btn sun sm" href="#book">Book a reservation</a></div>
+    <button class="w-handle" id="wHandle" aria-label="Drag to compare fire and steam" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">⟷</button>
+    <button class="seat3d" data-open3d><small>New</small><b>Pick your seat in 3D</b><span>Choose seat →</span></button>
+  </div>
+  <div class="marquee m2" aria-hidden="true"><span>ORDER ✦ SINCE THE FIRST FLAME ✦ ORDER ✦ SINCE THE FIRST FLAME ✦ </span><span>ORDER ✦ SINCE THE FIRST FLAME ✦ ORDER ✦ SINCE THE FIRST FLAME ✦ </span></div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="f-top">
+    <div><h2 class="h-poster light">Let's raise a <span>glass</span> together.</h2><a class="btn sun" href="#book">Book a table →</a></div>
+    <div class="f-cols">
+      <div><h3>Visit</h3><p id="fAddr"></p><p>Phone: <span id="fTel"></span></p></div>
+      <div><h3>Hours</h3><ul id="fHours"></ul></div>
+      <div><h3>Explore</h3><p><a href="#menu">The menu</a><br><a href="#cocktails">Cocktails</a><br><a href="#nights">Bar nights</a><br><a href="#build">Set your table</a></p></div>
+    </div>
+  </div>
+  <div class="f-logo" aria-hidden="true">THE WOK</div>
+  <p class="f-legal">© <span id="yr"></span> The Wok – Chinese kitchen by the sea. Food, drinks and venue pictures are drawn stand-ins; address, phone and some prices are samples.</p>
+</footer>
+
+<div class="modal" id="m3d" hidden>
+  <div class="m-card" role="dialog" aria-modal="true" aria-labelledby="m3dT">
+    <div class="m-head"><h2 id="m3dT">Pick your seat</h2><button class="round dark" id="m3dX" aria-label="Close">×</button></div>
+    <p class="muted">Drag to turn the floor. Tap a table to choose it.</p>
+    <div class="floor-wrap" id="floorWrap"><div class="floor" id="floor"></div></div>
+    <p class="m-pick" id="mPick">No table chosen yet</p>
+    <button class="btn sun wide" id="mUse" disabled>Use this table →</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="js/data.js"></script>
+<script src="js/art.js"></script>
+<script src="js/site.js"></script>
+</body>
+</html>
