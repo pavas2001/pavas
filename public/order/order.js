@@ -124,13 +124,13 @@ function itemHtml(it) {
     : `<button class="add" data-open="${it.id}">${n ? `ADD · ${n}` : 'ADD'}${simple ? '' : '<sup>+</sup>'}</button>`;
   const from = it.variants.length ? Math.min(...it.variants.map(v => v.price)) : it.price;
   return `<article class="item ${blocked ? 'soldout' : ''}">
-    <div class="info"><div class="nm">${dietMark(it.diet)} ${esc(it.name)}</div>
-      ${it.featured || it.recommended ? `<div class="tags">${it.featured ? '<span class="badge">Popular</span>' : ''}${it.recommended ? '<span class="badge gold">Chef\'s pick</span>' : ''}</div>` : ''}
+    <div class="info"><div class="nm">${dietMark(it.diet)} ${esc(it.name)} ${it.featured ? '<span class="badge">Popular</span>' : ''}${it.recommended ? '<span class="badge">Chef\'s pick</span>' : ''}</div>
+      <div class="pr">${it.variants.length ? 'from ' : ''}${money(from)}</div>
       ${it.description ? `<div class="ds">${esc(it.description)}</div>` : ''}
       ${it.is_combo && it.combo_items ? `<div class="ds">Includes: ${esc(it.combo_items)}</div>` : ''}
       ${!it.available_now && it.schedule ? `<div class="hint">Available ${esc(it.schedule)}</div>` : ''}
-      <div class="pr">${it.variants.length ? '<small>from</small> ' : ''}${money(from)}</div></div>
-    <div class="pic">${plateHtml(it)}${ctrl}</div>
+      ${it.photo_url ? '' : `<div style="margin-top:6px">${ctrl}</div>`}</div>
+    ${it.photo_url ? `<div class="pic"><img src="${esc(it.photo_url)}" alt="" loading="lazy">${ctrl}</div>` : ''}
   </article>`;
 }
 function renderMenu() {
@@ -140,9 +140,8 @@ function renderMenu() {
   const featured = !q ? S.menu.flatMap(c => c.items).filter(i => i.featured && !i.sold_out && i.available_now) : [];
   $('#hero')?.classList.toggle('hide', !!q);
   renderHeroCopy();
-  const no = n => String(n).padStart(2, '0');
-  el.innerHTML = (featured.length ? `<section class="sec"><h2><span class="idx">★</span>Popular</h2>${featured.map(itemHtml).join('')}</section>` : '') +
-    (cats.map((c, ci) => `<section class="sec" id="cat-${c.id}"><h2><span class="idx">${no(ci + 1)}</span>${esc(c.name)}</h2>${c.description || c.schedule ? `<div class="sd">${esc(c.description || '')}${!c.available_now && c.schedule ? ` · available ${esc(c.schedule)}` : ''}</div>` : ''}${c.items.map(itemHtml).join('')}</section>`).join('')
+  el.innerHTML = (featured.length ? `<section class="sec"><h2>⭐ Popular</h2>${featured.map(itemHtml).join('')}</section>` : '') +
+    (cats.map(c => `<section class="sec" id="cat-${c.id}"><h2>${esc(c.name)}</h2>${c.description || c.schedule ? `<div class="sd">${esc(c.description || '')}${!c.available_now && c.schedule ? ` · available ${esc(c.schedule)}` : ''}</div>` : ''}${c.items.map(itemHtml).join('')}</section>`).join('')
     || `<div class="empty">No dishes match “${esc(S.q)}”.</div>`);
 }
 function renderCartBar() {
