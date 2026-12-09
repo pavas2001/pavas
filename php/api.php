@@ -1525,9 +1525,58 @@ case 'table_regen':   // a new QR code stops the printed one working, so it need
     out(['ok' => true]);
 
 // ================= Setup =================
+case 'ai_cfg':   // AI assistant settings (the key itself is never sent back)
+    require_staff('setup');
+    out(ai_public());
+
+case 'ai_cfg_save':
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $c = ai_cfg();
+    if (isset($b['on'])) $c['on'] = (bool)$b['on'];
+    if (isset($b['model'])) { $v = trim((string)$b['model']) ?: PB_AI_MODEL; if (!preg_match('~^[A-Za-z0-9._/:-]{2,100}$~', $v)) fail('Model name: letters, numbers and . _ / : - only.'); $c['model'] = $v; }
+    if (isset($b['base'])) { $v = rtrim(trim((string)$b['base']), '/') ?: PB_DEFAULTS['ai']['base'];
+        $h = (string)parse_url($v, PHP_URL_HOST); $sch = (string)parse_url($v, PHP_URL_SCHEME);
+        if (!$h || !($sch === 'https' || ($sch === 'http' && in_array($h, ['localhost', '127.0.0.1'], true)))) fail('API address must start with https://');
+        $c['base'] = $v; }
+    if (!empty($b['clear_key'])) $c['key'] = '';
+    if (isset($b['key']) && trim((string)$b['key']) !== '') { $k = trim((string)$b['key']); if (!preg_match('/^[\x21-\x7e]{10,300}$/', $k)) fail('That does not look like an API key. Copy it again from build.nvidia.com.'); $c['key'] = $k; }
+    if ($c['on'] && $c['key'] === '') fail('Add your NVIDIA API key to turn the assistant on.');
+    save_settings(['ai' => $c]);
+    audit('settings_changed', 'AI assistant', ($c['on'] ? 'On' : 'Off') . ' · ' . $c['model'], null, 0);
+    out(ai_public());
+
+case 'ai_test':
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $t0 = microtime(true);
+    $a = ai_call([['role' => 'user', 'content' => 'Reply with just: OK']], 400);
+    out(['ok' => true, 'answer' => mb_substr($a, 0, 200), 'ms' => (int)((microtime(true) - $t0) * 1000), 'model' => ai_cfg()['model']]);
+
+case 'ai_ask':   // the owner's question about the café, answered by NVIDIA Nemotron with today's numbers
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    $c = ai_cfg(); if (!$c['on']) fail('The AI assistant is off. Turn it on in AI assistant → Settings.');
+    $msgs = [];
+    foreach (array_slice((array)($b['messages'] ?? []), -10) as $m) {
+        $r = ($m['role'] ?? '') === 'assistant' ? 'assistant' : 'user'; $t = trim(mb_substr((string)($m['content'] ?? ''), 0, 2500));
+        if ($t !== '') $msgs[] = ['role' => $r, 'content' => $t];
+    }
+    if (!$msgs || end($msgs)['role'] !== 'user') fail('Type a question first.');
+    $sys = "You are PIXBN Assistant, the business helper inside PIXBN Plus, a café ERP & POS software made by Pixberry in India. "
+         . "You talk to the café's owner. Answer from the café data below; never invent numbers. If the data does not answer the question, say what is missing. "
+         . "Be practical and brief: short paragraphs or bullet points with '-', **bold** for key numbers, amounts in ₹. Reply in the language the owner writes in. "
+         . "You can also write menu descriptions, offers, social media posts and WhatsApp messages, and suggest prices, combos and stock orders.
+
+=== CAFÉ DATA ===
+" . ai_context();
+    $t0 = microtime(true);
+    $ans = ai_call(array_merge([['role' => 'system', 'content' => $sys]], $msgs));
+    out(['answer' => $ans, 'ms' => (int)((microtime(true) - $t0) * 1000), 'model' => $c['model']]);
+
 case 'settings':
     require_staff('setup');
-    $s = settings(); $s['logo_url'] = $s['logo'] ? 'uploads/' . $s['logo'] : '';
+    $s = settings(); $s['logo_url'] = $s['logo'] ? 'uploads/' . $s['logo'] : ''; unset($s['ai']);
     $s['clock_devices'] = array_map(fn($d) => ['id' => $d['id'] ?? '', 'name' => $d['name'] ?? '', 'at' => $d['at'] ?? ''], (array)$s['clock_devices']);
     out($s);
 
@@ -1743,7 +1792,8 @@ case 'backup':   // full copy of the café's data as one file (staff passwords l
     $data = ['pixberry_backup' => PB_VERSION, 'made_at' => date('c'), 'site' => site_host()];
     foreach (['pb_settings', 'pb_tables', 'pb_items', 'pb_orders', 'pb_qr_orders', 'pb_customers', 'pb_cubes'] as $t) $data[$t] = q("SELECT * FROM $t")->fetchAll();
     $data['pb_staff'] = q('SELECT id, username, name, role, active, created_at FROM pb_staff')->fetchAll();
-    foreach ($data['pb_settings'] as &$r) if (in_array($r['k'], ['dev_pass', 'hub_key'], true)) $r['v'] = '""'; unset($r);
+    foreach ($data['pb_settings'] as &$r) { if (in_array($r['k'], ['dev_pass', 'hub_key'], true)) $r['v'] = '""';
+        if ($r['k'] === 'ai') { $x = json_decode($r['v'], true) ?: []; $x['key'] = ''; $r['v'] = json_encode($x); } } unset($r);
     header('Content-Type: application/json; charset=utf-8');
     header('Content-Disposition: attachment; filename="pixberry-backup-' . date('Y-m-d') . '.json"');
     echo json_encode($data, JSON_UNESCAPED_UNICODE); exit;

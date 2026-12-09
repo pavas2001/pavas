@@ -37,6 +37,7 @@ const PB_DEFAULTS = [
     'parcel' => ['on' => false, 'mode' => 'bill', 'amount' => 10, 'label' => 'Parcel charge', 'kinds' => ['takeaway']],
     // quick bill (no KOT, pay and print at once): on/off, and which staff roles may use it
     'quick_bill' => ['on' => true, 'roles' => ['admin', 'cashier', 'waiter']],
+    'ai' => ['on' => false, 'key' => '', 'model' => 'nvidia/nemotron-3-ultra-550b-a55b', 'base' => 'https://integrate.api.nvidia.com/v1'],   // AI assistant (NVIDIA Nemotron)
     'aggregators' => [['name' => 'Swiggy', 'commission' => 25], ['name' => 'Zomato', 'commission' => 25]],   // online platforms and the commission (%) each keeps   // highest discount (%) each role may give without a manager; admin has no limit
     'ui' => [], 'dev_pass' => '',   // developer customisation (screens, buttons, features) and the developer passcode hash
 ];
@@ -44,7 +45,7 @@ const PB_DEFAULTS = [
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true, 'online_orders' => true, 'khata' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
 const PB_PRODUCT = 'PIXBN Plus';   // product name shown on screens
-const PB_VERSION = '4.7.2';  // shown in the back office sidebar
+const PB_VERSION = '4.8.0';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -589,4 +590,76 @@ function license_state(): array {
     $left = PB_TRIAL_DAYS - (int)round(($today - strtotime($s['trial_start'])) / 86400);
     return $st = ['status' => $left >= 0 ? 'trial' : 'expired', 'locked' => $left < 0, 'days_left' => $left, 'exp' => date('Y-m-d', strtotime($s['trial_start']) + PB_TRIAL_DAYS * 86400), 'start' => $s['trial_start'],
                   'cafe' => '', 'plan' => 'Free trial', 'domain' => site_host(), 'id' => '', 'grace_days' => PB_GRACE_DAYS, 'error' => $err];
+}
+
+// ---------- AI assistant: NVIDIA Nemotron 3 Ultra (OpenAI-compatible API at build.nvidia.com) ----------
+const PB_AI_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
+function ai_cfg(): array { return array_merge(PB_DEFAULTS['ai'], (array)(settings()['ai'] ?? [])); }
+/** What the Setup screen may see: never the key itself, only its last 4 letters. */
+function ai_public(): array { $c = ai_cfg(); return ['on' => (bool)$c['on'], 'model' => $c['model'], 'base' => $c['base'], 'has_key' => $c['key'] !== '', 'key_tail' => $c['key'] !== '' ? substr($c['key'], -4) : '', 'default_model' => PB_AI_MODEL, 'default_base' => PB_DEFAULTS['ai']['base']]; }
+/** The café's numbers for the assistant: totals, dishes, hours and stock only. No customer names or phone numbers leave the café. */
+function ai_context(): string {
+    $s = settings(); $today = date('Y-m-d'); $from = date('Y-m-d', strtotime('-29 days'));
+    $cur = '₹'; $L = [];
+    $L[] = "Café: {$s['cafe_name']}. Today is " . date('l, j F Y, g:i A') . '. Currency: Indian rupees (₹). GST ' . (!empty($s['gst_on']) ? 'on, ' . $s['gst'] . '% normal rate, prices ' . ($s['gst_mode'] ?? 'exclusive') : 'off') . '.';
+    $rows = q("SELECT day, kind, total, discount, items, payments, method, created_at, platform FROM pb_orders WHERE paid = 1 AND status != 'cancelled' AND day >= ? ORDER BY id DESC LIMIT 20000", [$from])->fetchAll();
+    $byDay = []; $items = []; $hours = []; $kinds = []; $meth = []; $wd = []; $disc = 0; $plat = [];
+    foreach ($rows as $o) {
+        $t = (float)$o['total']; $d = $o['day'];
+        $byDay[$d] ??= [0, 0]; $byDay[$d][0]++; $byDay[$d][1] += $t; $disc += (float)$o['discount'];
+        $h = (int)date('G', strtotime($o['created_at'] . ' UTC')); $hours[$h] = ($hours[$h] ?? 0) + $t;
+        $w = date('l', strtotime($d)); $wd[$w] = ($wd[$w] ?? 0) + $t;
+        $kinds[$o['kind']] = ($kinds[$o['kind']] ?? 0) + $t;
+        if (!empty($o['platform'])) $plat[$o['platform']] = ($plat[$o['platform']] ?? 0) + $t;
+        foreach (payments_of($o) as $p) $meth[$p['method']] = ($meth[$p['method']] ?? 0) + (float)$p['amount'];
+        foreach (json_decode($o['items'], true) ?: [] as $l) { $k = preg_replace('/ \([\d.]+ kg\)$/', '', (string)$l['name']);
+            $items[$k] ??= [0, 0]; $items[$k][0] += (float)$l['qty']; $items[$k][1] += (float)$l['qty'] * (float)$l['price']; }
+    }
+    $m = fn($v) => $cur . number_format($v, 0);
+    $sum = array_sum(array_column($byDay, 1)); $n = array_sum(array_column($byDay, 0));
+    $L[] = "\nLAST 30 DAYS ($from to $today): $n paid bills, sales " . $m($sum) . ', average bill ' . ($n ? $m($sum / $n) : '-') . ', discounts given ' . $m($disc) . '.';
+    $L[] = 'Sales by day (date: bills, sales): ' . ($byDay ? implode('; ', array_map(fn($d, $v) => "$d: {$v[0]}, " . $m($v[1]), array_keys($byDay), $byDay)) : 'no sales yet');
+    arsort($wd); $L[] = 'Sales by weekday: ' . implode(', ', array_map(fn($k, $v) => "$k " . $m($v), array_keys($wd), $wd));
+    ksort($hours); $L[] = 'Sales by hour of day: ' . implode(', ', array_map(fn($k, $v) => date('g A', mktime($k, 0)) . ' ' . $m($v), array_keys($hours), $hours));
+    arsort($kinds); $L[] = 'By order type: ' . implode(', ', array_map(fn($k, $v) => "$k " . $m($v), array_keys($kinds), $kinds));
+    arsort($meth); $L[] = 'By payment method: ' . implode(', ', array_map(fn($k, $v) => "$k " . $m($v), array_keys($meth), $meth));
+    if ($plat) { arsort($plat); $L[] = 'Online platforms: ' . implode(', ', array_map(fn($k, $v) => "$k " . $m($v), array_keys($plat), $plat)); }
+    uasort($items, fn($a, $b) => $b[1] <=> $a[1]);
+    $L[] = 'Dishes sold (name: quantity, sales), best first: ' . ($items ? implode('; ', array_map(fn($k, $v) => "$k: " . round($v[0], 2) . ', ' . $m($v[1]), array_keys(array_slice($items, 0, 60, true)), array_slice($items, 0, 60, true))) : 'none');
+    $td = $byDay[$today] ?? [0, 0];
+    $L[] = "\nTODAY so far: {$td[0]} paid bills, sales " . $m($td[1]) . '. Open (unpaid) bills now: ' . (int)q("SELECT COUNT(*) FROM pb_orders WHERE paid = 0 AND status != 'cancelled'")->fetchColumn() . '.';
+    $menu = q('SELECT name, price, cat, sold_out, stock, low_stock FROM pb_items ORDER BY cat, sort, name LIMIT 300')->fetchAll();
+    $sold = array_keys($items);
+    $L[] = "\nMENU (category | dish | price | notes):";
+    foreach ($menu as $i) $L[] = "{$i['cat']} | {$i['name']} | " . $m((float)$i['price']) . ' |' . ($i['sold_out'] ? ' sold out' : '') . ($i['stock'] !== null ? " stock {$i['stock']}" . ((int)$i['stock'] <= (int)$i['low_stock'] ? ' (LOW)' : '') : '') . (in_array($i['name'], $sold, true) ? '' : ' no sales in 30 days');
+    try {
+        $ing = q('SELECT name, unit, stock, low, cost FROM pb_ingredients WHERE active = 1 ORDER BY name LIMIT 200')->fetchAll();
+        if ($ing) { $L[] = "\nINGREDIENTS (name: stock, low level, cost per unit):";
+            foreach ($ing as $g) $L[] = "{$g['name']}: " . (0 + $g['stock']) . " {$g['unit']}, low at " . (0 + $g['low']) . ', ' . $cur . (0 + $g['cost']) . "/{$g['unit']}" . ((float)$g['stock'] <= (float)$g['low'] ? ' (LOW)' : ''); }
+    } catch (Throwable $e) { /* no ingredients table yet */ }
+    return implode("\n", $L);
+}
+/** Ask the model. $messages: [['role' => 'user'|'assistant', 'content' => …], …]. Returns the answer text. */
+function ai_call(array $messages, int $maxTokens = 1800): string {
+    $c = ai_cfg();
+    if ($c['key'] === '') fail('Add your NVIDIA API key first (AI assistant → Settings).');
+    if (!function_exists('curl_init')) fail('This server has no PHP cURL, so it cannot reach the AI. Ask your host to enable the curl extension.');
+    @set_time_limit(180);
+    $ch = curl_init(rtrim($c['base'], '/') . '/chat/completions');
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_TIMEOUT => 150,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json', 'Authorization: Bearer ' . $c['key']],
+        CURLOPT_POSTFIELDS => json_encode(['model' => $c['model'], 'messages' => $messages, 'temperature' => 0.6, 'top_p' => 0.95, 'max_tokens' => $maxTokens, 'stream' => false], JSON_UNESCAPED_UNICODE)]);
+    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+    if ($raw === false) fail('Could not reach the AI service: ' . ($err ?: 'no answer') . '. Check the internet connection and try again.', 502);
+    $d = json_decode((string)$raw, true);
+    $msg = is_array($d) ? ($d['error']['message'] ?? (is_string($d['error'] ?? null) ? $d['error'] : null) ?? $d['detail'] ?? $d['title'] ?? '') : '';
+    if (is_array($msg)) $msg = json_encode($msg);
+    if ($code === 401 || $code === 403) fail('NVIDIA did not accept the API key. Check it at build.nvidia.com and save it again.', 502);
+    if ($code === 404) fail('The AI model "' . $c['model'] . '" was not found. Use ' . PB_AI_MODEL . '.', 502);
+    if ($code === 429) fail('The AI is busy or your free NVIDIA limit is used up. Wait a minute and ask again.', 502);
+    if ($code < 200 || $code >= 300) fail('The AI service answered with an error (' . $code . ')' . ($msg ? ': ' . mb_substr((string)$msg, 0, 200) : '.'), 502);
+    $text = (string)($d['choices'][0]['message']['content'] ?? '');
+    $text = trim(preg_replace('/^.*?<\/think>/s', '', preg_replace('/<think>.*?<\/think>/s', '', $text)));   // hide the model's private reasoning
+    if ($text === '') fail(($d['choices'][0]['finish_reason'] ?? '') === 'length' ? 'The AI ran out of room before answering. Ask a shorter question.' : 'The AI gave an empty answer. Try asking again.', 502);
+    return $text;
 }

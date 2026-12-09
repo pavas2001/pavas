@@ -82,6 +82,7 @@
     attendance: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     audit: '<path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    ai: '<path d="M12 3l1.8 4.6L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6z"/>',
     logins: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>',
     shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8M10 21v-5h4v5"/>',
     customers: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3"/>',
@@ -114,10 +115,10 @@
     ['dashboard', 'Home', 'sales', 'Run'], ['tableorders', 'Table orders', 'waiter', 'Run'], ['pos', 'Take order / POS', 'waiter', 'Run'], ['floor', 'Tables', 'waiter', 'Run'], ['reservations', 'Reservations', 'waiter', 'Run'],
     ['kitchen', 'Kitchen', 'kitchen', 'Run'], ['tokens', 'Token display', 'kitchen', 'Run'], ['bills', 'Bills & history', 'counter', 'Run'], ['cdisplay', 'Customer display', 'counter', 'Run', true],
     ['menu', 'Menu', 'menu', 'Manage'], ['stock', 'Stock', 'menu', 'Manage'], ['inventory', 'Ingredients & recipes', 'menu', 'Manage'], ['purchases', 'Purchases', 'menu', 'Manage'], ['attendance', 'Attendance', 'setup', 'Manage'], ['customers', 'Customers', 'counter', 'Manage'], ['qr', 'QR codes', 'tables', 'Manage'], ['printers', 'Printer setup', 'kitchen', 'Manage'],
-    ['reports', 'Reports', 'sales', 'Grow'], ['audit', 'Audit log', 'setup', 'Grow'], ['logins', 'Login history', 'setup', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['apps', 'Download app', 'kitchen', 'Grow'], ['shop', 'Shop', 'setup', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
+    ['reports', 'Reports', 'sales', 'Grow'], ['ai', 'AI assistant', 'setup', 'Grow'], ['audit', 'Audit log', 'setup', 'Grow'], ['logins', 'Login history', 'setup', 'Grow'], ['import', 'Import data', 'setup', 'Grow'], ['setup', 'Setup', 'setup', 'Grow'], ['apps', 'Download app', 'kitchen', 'Grow'], ['shop', 'Shop', 'setup', 'Grow'], ['subscription', 'Subscription', 'setup', 'Grow'],
     ['customize', 'Customize', 'dev', 'Developer'],
   ];
-  const APP_COLORS = { pos: 'coral', tableorders: 'teal', floor: 'violet', kitchen: 'amber', bills: 'pink', reports: 'rose', menu: 'green', customers: 'sky', qr: 'indigo', stock: 'olive', inventory: 'green', purchases: 'amber', attendance: 'sky', audit: 'slate', import: 'teal', setup: 'slate', dashboard: 'violet', subscription: 'slate', customize: 'slate' };
+  const APP_COLORS = { pos: 'coral', tableorders: 'teal', floor: 'violet', kitchen: 'amber', bills: 'pink', reports: 'rose', menu: 'green', customers: 'sky', qr: 'indigo', stock: 'olive', inventory: 'green', purchases: 'amber', attendance: 'sky', audit: 'slate', import: 'teal', setup: 'slate', dashboard: 'violet', subscription: 'slate', customize: 'slate', ai: 'violet' };
   let view = null, cleanup = [];
   const UI = () => ME.ui || { nav: {}, features: {}, pay_methods: ['Cash', 'UPI', 'Card'], links: [] };
   const isDev = () => ME.user.role === 'developer';
@@ -160,7 +161,7 @@
     $$('.overlay').forEach(o => o.remove());   // a pop-up from the last screen never stays over the new one
     $('#view').innerHTML = '<div class="empty">Loading…</div>';
     document.body.classList.toggle('kiosk', view === 'cdisplay' || (view === 'tokens' && document.body.classList.contains('kiosk-on')));
-    ({ dashboard, tableorders, pos, floor, reservations, kitchen, tokens, cdisplay, bills, menu, stock, inventory, purchases, attendance, audit, logins, shop, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
+    ({ dashboard, tableorders, pos, floor, reservations, kitchen, tokens, cdisplay, bills, menu, stock, inventory, purchases, attendance, audit, logins, shop, ai, customers, reports, qr, printers, imports, setup, apps, subscription, customize })[view === 'import' ? 'imports' : view]();
   }
   const every = (fn, ms) => { const t = setInterval(() => { if (!document.hidden) fn(); }, ms); cleanup.push(() => clearInterval(t)); };
   $('#menuBtn').onclick = () => { if (document.body.classList.contains('navhide')) document.body.classList.toggle('navpeek'); else $('#side').classList.toggle('open'); };
@@ -1938,6 +1939,60 @@
   }
 
   // =========================================================== SHOP (pixberry.in)
+  // ---------- AI assistant: NVIDIA Nemotron 3 Ultra answers the owner's questions with the café's own numbers ----------
+  const aiChat = [];   // this sign-in's conversation (kept while you move between screens)
+  const aiMd = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4} (.+)$/gm, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/^\s*[-*•] (.+)$/gm, '<li>$1</li>').replace(/^\s*\d+[.)] (.+)$/gm, '<li class="n">$1</li>').replace(/(<li( class="n")?>.*<\/li>\n?)+/g, m => `<ul>${m.replace(/\n/g, '')}</ul>`).replace(/\n/g, '<br>');
+  const AI_IDEAS = ['How were sales this week compared with last week?', 'Which dishes sell the least? Should I remove any?', 'What are my busiest hours and days?',
+    'Suggest 3 combo offers from my menu', 'Which items or ingredients should I reorder?', 'Write an Instagram post for my best-selling dish'];
+  function ai() { return guard(aiView)(); }
+  async function aiView() {
+    const cfg = await api('ai_cfg');
+    const ready = cfg.on && cfg.has_key;
+    $('#view').innerHTML = `<div class="grid ai-wrap">
+      <div class="card ai-hero"><div class="ai-badge">${icon('ai')}</div><div><h2 style="margin:0">AI assistant</h2><p class="hint" style="margin:2px 0 0">Powered by <b>NVIDIA Nemotron 3 Ultra</b>. Ask about your sales, dishes, busy hours and stock, or get help writing offers and posts.</p></div>
+        <span class="grow"></span><span class="chip ${ready ? 'ok' : ''}">${ready ? '● Ready' : cfg.has_key ? 'Off' : 'Not set up'}</span></div>
+      ${ready ? `<div class="card ai-chat"><div class="ai-log" id="aiLog"></div>
+        <div class="ai-ideas" id="aiIdeas">${AI_IDEAS.map(q => `<button class="btn sm ghost" data-aiq="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+        <form class="ai-ask" id="aiForm"><textarea id="aiQ" rows="2" maxlength="2000" placeholder="Ask anything about your café… (Enter to send, Shift+Enter for a new line)"></textarea>
+          <div class="row" style="gap:6px"><button class="btn primary" id="aiSend" type="submit">${icon('ai')} Ask</button><button class="btn ghost sm" type="button" id="aiNew">New chat</button></div></form>
+        <p class="hint" style="margin:0">The assistant sees your totals, dish sales, busy hours, menu and stock from the last 30 days. Customer names and phone numbers are never sent. AI can make mistakes: check important numbers in Reports.</p></div>` : ''}
+      <details class="card" id="aiSet" ${ready ? '' : 'open'}><summary><b>Settings</b> <span class="hint">· NVIDIA API key and model</span></summary>
+        <div class="grid" style="gap:10px;margin-top:10px">
+          ${cfg.has_key ? '' : `<ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:3px"><li>Open <a href="https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b" target="_blank" rel="noopener">build.nvidia.com ↗</a> and sign in (free).</li><li>Press <b>Get API Key</b> and copy the key (it starts with <code>nvapi-</code>).</li><li>Paste it below, tick <b>Turn on</b> and press Save.</li></ol>`}
+          <label class="row" style="grid-auto-flow:column;justify-content:start;gap:8px"><input type="checkbox" id="aiOn" ${cfg.on ? 'checked' : ''}> Turn on the AI assistant</label>
+          <label>NVIDIA API key<input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${cfg.has_key ? 'Saved (ends in ' + esc(cfg.key_tail) + '). Paste a new key to replace it' : 'nvapi-…'}"></label>
+          <div class="g2"><label>Model<input id="aiModel" value="${esc(cfg.model)}" placeholder="${esc(cfg.default_model)}"></label><label>API address<input id="aiBase" value="${esc(cfg.base)}" placeholder="${esc(cfg.default_base)}"></label></div>
+          <div class="row" style="gap:8px"><button class="btn primary" id="aiSave">Save</button><button class="btn" id="aiTest" ${cfg.has_key ? '' : 'disabled'}>Test connection</button>${cfg.has_key ? '<button class="btn ghost danger sm" id="aiDel">Remove key</button>' : ''}<span class="hint" id="aiMsg"></span></div>
+          <p class="hint" style="margin:0">The key is kept on your website only and is never shown again or put in backups. Only admins can use the assistant. NVIDIA's free tier has a request limit; heavy use needs a paid NVIDIA plan.</p></div></details></div>`;
+    const save = guard(async extra => { const r = await api('ai_cfg_save', { on: $('#aiOn').checked, key: $('#aiKey').value, model: $('#aiModel').value, base: $('#aiBase').value, ...extra }); toast(r.on ? 'AI assistant is on ✓' : 'AI settings saved', 'ok'); ai(); });
+    $('#aiSave').onclick = () => save();
+    if ($('#aiDel')) $('#aiDel').onclick = () => { if (confirm('Remove the NVIDIA API key? The assistant turns off.')) save({ clear_key: true, on: false }); };
+    $('#aiTest').onclick = guard(async e => { const b = e.target; b.disabled = true; $('#aiMsg').textContent = 'Asking NVIDIA…';
+      try { const r = await api('ai_test', {}); $('#aiMsg').innerHTML = `<b style="color:var(--ok, #16a34a)">✓ Connected</b> · ${esc(r.model)} · ${(r.ms / 1000).toFixed(1)} s`; }
+      catch (err) { $('#aiMsg').innerHTML = `<b style="color:#dc2626">✕</b> ${esc(err.message)}`; } finally { b.disabled = false; } });
+    if (!ready) return;
+    const log = $('#aiLog');
+    const draw = () => {
+      log.innerHTML = aiChat.length ? aiChat.map(m => `<div class="ai-m ${m.role === 'user' ? 'me' : m.error ? 'bot err' : 'bot'}">${m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : m.pending ? '<span class="ai-dots"><i></i><i></i><i></i></span> Thinking…' : aiMd(m.content)}${m.ms ? `<small>${(m.ms / 1000).toFixed(1)} s · Nemotron</small>` : ''}${m.role !== 'user' && !m.pending && !m.error ? `<button class="ai-copy" data-aicopy="${aiChat.indexOf(m)}" title="Copy">Copy</button>` : ''}</div>`).join('')
+        : `<div class="ai-empty">${icon('ai')}<b>Ask me about ${esc(ME.cafe)}</b><span class="hint">Try one of the questions below.</span></div>`;
+      $('#aiIdeas').hidden = aiChat.length > 0; log.scrollTop = log.scrollHeight;
+    };
+    const ask = guard(async q => {
+      q = (q || '').trim(); if (!q || aiChat.some(m => m.pending)) return;
+      aiChat.push({ role: 'user', content: q }); const bot = { role: 'assistant', pending: true, content: '' }; aiChat.push(bot);
+      $('#aiQ').value = ''; $('#aiSend').disabled = true; draw();
+      try { const r = await api('ai_ask', { messages: aiChat.filter(m => !m.pending && !m.error).map(m => ({ role: m.role, content: m.content })) }); Object.assign(bot, { pending: false, content: r.answer, ms: r.ms }); }
+      catch (err) { Object.assign(bot, { pending: false, error: true, content: err.message }); }
+      finally { if ($('#aiSend')) { $('#aiSend').disabled = false; draw(); $('#aiQ').focus(); } }
+    });
+    $('#aiForm').onsubmit = e => { e.preventDefault(); ask($('#aiQ').value); };
+    $('#aiQ').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask($('#aiQ').value); } };
+    $('#aiNew').onclick = () => { aiChat.length = 0; draw(); };
+    $('.ai-chat').onclick = e => { const q = e.target.closest('[data-aiq]'); if (q) ask(q.dataset.aiq);
+      const c = e.target.closest('[data-aicopy]'); if (c) { navigator.clipboard?.writeText(aiChat[Number(c.dataset.aicopy)].content).then(() => toast('Copied', 'ok')).catch(() => {}); } };
+    draw();
+  }
   function shop() {
     const url = 'https://pixberry.in';
     const items = [['Table cubes', 'Call-waiter and bill buttons for every table'], ['Receipt printers', 'USB, LAN and Wi-Fi printers for bills and KOTs'], ['Barcode scanners', 'Scan packed items into the bill'],
