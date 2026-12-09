@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Wok Making-of</title>
+<meta name="claude:search" content="A case study website about how a one-page Chinese restaurant site, The Wok, was built with an AI coding agent. It shows a spinning top-down dinner table, the prompt and follow-ups for each section, the process, a performance table, pseudocode for the interactive parts and the food image prompts. Crimson, sun yellow and cream, with heavy wide headings and condensed poster type; a portfolio making-of page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a portfolio making-of, confident and warm like the restaurant itself
+   IDEA the restaurant's own printed menu and order ticket: crimson cover, cream pages, yellow price marks
+   PICTURE the hero table from above, 8 plates in a ring, turning one dish at a time to the reader
+   COLOUR crimson #b3122e dominant, sun yellow #ffc21a accent, cream #fbf1dc support, white pages
+   TYPE Archivo Expanded 800 for headings, Anton for dish and section names, Archivo for text
+   LAYOUT laptop: title and facts left, table right on a crimson field; phone: title, table, facts */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#170709);--ink:light-dark(#1d0a0c,#f8ecd6);--soft:light-dark(#5b3a3c,#d8c2b4);--cream:light-dark(#fbf1dc,#241012);--line:light-dark(#ead9bf,#3c1c1f);--red:#b3122e;--deep:light-dark(#8d0b22,#5e0715);--sun:#ffc21a;--card:light-dark(#fff,#1e0b0d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;font-stretch:125%;font-weight:800;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h2{font-size:clamp(30px,4.4vw,48px);margin-bottom:14px}
+h3{font-size:19px;letter-spacing:-.01em}
+p{margin:0 0 12px}
+a{color:inherit}
+.poster{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.01em;line-height:1}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:17px;color:var(--soft);max-width:64ch}
+nav{position:relative;z-index:5;background:var(--red);color:#fff7e8;padding:10px max(5vw,16px);display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+nav .logo{font-family:Anton,Impact,sans-serif;font-size:24px;text-decoration:none;margin-right:auto}
+nav .logo span{color:var(--sun)}
+nav .links{display:flex;gap:4px 16px;flex-wrap:wrap}
+nav .links a{text-decoration:none;font-weight:600;font-size:15px;padding:8px 0;border-bottom:2px solid transparent}
+nav .links a:hover,nav .links a:focus-visible{border-color:var(--sun);outline:none}
+@media(min-width:900px){nav{position:sticky;top:0}}
+.hero{background:var(--red);color:#fff7e8;padding-top:clamp(20px,3vw,40px)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(34px,4.2vw,54px);color:#fff7e8}
+.hero h1 .poster{display:block;font-size:1.5em;color:var(--sun);letter-spacing:0;font-stretch:100%}
+.hero .lead{color:#ffe3d3;margin-top:18px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#ffffff33;border:1px solid #ffffff33;border-radius:14px;overflow:hidden;margin-top:24px}
+.facts div{background:var(--deep);padding:14px 16px}
+.facts b{display:block;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:26px;color:var(--sun);line-height:1.1}
+.facts span{font-size:14px;color:#ffe3d3}
+.table-box{position:relative}
+.fig{position:relative;aspect-ratio:1;max-width:560px;margin:0 auto;width:100%}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none;cursor:grab}
+#ring{transition:transform .9s cubic-bezier(.65,.05,.25,1);transform-origin:250px 250px}
+.up{transition:transform .9s cubic-bezier(.65,.05,.25,1);transform-box:fill-box;transform-origin:center}
+.dragging #ring,.dragging .up{transition:none}
+.halo{opacity:0;transition:opacity .4s}
+.on .halo{opacity:1}
+.dish-bar{display:flex;align-items:center;gap:14px;margin-top:6px;justify-content:center;flex-wrap:wrap}
+.dish-bar .name{font-family:Anton,Impact,sans-serif;font-size:clamp(28px,3.6vw,40px);color:var(--sun);min-width:9ch;text-align:center;line-height:1.1}
+.dish-bar small{display:block;font-family:Archivo,sans-serif;font-size:14px;color:#ffe3d3;text-align:center}
+.round{width:48px;height:48px;border-radius:50%;border:2px solid #fff7e8;background:transparent;color:#fff7e8;font-size:22px;cursor:pointer;display:grid;place-items:center}
+.round:hover{background:var(--sun);border-color:var(--sun);color:var(--red)}
+.round:focus-visible,button:focus-visible,.tab:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.note{font-size:13px;color:#ffd6c6;text-align:center;margin-top:8px}
+@media(max-width:820px){.hero .wrap{grid-template-columns:minmax(0,1fr);gap:18px}.hero .text{display:contents}.hero h1{order:1}.hero .lead{order:2;margin-top:0}.table-box{order:3}.facts{order:4;margin-top:4px}.fig{max-width:420px}}
+@media(max-width:600px){nav .links{gap:2px 14px}nav .links a{padding:4px 0;font-size:14px}.facts b{font-size:21px}}
+.secs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:28px}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.sec.wide{grid-column:1/-1;background:var(--cream)}
+.sec header{display:flex;align-items:baseline;gap:14px}
+.sec .num{font-family:Anton,Impact,sans-serif;font-size:40px;color:var(--red);line-height:.9}
+.sec .ttl{font-family:Anton,Impact,sans-serif;font-size:28px;line-height:1.05}
+.sec .what{color:var(--soft);font-size:15px;margin:0}
+.prompt{margin:0;padding:14px 16px;background:var(--cream);border-left:4px solid var(--red);border-radius:4px 12px 12px 4px;font-size:15.5px}
+.sec.wide .prompt{background:var(--card)}
+.fu{font-size:14px;margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.fu li{padding-left:22px;position:relative}
+.fu li::before{content:"↳";position:absolute;left:0;color:var(--red);font-weight:800}
+.fu .fix{display:block;color:var(--soft);font-size:13.5px;margin-top:2px}
+.lbl{font-size:13px;font-weight:700;color:var(--red)}
+@media(max-width:760px){.secs{grid-template-columns:minmax(0,1fr)}}
+.cream{background:var(--cream)}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 32px;margin-top:28px}
+.step h3{margin-bottom:8px;padding-top:12px;border-top:3px solid var(--red)}
+.step ul{margin:0;padding-left:18px}
+.step li{margin-bottom:6px}
+@media(max-width:900px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.steps{grid-template-columns:minmax(0,1fr)}}
+.motion{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:22px}
+.motion div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.motion b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:24px;display:block;color:var(--red);margin-bottom:6px}
+@media(max-width:900px){.motion{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.motion{grid-template-columns:minmax(0,1fr)}}
+.perf{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(24px,4vw,56px);align-items:start;margin-top:24px}
+.fps{background:var(--red);color:#fff7e8;border-radius:20px;padding:24px}
+.fps h3{color:#fff7e8;margin-bottom:6px}
+.fps p{color:#ffe3d3;font-size:15px}
+.fps .row{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:10px;align-items:center;margin:14px 0}
+.fps .row span{font-size:14px;font-weight:700}
+.track{position:relative;height:34px;background:#ffffff22;border-radius:8px}
+.range{position:absolute;top:0;bottom:0;border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:Anton,Impact,sans-serif;font-size:18px;white-space:nowrap}
+.range.before{background:#ffffff55;color:#fff}
+.range.after{background:var(--sun);color:var(--red)}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:#ffd6c6;margin-left:calc(5.5em + 10px)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--soft);font-weight:700;padding:8px 10px;border-bottom:2px solid var(--ink)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{font-weight:600;width:45%}
+.not{margin-top:16px;padding:14px 16px;border-radius:12px;background:var(--cream);font-size:15px}
+@media(max-width:820px){.perf{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0;width:auto}.stack td::before{content:attr(data-l);display:block;font-size:12px;font-weight:700;color:var(--red)}}
+.code{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:20px;margin-top:24px}
+.tabs{display:flex;flex-direction:column;gap:4px}
+.tab{font:600 15px Archivo,sans-serif;text-align:left;padding:11px 14px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer;min-height:44px}
+.tab:hover{border-color:var(--line)}
+.tab[aria-selected=true]{background:var(--red);color:#fff7e8}
+.pane{background:#1d0a0c;color:#f8ecd6;border-radius:18px;padding:18px 20px;position:relative}
+.pane h3{color:var(--sun);font-family:Anton,Impact,sans-serif;font-weight:400;font-size:26px;font-stretch:100%;margin-bottom:10px;padding-right:90px}
+.pane pre{margin:0;overflow-x:auto;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4}
+.copy{position:absolute;top:16px;right:16px;font:700 14px Archivo,sans-serif;background:var(--sun);color:#1d0a0c;border:0;border-radius:999px;padding:0 16px;min-height:40px;cursor:pointer}
+@media(max-width:760px){.code{grid-template-columns:minmax(0,1fr)}.tabs{flex-direction:row;overflow-x:auto;padding-bottom:4px}.tab{flex:none}}
+.img{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);margin-top:24px}
+.rules{margin:0;padding-left:18px}
+.rules li{margin-bottom:8px}
+.shots{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.shots li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid #6b4a3a;background:#f3ede2;display:grid;place-items:center}
+.sw i{width:26px;height:26px;border-radius:50%;display:block}
+.shots b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:19px;display:block;line-height:1.2}
+.shots span{font-size:14.5px;color:var(--soft)}
+@media(max-width:820px){.img{grid-template-columns:minmax(0,1fr)}}
+footer{background:var(--red);color:#fff7e8}
+footer .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:end}
+footer h2{color:#fff7e8}
+footer h2 .poster{color:var(--sun);font-stretch:100%}
+footer p{color:#ffe3d3}
+footer .small{font-size:14px;margin-top:20px;border-top:1px solid #ffffff44;padding-top:14px}
+@media(max-width:760px){footer .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){#ring,.up{transition:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav>
+  <a class="logo" href="#top">The Wok <span>· making of</span></a>
+  <div class="links"><a href="#sections">Sections</a><a href="#process">Process</a><a href="#performance">Performance</a><a href="#pseudocode">Pseudocode</a><a href="#images">Images</a></div>
+</nav>
+
+<header class="hero band" id="top">
+  <div class="wrap">
+    <div class="text">
+      <h1>How we built <span class="poster">The Wok</span> Chinese kitchen by the sea</h1>
+      <p class="lead">A one-page restaurant website: a dinner table you can spin, a menu book whose pages turn as you scroll, a cocktail reel, a build-your-own-table pre-order and a one-screen booking form. This page shows how it was made: the prompts, the process, the performance work and the logic behind every moving part.</p>
+      <div class="facts">
+        <div><b>HTML · CSS · JS</b><span>Static one-page site. No framework, no build step.</span></div>
+        <div><b>Claude Code</b><span>Built by an AI coding agent, short prompts and screenshots, section by section.</span></div>
+        <div><b>10 images, 1 chat</b><span>Food flat-lays made in one image-model chat so they share one light and one set of plates.</span></div>
+        <div><b>3 kitchen clips</b><span>Wok fire, steam station and line cooks, each with a poster frame.</span></div>
+      </div>
+    </div>
+    <div class="table-box">
+      <div class="fig" id="fig"><svg id="tbl" viewBox="0 0 500 500" role="img" aria-label="Top-down dinner table with eight dishes in a ring"></svg></div>
+      <div class="dish-bar">
+        <button class="round" id="prev" aria-label="Previous dish">←</button>
+        <div><div class="name" id="dname">Xiao long bao</div><small id="dnote">Truffle soup dumplings in a bamboo steamer</small></div>
+        <button class="round" id="next" aria-label="Next dish">→</button>
+      </div>
+      <p class="note">A sketch of the hero idea: arrows, arrow keys or a drag turn the table.</p>
+    </div>
+  </div>
+</header>
+
+<section class="band" id="sections">
+  <div class="wrap">
+    <h2>Eleven sections, each from one short prompt</h2>
+    <p class="lead">Every section began as a short, specific prompt, usually with a reference screenshot attached. Most of the quality came from the two to four "fix this" rounds after the first build, so the useful follow-ups are listed too, with the cause and the fix.</p>
+    <div class="secs" id="secs"></div>
+  </div>
+</section>
+
+<section class="band cream" id="process">
+  <div class="wrap">
+    <h2>The process: content first, then screenshots</h2>
+    <div class="steps">
+      <div class="step"><h3>Start from content, not layout</h3><p>Every dish, price, cocktail, bar night, opening hour and offer lives in one data file, and sections read from it. The owner can change a price without touching any layout. The same dish data feeds the hero table, the "Set your own table" list, the menu book and the pre-order total.</p></div>
+      <div class="step"><h3>One section at a time, with screenshots</h3><p>Each section was built from a short prompt. Then we looked at a real screenshot on a laptop and a phone and sent a "fix this" prompt. Most sections took 2–4 rounds. Reference screenshots from other sites ("the explanation should come like this") were the fastest way to describe an interaction.</p></div>
+      <div class="step"><h3>Images that belong together</h3><ul><li><b>Food flat-lays:</b> all 10 images (8 dishes, the linen and an ingredient sheet) were made in one chat with fixed rules: top-down camera, light from top-left, the same stoneware, transparent background. Each dish ships small for the first paint, then large once decoded.</li><li><b>Venue and bar photos:</b> the restaurant's own, converted to WebP and sized for where they appear.</li><li><b>Video:</b> three short kitchen clips, each with a poster image so the frame is never empty.</li></ul></div>
+      <div class="step"><h3>Mobile is its own design</h3><ul><li>The dining strips stack and open as you scroll; a tap wins over the scroll.</li><li>The menu book shows one page width with larger text, and the next section slides up into the space under it.</li><li>The booking card becomes one screen with the photo as a short cover.</li><li>The bar-night cards open their details on tap.</li></ul></div>
+      <div class="step"><h3>Checks before each hand-off</h3><ul><li>Screenshot at 1600×900 (laptop) and 390×844 (phone) after every change.</li><li>Tap tests on the touch profile for strips, cards and the booking flow.</li><li>A load-and-scroll run that lists the biggest downloads, so nothing heavy slips in.</li></ul></div>
+      <div class="step"><h3>Measure, then fix</h3><p>A headless browser measured bytes per section and frame rate while scrolling, on a laptop profile and a slowed-down phone profile (slow 4G, 4× slower CPU). Every fix in the performance table came from those numbers.</p></div>
+    </div>
+    <h2 style="margin-top:56px">Motion without a 3D engine</h2>
+    <p class="lead">Everything moves with CSS transforms driven by small scripts.</p>
+    <div class="motion">
+      <div><b>Hero table</b>A rotated circle with counter-rotated dishes, so every plate stays upright.</div>
+      <div><b>Menu book</b>A stack of page leaves with 3D rotateY flips, driven by scroll position.</div>
+      <div><b>Cocktail reel</b>A pinned section where vertical scroll becomes horizontal movement.</div>
+      <div><b>Jelly ribbons</b>SVG text on a wavy path that ripples and reacts to the mouse.</div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="performance">
+  <div class="wrap">
+    <h2>Smooth scrolling on phones, with photos at full quality</h2>
+    <p class="lead">The brief was "all photos and videos stay high quality, but the site has to be fast". Here's what the measurements found and how each problem was fixed.</p>
+    <div class="perf">
+      <div class="fps">
+        <h3>Same-section scroll test</h3>
+        <p>Removing one hidden animated ribbon that redrew its shadow every frame.</p>
+        <div class="row"><span>Before</span><div class="track"><div class="range before" style="left:31.7%;width:40%">19–43 fps</div></div></div>
+        <div class="row"><span>After</span><div class="track"><div class="range after" style="left:80%;width:10%">48–54</div></div></div>
+        <div class="axis"><span>0</span><span>30</span><span>60 fps</span></div>
+      </div>
+      <div>
+        <div class="tw"><table class="stack"><thead><tr><th>Problem found</th><th>Fix</th></tr></thead><tbody id="perfrows"></tbody></table></div>
+        <p class="not"><b>What we did not do:</b> squeeze the photos harder. They were already near the limit, and more compression would have shown.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band cream" id="pseudocode">
+  <div class="wrap">
+    <h2>How the interactive parts work</h2>
+    <p class="lead">Plain-language pseudocode. It's not the real code (that stays private), but it shows the logic.</p>
+    <div class="code">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="pane" role="tabpanel" id="pane"><h3 id="ptitle"></h3><button class="copy" id="copy">Copy</button><pre><code id="pcode"></code></pre></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="images">
+  <div class="wrap">
+    <h2>Ten flat-lays from one chat</h2>
+    <p class="lead">All ten images were made in one image-model chat, so the light, plates and colour match. Each is placed separately in code. The opening prompt asked for image 1, then the next each time it was told "next".</p>
+    <div class="img">
+      <div>
+        <h3 style="margin-bottom:12px">Rules for every image</h3>
+        <ul class="rules">
+          <li>Camera exactly straight down from above (90° top-down flat lay). No perspective, no tilt, no angle.</li>
+          <li>Soft warm daylight from the top-left, soft short shadow toward the bottom-right. Same light in every image.</li>
+          <li>High-end editorial food photography, photorealistic, rich natural colours, very sharp, appetising.</li>
+          <li>Tableware: round, handmade matte off-white speckled stoneware with a thin dark-brown rim, the same set in every image.</li>
+          <li>Images 2–10: transparent background (PNG with alpha). Only the object and its own soft shadow. No tablecloth, hands, text, logos, or chopsticks crossing the edge.</li>
+          <li>Dishes: plate or bowl perfectly round, centred, filling about 90% of a 1024×1024 square.</li>
+          <li>If a transparent background isn't possible, use a perfectly flat solid pure black background instead.</li>
+        </ul>
+      </div>
+      <ul class="shots" id="shots"></ul>
+    </div>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <div>
+      <h2>Short prompts, real screenshots, <span class="poster">many small fixes</span></h2>
+      <p>That's the whole method. The source code of The Wok is private; this case study shares the prompts, process and pseudocode.</p>
+    </div>
+    <div>
+      <p>Read the same material as Markdown: README, PROMPTS, HOW-WE-MADE and PSEUDOCODE.</p>
+      <p class="small">Restaurant name and content are the client's. Shared as a portfolio case study.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+{
+const dishes=[
+ ["Xiao long bao","Truffle soup dumplings in a bamboo steamer","xlb"],
+ ["Red oil wontons","Sichuan chilli oil, black vinegar, peanuts","won"],
+ ["Kung pao prawns","Tiger prawns, dried chillies, cashews","kp"],
+ ["Fire-tossed greens","Baby pak choi, golden garlic","gr"],
+ ["Cantonese roast duck","Lacquered skin, plum sauce","duck"],
+ ["Dan dan noodles","Chilli-sesame sauce, crispy chicken","dd"],
+ ["Prawn fried rice","Wok-smoky jasmine rice, XO sauce","fr"],
+ ["Mango pomelo sago","Mango cream, sago pearls, pomelo","mg"]];
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const food=k=>{let s='';seed=k.length*977+3;
+ if(k=='xlb'){s+='<circle r="44" fill="#c9a064"/><circle r="38" fill="#8fae5a"/>';for(let i=0;i<6;i++){const a=i*60*Math.PI/180,x=Math.cos(a)*21,y=Math.sin(a)*21;s+=`<circle cx="${x}" cy="${y}" r="12" fill="#f4ede0" stroke="#d8ccb6"/><circle cx="${x}" cy="${y}" r="3" fill="#2a2420"/>`}s+='<circle r="11" fill="#f4ede0" stroke="#d8ccb6"/>'}
+ if(k=='won'){s+='<circle r="40" fill="#c2281a"/><circle r="40" fill="url(#gloss)"/>';for(let i=0;i<8;i++){const a=i*45*Math.PI/180;s+=`<ellipse cx="${Math.cos(a)*24}" cy="${Math.sin(a)*24}" rx="11" ry="8" transform="rotate(${i*45} ${Math.cos(a)*24} ${Math.sin(a)*24})" fill="#f2e2c4"/>`}for(let i=0;i<14;i++)s+=`<circle cx="${(rnd()-.5)*60}" cy="${(rnd()-.5)*60}" r="1.8" fill="#4f9a3c"/>`}
+ if(k=='kp'){s+='<circle r="38" fill="#5a2414"/>';for(let i=0;i<7;i++){const x=(rnd()-.5)*44,y=(rnd()-.5)*44;s+=`<path d="M${x-9} ${y}a9 9 0 0 1 18 0" fill="none" stroke="#f08a4b" stroke-width="7" stroke-linecap="round"/>`}for(let i=0;i<6;i++)s+=`<ellipse cx="${(rnd()-.5)*54}" cy="${(rnd()-.5)*54}" rx="7" ry="2.6" transform="rotate(${rnd()*180})" fill="#b80f12"/>`;for(let i=0;i<5;i++)s+=`<ellipse cx="${(rnd()-.5)*50}" cy="${(rnd()-.5)*50}" rx="5" ry="3.4" fill="#e4c080"/>`}
+ if(k=='gr'){for(let i=0;i<9;i++){const a=rnd()*360;s+=`<ellipse cx="${(rnd()-.5)*30}" cy="${(rnd()-.5)*30}" rx="26" ry="10" transform="rotate(${a})" fill="${i%2?'#3f7f2c':'#6aa84a'}"/>`}for(let i=0;i<10;i++)s+=`<circle cx="${(rnd()-.5)*56}" cy="${(rnd()-.5)*56}" r="2.6" fill="#e8b84a"/>`}
+ if(k=='duck'){for(let i=0;i<9;i++)s+=`<rect x="-6" y="-38" width="12" height="26" rx="5" fill="${i%2?'#7a2c12':'#93391a'}" transform="rotate(${-80+i*20})"/>`;s+='<circle r="13" fill="#5d1f2a"/><circle r="9" fill="#7c2a38"/>';for(let i=0;i<4;i++)s+=`<rect x="${-14+i*7}" y="16" width="4" height="18" rx="2" fill="${i%2?'#9cc46a':'#e8f0cf'}"/>`}
+ if(k=='dd'){s+='<circle r="44" fill="#b5301c"/>';for(let i=0;i<7;i++)s+=`<path d="M${-30+rnd()*10} ${-20+i*7}q15 -9 30 0t30 0" fill="none" stroke="#f1d37c" stroke-width="3"/>`;s+='<circle cx="-6" cy="-8" r="13" fill="#7a4a2a"/><ellipse cx="22" cy="14" rx="15" ry="7" fill="#4f9a3c" transform="rotate(30 22 14)"/>'}
+ if(k=='fr'){for(let i=0;i<70;i++){const a=rnd()*6.283,r=Math.sqrt(rnd())*40;s+=`<ellipse cx="${Math.cos(a)*r}" cy="${Math.sin(a)*r}" rx="3" ry="1.6" transform="rotate(${rnd()*180} ${Math.cos(a)*r} ${Math.sin(a)*r})" fill="${rnd()>.85?'#f6d34a':'#e9c477'}"/>`}for(let i=0;i<5;i++){const x=(rnd()-.5)*44,y=(rnd()-.5)*44;s+=`<path d="M${x-7} ${y}a7 7 0 0 1 14 0" fill="none" stroke="#f29b84" stroke-width="5" stroke-linecap="round"/>`}s+='<circle r="9" fill="#7a2a14"/>'}
+ if(k=='mg'){s+='<circle r="40" fill="#ffb21f"/>';for(let i=0;i<30;i++)s+=`<circle cx="${(rnd()-.5)*64}" cy="${(rnd()-.5)*64}" r="2.4" fill="#fff6dc" opacity=".9"/>`;for(let i=0;i<6;i++)s+=`<rect x="${(rnd()-.5)*44}" y="${(rnd()-.5)*44}" width="9" height="9" rx="2" fill="#f28c00"/>`;s+='<ellipse cx="6" cy="-4" rx="8" ry="4" fill="#3d8a3a" transform="rotate(-30 6 -4)"/>'}
+ return s};
+const R=168;let weave='';for(let i=0;i<20;i++)weave+=`<path d="M0 ${i} H20" stroke="#e2d3b3" stroke-width=".5"/><path d="M${i} 0 V20" stroke="#ece0c6" stroke-width=".5"/>`;
+let svg=`<defs><pattern id="lin" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#f3e7cc"/>${weave}</pattern><radialGradient id="lit" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></radialGradient><radialGradient id="gloss" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".25"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="plate" cx=".38" cy=".32"><stop offset="0" stop-color="#fbf8f1"/><stop offset="1" stop-color="#e4dccd"/></radialGradient></defs>
+<ellipse cx="262" cy="266" rx="238" ry="238" fill="#5e0715" opacity=".55"/>
+<circle cx="250" cy="250" r="236" fill="url(#lin)"/><circle cx="250" cy="250" r="236" fill="url(#lit)"/>
+<g id="ring">`;
+dishes.forEach((d,i)=>{const a=(90+i*45)*Math.PI/180,x=250+Math.cos(a)*R,y=250+Math.sin(a)*R;
+ let speck='';seed=i*31+5;for(let j=0;j<14;j++){const t=rnd()*6.283,r=40+rnd()*12;speck+=`<circle cx="${Math.cos(t)*r}" cy="${Math.sin(t)*r}" r=".9" fill="#8a7462"/>`}
+ svg+=`<g class="dish" data-i="${i}" transform="translate(${x} ${y})"><g class="up"><circle class="halo" r="66" fill="none" stroke="#ffc21a" stroke-width="5"/><ellipse cx="7" cy="8" rx="58" ry="58" fill="#3b1a12" opacity=".22"/><circle r="58" fill="url(#plate)" stroke="#5a3a2a" stroke-width="2.5"/>${speck}<g>${food(d[2])}</g></g></g>`});
+svg+=`</g><circle cx="250" cy="250" r="46" fill="#b3122e"/><text x="250" y="258" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="24" fill="#ffc21a">WOK</text>`;
+const tbl=document.getElementById('tbl');tbl.innerHTML=svg;
+const ring=document.getElementById('ring'),ups=[...tbl.querySelectorAll('.up')],ds=[...tbl.querySelectorAll('.dish')];
+let cur=0,rot=0,timer=null;
+const paint=()=>{ring.style.transform=`rotate(${rot}deg)`;ups.forEach(u=>u.style.transform=`rotate(${-rot}deg)`)};
+const go=i=>{const n=dishes.length,next=((i%n)+n)%n;let delta=-(i-cur)*45;rot+=delta;cur=next;paint();ds.forEach((d,j)=>d.classList.toggle('on',j==cur));document.getElementById('dname').textContent=dishes[cur][0];document.getElementById('dnote').textContent=dishes[cur][1]};
+const stop=()=>{clearInterval(timer);timer=null};
+document.getElementById('prev').onclick=()=>{stop();go(cur-1)};
+document.getElementById('next').onclick=()=>{stop();go(cur+1)};
+tbl.tabIndex=0;tbl.addEventListener('keydown',e=>{if(e.key=='ArrowLeft'){stop();go(cur-1);e.preventDefault()}if(e.key=='ArrowRight'){stop();go(cur+1);e.preventDefault()}});
+let drag=null;const fig=document.getElementById('fig');
+const ang=e=>{const b=tbl.getBoundingClientRect();return Math.atan2(e.clientY-b.top-b.height/2,e.clientX-b.left-b.width/2)*180/Math.PI};
+tbl.addEventListener('pointerdown',e=>{stop();drag={a:ang(e),r:rot};fig.classList.add('dragging');tbl.setPointerCapture(e.pointerId)});
+tbl.addEventListener('pointermove',e=>{if(!drag)return;let d=ang(e)-drag.a;if(d>180)d-=360;if(d<-180)d+=360;rot=drag.r+d;drag.a=ang(e);drag.r=rot;paint()});
+const end=()=>{if(!drag)return;drag=null;fig.classList.remove('dragging');const steps=Math.round(rot/45);rot=steps*45;cur=((-steps%8)+8)%8;go(cur)};
+tbl.addEventListener('pointerup',end);tbl.addEventListener('pointercancel',end);
+go(0);
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)timer=setInterval(()=>go(cur+1),3800);
+
+const secs=[
+ ["0","Brief","The first message, before any section existed.","Build a one-page website for \"The Wok – Chinese kitchen by the sea\", a premium Chinese restaurant with a cocktail bar on the beach. Colours: deep crimson, sun yellow, cream, white. Fonts: a wide heavy sans for headings (Archivo Expanded), a condensed poster font for dish and cocktail names (Anton). Plain HTML, CSS and JS only, no framework. Everything has to look very realistic and premium, load fast, and work perfectly on phones. Keep all content (dishes, prices, nights, hours) in one data file so I can edit it.",[],1],
+ ["1","Hero: rotating table","A round table seen from above. The table turns to each signature dish, with its name, price and a \"view the dish\" button.","The first screen is a round dinner table seen straight from above, on a cream linen cloth. Put 8 dishes in a ring. The table rotates so one dish at a time faces the reader, with its name in big condensed letters on the left, the price, and a \"View the dish\" button. Arrows and a drag both rotate it. When a dish is opened, small loose ingredients (chilli, star anise, garlic, lime) fly out around it. Use my transparent dish PNGs. No 3D engine, just CSS transforms.",[["The dish photos look soft on a big screen. Load a small version first and swap in the big one after it's decoded."],["Add an \"Open now · until 23:30\" pill that reads the real opening hours."]]],
+ ["2","Set your own table","Tap dishes to place them on the table. A live ticket adds up the total, and the order carries into the booking form as a pre-order.","New section \"Set your own table\". White background, 16:9. Big round table on the left, a one-column dish list on the right with tabs (To start, From the wok, From the roast, Noodles & rice, Something sweet). Tapping + puts the dish on the table with a little drop animation and a ×2 badge if added twice. A sticky \"Your table\" ticket shows the items and a live total in ₹. \"Order with my booking\" scrolls to the booking form and carries the order along.",[]],
+ ["3","Kitchen","A full-width kitchen video with the brand line, then combo cards.","Kitchen section: full-width looping video of the wok station, dark overlay, headline \"Clean flavours, fierce fire, honest ingredients\", a \"See the menu\" button. Under it, 4 combo cards with photo, tag (Chef's pick, Signature, Date night, Group), rating, old price crossed out and the saving.",[]],
+ ["4","Dining at The Wok","Expanding photo strips. Hover on a laptop; on a phone, tap, and scrolling also opens them one after another.","\"Dining at The Wok\": a row of tall photo strips (roast duck, dim sum, wok station, hand-pulled noodles, oolong service, Sichuan pantry, dumpling bar, the bar, long tables). One is open wide with its name; the others are thin with vertical labels. Hover opens on laptop. On mobile stack them vertically.",[["On mobile, when I tap a strip it should open that one, but it jumps back to another one.","Cause: scroll-driven opening overrode the tap. Fix: after a tap, scroll-opening stays off until you scroll about a third of a screen."]]],
+ ["5","Cocktail reel","A pinned section. Vertical scroll moves the cards sideways, they wobble with the scroll speed, and a jelly ribbon of cocktail names stays with the section.","Cocktail section: huge headline \"Wildly / Seriously / Deliciously\" typing and deleting the first word, then \"DELICIOUS.\" Below, 8 cocktail cards with big orange numbers 01–08. Pin the section and turn vertical scroll into horizontal movement of the cards; the cards tilt a little with the scroll speed. A progress bar \"01 / 08\" at the bottom.",[["The jelly ribbon with cocktail names should stay with this section on laptop and mobile."]]],
+ ["6","Offers","A promo slider: dim sum brunch feast, happy hour, and more.","A promo slider in a rounded card: \"Hand-folded dim sum brunch feast, Saturday & Sunday, save 30%\", \"Happy hour\", etc. Dish photo on the right, arrows, dots.",[]],
+ ["7","The menu book","A 3D menu whose pages turn as you scroll, with chapter chips: Cover, Dim Sum, From the Wok, Roast, Noodles & Rice, Bar & Tea, Tasting.","Make the menu a real book. Section \"The Menu – Open the book\". A closed leather cover with the logo; scroll and the cover opens; keep scrolling and pages turn one by one like paper (slight bend, shadow on the turning page). Left page is a full photo with the chapter name, right page is the dish list with Chinese characters, veg/non-veg marks and dotted leaders to the price. Chapter chips under the book jump to a spread. On phones show one page width and bigger text.",[["On mobile there's empty space under the book. Remove it and bring the next section up."],["On laptop and mobile the menu text must be sharp and clear.","Cause: pages lying flat still had a tiny 3D depth, which scales the text under perspective. Fix: flat pages go to exactly zero depth and only the top page of each pile is drawn."]]],
+ ["8","Fire & Steam","Two kitchen stations in one frame. A drag handle wipes between the fire video and the steam video.","Two stations, one frame: the fire video on one side and the steam video on the other, with a round drag handle to wipe between them (it sweeps gently by itself until touched). Labels \"02 Fire – wok hei at 400°\" and \"03 Steam – bamboo, slow & soft\". Big outlined marquee text \"Fire & Steam · Wok Hei · Dim Sum\" behind. Add a \"Book a reservation\" button and a small \"Pick your seat in 3D\" card.",[]],
+ ["9","Every night has a mood","An auto-scrolling strip of bar nights. Hover or tap a card and it lifts, and its details open underneath.","Crimson rounded section \"At the bar this week – Every night has a mood.\" An endless auto-scrolling strip of tilted photo cards, each with a day pill and the night's name (Sunset Sessions, Neon Fridays, Ladies Night, Live Sets…). Pause on hover.",[["With a screenshot of a reference site: the explanation should come like this: card = photo + white title bar with a round arrow; the active card lifts and opens a details panel underneath (Category / value, then the description)."]]],
+ ["10","Booking","A one-screen booking card with a live ticket that fills in as you choose.","One-screen booking card: \"Book a table.\" Date chips (today plus the next days, closed days greyed out), time chips, seat zones with photos (Bar counter, Terrace, Lounge, Sunset deck), guests stepper, name, phone. \"Request my table\" and \"Book in 3D view\". On laptop a rotating photo panel with a live ticket that fills in as you choose.",[["On mobile it's too congested. Make it next level with an image.","Phones now get the rotating photo as a short cover with the title sitting on it."]]],
+ ["11","Performance pass","The last prompt: make it fast without losing quality.","Now optimise load time. Everything should be smooth on mobile, laptop and all devices. All photos and videos stay high quality, but the site has to be fast.",[["See the performance section below for what was measured and fixed."]]]];
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('secs').innerHTML=secs.map(([n,t,w,p,f,wide])=>`<article class="sec${wide?' wide':''}"><header><span class="num">${n}</span><span class="ttl">${esc(t)}</span></header><p class="what">${esc(w)}</p><span class="lbl">Prompt</span><blockquote class="prompt">${esc(p)}</blockquote>${f.length?`<span class="lbl">Follow-ups</span><ul class="fu">${f.map(([q,x])=>`<li>${esc(q)}${x?`<span class="fix">${esc(x)}</span>`:''}</li>`).join('')}</ul>`:''}</article>`).join('');
+
+const perf=[["A 3.5 MB kitchen video downloaded on page open (phones)","Videos load only when scrolled near, play only while visible, and pause off-screen"],["Full-size videos on phones","A separate 540p phone version of each clip (35–55% smaller); laptops keep full quality"],["A hidden animated ribbon under the bottom ticker redrew its shadow every frame","Removed. Same-section scroll test went from 19–43 fps to a steady 48–54 fps"],["Scroll scripts re-measured the page layout every frame (reel, nav, book, parallax)","Positions measured once and re-measured only when the page size changes; loops skip frames where nothing moved"],["Embers drew a canvas blur on every particle","One pre-blurred glow sprite, drawn many times"],["Two unused font families were downloaded","Removed; the remaining fonts load in one request"],["Menu text looked soft","Pages lying flat use exactly zero 3D depth; the book snaps to whole pixels"]];
+document.getElementById('perfrows').innerHTML=perf.map(([a,b])=>`<tr><td data-l="Problem found">${esc(a)}</td><td data-l="Fix">${esc(b)}</td></tr>`).join('');
+
+const code=[
+["Hero: rotating table",`dishes = DATA.signatureDishes            // 8 dishes
+place each dish on a circle at angle i * 360/8
+current = 0
+
+function goTo(i):
+    current = wrap(i, 0..7)
+    table.rotation = -current * 45deg    // bring dish i to the front
+    each dish.rotation = +table.rotation // dishes stay upright
+    show name, price, description of dishes[current]
+
+arrows      -> goTo(current ± 1)
+drag        -> rotate with the pointer; on release snap to the nearest dish
+"View dish" -> zoom the plate, fly ingredient sprites out around it
+
+image loading:
+    show small dish image first
+    load the big one in the background; swap it in only after it has decoded`],
+["Set your own table",`order = {}                              // dishId -> quantity
+on "+" for dish d:
+    order[d] += 1
+    drop the dish onto the next free spot on the table (small fall + bounce)
+    if order[d] > 1: show "×n" badge on that plate
+    update ticket: list lines, total = Σ price * qty
+on "Order with my booking":
+    save order summary
+    scroll to booking form; show "Pre-order · ₹total · items…" line there`],
+["Menu book",`leaves = all page sheets (front + back face each)
+section height = viewport * (1 + pages * 0.8)        // room to scroll
+measure section top/height once; re-measure on resize
+
+every animation frame (only while the section is near the screen):
+    target = (scrollY - sectionTop) / (sectionHeight - viewport) mapped to 0..pages
+    p = p + (target - p) * 0.09                      // smooth follow
+    if p and the hover peek haven't changed: skip the frame
+    for each leaf i:
+        t = ease(clamp((p - i - 0.1) / 0.8, 0, 1))  // 0 = right side, 1 = turned
+        if t is exactly 0 or 1:
+            lay it flat with NO depth (keeps the text pixel-sharp)
+            draw it only if it is the top page of its pile
+        else:
+            lift = sin(pi * t)
+            rotateY(-180 * t), raise by lift, small bend, darken while lifted
+    centre the book: closed cover centred, open spread centred (rounded to whole px)
+
+chapter chip click -> smooth-scroll to that spread's scroll position
+phones: when the pin ends, pull the next section up into the empty space below the book`],
+["Cocktail reel",`reel height = viewport + (trackWidth - viewport) + extra hold
+cache reelTop, reelSpan (re-measure when the page size changes)
+
+every frame:
+    if the reel is off screen and settled: do nothing
+    p = clamp((scrollY - reelTop - hold) / (reelSpan - 2*hold), 0, 1)
+    x = x + (-p * maxX - x) * 0.1                    // eased
+    track.translateX(x)
+    wobble = (target - x) * small factor             // cards tilt with speed
+    update progress bar and "0n / 08" only when p changed`],
+["Jelly ribbon",`centre line = chain of points with a slow sine sway
+text flows along the path and scrolls sideways at a constant speed
+the mouse pulls nearby points and pushes them apart as it crosses
+runs only while the ribbon is on screen`],
+["Dining strips",`open(strip): mark it open, others closed
+laptop: hover -> open
+phone:
+    on scroll: open the strip under 55% of the screen height
+    on tap: open it and remember scrollY
+        ignore scroll-opening until the user has scrolled ~1/3 screen further`],
+["Bar nights",`items = 4 weekly nights + extra bar photos with captions
+render the list twice side by side; CSS animates translateX(-50%) forever (seamless loop)
+card = photo + day pill | white bar: title + round arrow | hidden details panel
+hover (laptop) or tap (phone):
+    straighten + lift the card, fill the arrow red
+    open details panel (When: day, description)
+    pause the strip while a card is open`],
+["Lazy videos",`for each video with data-src:
+    when within 600px of the screen:
+        src = (small screen or data-saver) ? phone version : full version
+    when ≥15% visible: play
+    when not visible: pause`],
+["Booking card",`days  = today + next N days; closed days disabled (from opening hours)
+times = slots for the chosen day
+zones = Bar counter / Terrace / Lounge / Sunset deck (photo chips)
+guests stepper 1..20, name, phone
+every change -> update the live ticket (date, time, guests, seat)
+submit -> validate -> stamp "Requested" on the ticket`]];
+const tabs=document.getElementById('tabs'),pcode=document.getElementById('pcode'),ptitle=document.getElementById('ptitle'),copy=document.getElementById('copy');
+let sel=0;
+tabs.innerHTML=code.map((c,i)=>`<button class="tab" role="tab" id="tab${i}" aria-selected="${i==0}">${esc(c[0])}</button>`).join('');
+const show=i=>{sel=i;[...tabs.children].forEach((b,j)=>b.setAttribute('aria-selected',j==i));ptitle.textContent=code[i][0];pcode.textContent=code[i][1];copy.textContent='Copy'};
+tabs.addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)show([...tabs.children].indexOf(b))});
+tabs.addEventListener('keydown',e=>{if(e.key=='ArrowDown'||e.key=='ArrowRight'){show((sel+1)%code.length);tabs.children[sel].focus();e.preventDefault()}if(e.key=='ArrowUp'||e.key=='ArrowLeft'){show((sel+code.length-1)%code.length);tabs.children[sel].focus();e.preventDefault()}});
+copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(code[sel][1]);copy.textContent='Copied'}catch(err){copy.textContent='Select and copy'}});
+show(0);
+
+const shots=[["linen","#f3e7cc","A seamless tileable texture of cream woven linen: flat, evenly lit, fine visible weave, no folds or vignette."],["dish-xlb","#c9a064","Round bamboo steamer, lid off, lined with a cabbage leaf, 6 xiao long bao with fine pleats and a shaving of black truffle on each."],["dish-wontons","#c2281a","Shallow bowl of 8 silky red oil wontons in glossy Sichuan chilli oil and black vinegar, crushed peanuts, sesame, spring onion."],["dish-kungpao","#5a2414","Kung pao prawns: glossy tiger prawns, dried red chillies, roasted cashews, spring onion, Sichuan peppercorns, dark shiny sauce."],["dish-greens","#4f8f35","Fire-tossed baby pak choi, wok-charred edges, golden fried garlic, a few dried chillies."],["dish-duck","#7a2c12","Sliced Cantonese roast duck, mahogany lacquered skin fanned in an arc, plum sauce, cucumber and spring-onion batons."],["dish-dandan","#b5301c","Deep bowl of dan dan noodles in red chilli-sesame sauce, crispy minced chicken, peanuts, spring onion, 2 bok choy leaves, not yet mixed."],["dish-friedrice","#e9c477","Prawn wok fried rice: smoky golden jasmine rice, egg, pink prawns, spring onion, a spoon of XO sauce on top."],["dish-mango","#ffb21f","Mango pomelo sago: bright mango cream, sago pearls, mango cubes, pomelo bits, a small mint leaf."],["props","#b80f12","14 small loose ingredients in a 4×4 grid, none touching: chillies, star anise, garlic, lime, ginger, spring onion, coriander, bok choy, Sichuan peppercorns, cashews, lychee, mint, mango cubes."]];
+document.getElementById('shots').innerHTML=shots.map(([n,c,d],i)=>`<li><span class="sw"${i==0?' style="border-color:#d9c9a8;border-radius:8px"':''}><i style="background:${c}${i==0?';border-radius:4px':''}"></i></span><div><b>${i+1}. ${esc(n)}</b><span>${esc(d)}</span></div></li>`).join('');
+}
+</script>
+</body>
+</html>
