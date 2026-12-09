@@ -3,3 +3,4 @@ data/
 backups/
 *.db
 *.db-*
+the-wok/*.zip
