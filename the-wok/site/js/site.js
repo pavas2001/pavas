@@ -149,12 +149,13 @@ function addItem(key, item, n) {
   const renderTicket = () => {
     const lines = [...order.entries()];
     const n = lines.reduce((s, [, v]) => s + v.qty, 0), tot = lines.reduce((s, [, v]) => s + v.qty * v.price, 0);
-    $('#tCount').textContent = n + (n === 1 ? ' dish' : ' dishes');
+    $('#tCount').textContent = n + (n === 1 ? ' item' : ' items'); $('#tClear').hidden = !n;
     $('#tTotal').textContent = inr(tot);
     $('#tOrder').disabled = !n;
     $('#tLines').innerHTML = n ? lines.map(([k, v]) => `<li><span>${esc(v.name)}</span><span class="qty"><button data-k="${esc(k)}" data-d="-1" aria-label="One less">−</button>${v.qty}<button data-k="${esc(k)}" data-d="1" aria-label="One more">+</button></span><span class="lp">${inr(v.qty * v.price)}</span></li>`).join('') : '<li class="muted">No dishes yet</li>';
   };
   $('#tLines').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) addItem(b.dataset.k, order.get(b.dataset.k), +b.dataset.d); });
+  $('#tClear').onclick = () => { [...order.keys()].forEach(k => order.delete(k)); changed(); toast('Table cleared'); };
   orderListeners.push(renderList, renderTable, renderTicket);
   ['kungpao', 'chicken', 'xlb'].forEach(k => { const d = D.dishes[k]; order.set(k, { name: d.name, price: d.price, kind: d.img, qty: k === 'kungpao' ? 2 : 1 }); });
   changed();
@@ -163,7 +164,7 @@ function addItem(key, item, n) {
 
 /* ---------- 3. kitchen: embers + combos ---------- */
 {
-  $('#combos').innerHTML = D.combos.map((c, i) => `<article class="combo"><div class="c-img">${pic(c.img)}<span class="c-tag">${esc(c.tag)}</span><span class="c-rate">★ ${c.rating}</span></div><div class="c-body"><h3>${esc(c.name)}</h3><p>${esc(c.items)}</p><div class="c-price"><s>${inr(c.old)}</s><b>${inr(c.price)}</b><em>Save ${inr(c.old - c.price)}</em></div><button class="btn" data-c="${i}">Add to booking</button></div></article>`).join('');
+  $('#combos').innerHTML = D.combos.map((c, i) => `<article class="combo"><div class="c-img">${pic(c.img)}<span class="c-tag">${esc(c.tag)}</span><span class="c-cat">${esc(c.cat)}</span><span class="c-rate">${c.rating.toFixed(1)} ★<i>${esc(c.reviews)}</i></span></div><div class="c-body"><h3>${esc(c.name)}</h3><p>${esc(c.items)}</p><div class="c-price"><s>${inr(c.old)}</s><b>${inr(c.price)}</b><em>Save ${inr(c.old - c.price)}</em></div><button class="btn" data-c="${i}">Add to booking</button></div></article>`).join('');
   $('#combos').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = D.combos[+b.dataset.c]; addItem('combo' + b.dataset.c, { name: c.name, price: c.price }, 1); window.__preorder = true; changed(); toast(c.name + ' added to your booking'); });
   const cv = $('#embers'), ctx = cv.getContext('2d');
   const sprite = document.createElement('canvas'); sprite.width = sprite.height = 64;
@@ -217,10 +218,13 @@ function addItem(key, item, n) {
   const chips = ['Cover', ...ch.map(c => c.name)];
   $('#bookChips').innerHTML = chips.map((c, i) => `<button data-s="${i}">${esc(c)}</button>`).join('');
   const chipEls = [...$('#bookChips').children];
+  const goChip = s => scrollTo({ top: top + (clamp(s, 0, chips.length - 1) + .12) / L * span, behavior: reduce ? 'auto' : 'smooth' });
+  const curChip = () => Math.max(0, chipEls.findIndex(c => c.classList.contains('on')));
+  $('#bPrev').onclick = () => goChip(curChip() - 1); $('#bNext').onclick = () => goChip(curChip() + 1);
   let top = 0, span = 1, p = 0, target = 0, lastP = -1;
   const measure = () => { sec.style.height = innerHeight * (1 + L * .8) + 'px'; top = sec.getBoundingClientRect().top + scrollY; span = sec.offsetHeight - innerHeight; lastP = -1; };
   measure(); addEventListener('resize', measure); addEventListener('load', measure);
-  $('#bookChips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const s = +b.dataset.s; scrollTo({ top: top + (s + .12) / L * span, behavior: reduce ? 'auto' : 'smooth' }); });
+  $('#bookChips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; goChip(+b.dataset.s); });
   const draw = () => {
     const pw = wrap.offsetWidth / (isPhone() ? 1 : 2);
     let first = -1, last = -1;
@@ -359,7 +363,7 @@ function addItem(key, item, n) {
 /* ---------- 8. offers ---------- */
 {
   const tr = $('#oTrack');
-  tr.innerHTML = D.offers.map(o => `<article class="o-slide"><div><small>${esc(o.kicker)}</small><h3>${esc(o.title)}</h3><p>${esc(o.text)}</p><a class="btn sun" href="#book">${esc(o.cta)} <b>→</b></a></div><div class="o-art">${plate(o.img)}${o.badge ? `<span class="badge"><small>Up to</small><b>${esc(o.badge)}</b><small>${o.badge.includes('%') ? 'off' : 'cocktails'}</small></span>` : ''}</div></article>`).join('');
+  tr.innerHTML = D.offers.map(o => `<article class="o-slide"><span class="o-logo"><b>${esc(D.name)}</b><small>Chinese kitchen</small></span><div><small>${esc(o.kicker)}</small><h3>${esc(o.title)}</h3><p>${esc(o.text)}</p><a class="btn sun" href="#book">${esc(o.cta)} <b>→</b></a></div><div class="o-art">${plate(o.img)}${o.badge ? `<span class="badge"><small>Up to</small><b>${esc(o.badge)}</b><small>${o.badge.includes('%') ? 'off' : 'cocktails'}</small></span>` : ''}</div></article>`).join('');
   $('#oDots').innerHTML = D.offers.map((o, i) => `<button aria-label="Offer ${i + 1}"></button>`).join('');
   const dots = [...$('#oDots').children];
   const idx = () => Math.round(tr.scrollLeft / tr.clientWidth);

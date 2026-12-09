@@ -58,10 +58,10 @@ window.DATA = {
   ],
 
   combos: [
-    { tag: "Chef's pick", name: "Dim Sum Party Box", items: "4 baskets · 2 teas · for 2", img: "d-dimsum", rating: 4.9, old: 2180, price: 1690 },
-    { tag: "Signature", name: "Noodle Bar for Two", items: "2 noodle soups · rolls · 2 teas", img: "d-prawnnoodle", rating: 4.8, old: 2290, price: 1790 },
-    { tag: "Date night", name: "Wok & Spritz for Two", items: "2 wok mains · noodles · 2 spritz", img: "d-kungpao", rating: 4.8, old: 2690, price: 2190 },
-    { tag: "Group", name: "Sunset Table for Six", items: "Sharing menu for 6 · terrace seating", img: "t-long", rating: 5.0, old: 8900, price: 6990 }
+    { tag: "Chef's pick", name: "Dim Sum Party Box", items: "4 baskets · 2 teas · for 2", img: "d-dimsum", cat: "Steamer", reviews: "3.8K", rating: 4.9, old: 2180, price: 1690 },
+    { tag: "Signature", name: "Noodle Bar for Two", items: "2 noodle soups · rolls · 2 teas", img: "d-prawnnoodle", cat: "Noodles", reviews: "2.1K", rating: 4.8, old: 2290, price: 1790 },
+    { tag: "Date night", name: "Wok & Spritz for Two", items: "2 wok mains · noodles · 2 spritz", img: "d-kungpao", cat: "Wok", reviews: "1.6K", rating: 4.8, old: 2690, price: 2190 },
+    { tag: "Group", name: "Sunset Table for Six", items: "Sharing menu for 6 · terrace seating", img: "t-long", cat: "Sharing", reviews: "940", rating: 5.0, old: 8900, price: 6990 }
   ],
 
   dining: [
@@ -81,6 +81,8 @@ window.DATA = {
       items: [["Truffle Xiao Long Bao", "小笼包", 595, 0], ["Pork & Ginger Dumplings", "饺子", 495, 0], ["Crystal Prawn Har Gow", "虾饺", 545, 0], ["Jade Spinach Dumplings", "翡翠饺", 425, 1], ["Rainbow Rice Paper Rolls", "米纸卷", 395, 1], ["Golden Pot Stickers", "锅贴", 445, 0]] },
     { name: "From the Wok", cn: "镬气", note: "Seared hard over a roaring flame", img: "d-kungpao",
       items: [["Chilli Garlic Prawn Noodles", "蒜蓉虾面", 795, 0], ["Orange Peel Chicken", "陈皮鸡", 695, 0], ["Sichuan Chilli Broth", "麻辣汤", 745, 0], ["Glass Noodle Stir-Fry", "炒粉丝", 545, 1], ["Mapo Tofu", "麻婆豆腐", 525, 1], ["Garlic Greens", "蒜蓉青菜", 445, 1]] },
+    { name: "Roast", cn: "烧味", note: "Hung, lacquered and roasted over lychee wood", img: "w-chef",
+      items: [["Lacquered Roast Duck, half", "烧鸭", 1450, 0], ["Char Siu Pork", "叉烧", 795, 0], ["Crispy Pork Belly", "烧肉", 745, 0], ["Soy Poached Chicken", "豉油鸡", 695, 0], ["Roast Duck Fried Rice", "鸭肉炒饭", 625, 0], ["Glazed King Oyster Mushroom", "烧杏鲍菇", 545, 1]] },
     { name: "Noodles & Rice", cn: "面饭", note: "Pulled, wok-tossed and steamed to order", img: "t-noodles",
       items: [["Hakka Noodles", "客家炒面", 445, 1], ["Sesame Chilli Noodles", "麻酱面", 475, 1], ["Wok Fried Rice", "炒饭", 495, 1], ["Prawn Fried Rice", "虾仁炒饭", 575, 0], ["Beef Ho Fun", "干炒牛河", 695, 0], ["Steamed Jasmine Rice", "白饭", 195, 1]] },
     { name: "Soups", cn: "汤面", note: "Broths simmered overnight", img: "d-ramen",

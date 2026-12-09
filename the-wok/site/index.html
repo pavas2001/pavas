@@ -28,7 +28,7 @@
 <!-- 1. Hero: rotating table -->
 <section class="hero" id="home">
   <div class="hero-copy">
-    <p class="eyebrow">Jade Tide · Chinese kitchen by the sea</p>
+    <p class="eyebrow"><i class="cn-mark">镬气</i>Jade Tide · Chinese kitchen by the sea</p>
     <p class="open" id="open"><i></i><span>Open now</span></p>
     <p class="count"><b id="hIdx">01</b> / 08 · Today's table</p>
     <h1 class="dish-name" id="hName">Truffle <em>Xiao Long Bao</em></h1>
@@ -38,7 +38,7 @@
     <p class="hint">Drag the table or use the arrows</p>
   </div>
   <div class="table-stage" id="tStage">
-    <div class="table" id="table"><svg class="ring-text" viewBox="0 0 100 100" aria-hidden="true"><path id="ringP" d="M50 50m-19 0a19 19 0 1 1 38 0a19 19 0 1 1 -38 0" fill="none"/><text><textPath href="#ringP">BY THE SEA ✦ WOK HEI ✦ DIM SUM ✦ BY THE SEA ✦ WOK HEI ✦</textPath></text></svg></div>
+    <div class="table" id="table"><svg class="ring-text" viewBox="0 0 100 100" aria-hidden="true"><path id="ringP" d="M50 50m-19 0a19 19 0 1 1 38 0a19 19 0 1 1 -38 0" fill="none"/><text><textPath href="#ringP">FIRE &amp; SMOKE ✦ JADE TIDE ✦ BY THE SEA ✦ FIRE &amp; SMOKE ✦ WOK HEI ✦</textPath></text></svg></div>
     <div class="props" id="props"></div>
   </div>
   <div class="ticker" aria-hidden="true"><div class="ticker-in" id="ticker"></div></div>
@@ -55,7 +55,7 @@
       <ul class="blist" id="bList"></ul>
     </div>
     <aside class="ticket" id="ticket">
-      <div class="t-head"><small>Your order</small><b>Your table</b><span id="tCount">0 dishes</span></div>
+      <div class="t-head"><small id="tCount">0 items</small><b>Your table</b><button type="button" class="t-clear" id="tClear" hidden>Clear table</button></div>
       <ul class="t-lines" id="tLines"><li class="muted">No dishes yet</li></ul>
       <div class="t-total"><span>Total</span><b id="tTotal">₹0</b></div>
       <button class="btn sun wide" id="tOrder" disabled>Order with my booking <b>→</b></button>
@@ -74,6 +74,7 @@
       <h2 class="h-poster light">Clean flavours, fierce fire, <span>honest</span> ingredients</h2>
       <p>No shortcuts. Stocks simmered overnight, noodles pulled to order, and a wok station that runs at full flame from noon to close.</p>
       <a class="btn outline" href="#menu">See the menu →</a>
+      <p class="k-live"><b>01</b> Full flame · live from the line</p>
     </div>
   </div>
   <div class="combos" id="combos"></div>
@@ -94,7 +95,7 @@
     <h2 class="h-poster center">Open the <span>book</span></h2>
     <div class="cn-bg" aria-hidden="true">菜单</div>
     <div class="book-wrap"><div class="book" id="book"></div></div>
-    <div class="chips" id="bookChips"></div>
+    <div class="chip-row"><button class="round red" id="bPrev" aria-label="Previous chapter">←</button><div class="chips" id="bookChips"></div><button class="round red" id="bNext" aria-label="Next chapter">→</button></div>
   </div>
 </section>
 
