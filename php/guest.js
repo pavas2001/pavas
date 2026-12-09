@@ -20,6 +20,11 @@
   const count = () => [...S.cart.values()].reduce((a, b) => a + b, 0);
   const subtotal = () => [...S.cart].reduce((s, [id, q]) => s + (item(id)?.price || 0) * q, 0);
   const ICON = {
+    pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+    bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+    dine: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 3.5-3 7h3v11"/></svg>',
+    ig: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>',
     cart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 3h3.2l2.6 11.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.4-1.1L21 7H6.6L6 4.6A2 2 0 0 0 4.1 3H2z"/><circle cx="9.5" cy="19.5" r="1.7"/><circle cx="17.5" cy="19.5" r="1.7"/></svg>',
   };
@@ -79,16 +84,16 @@
     const initials = c.cafe.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
     document.title = `${c.cafe.name} — Menu`;
     $('#app').innerHTML = `
-      <header class="bar"><div class="wrap"><div class="name">${esc(c.cafe.name)}</div>
+      <header class="bar"><div class="wrap"><div class="mini">${c.cafe.logo ? `<img src="${esc(c.cafe.logo)}" alt="">` : esc(initials)}</div>
+        <div class="name"><b>${esc(c.cafe.name)}</b><small>${c.table.kind === 'counter' ? 'Takeaway · pickup at counter' : `Table ${esc(c.table.label)} · Dine-in`}</small></div>
         <button class="round" data-act="search" aria-label="Search the menu">${ICON.search}</button>
         <button class="round" data-act="cart" aria-label="View cart">${ICON.cart}<span class="count" id="count" hidden></span></button></div></header>
-      <section class="wrap hero">
-        <h1 class="title">${esc(p.title || 'Menu')}</h1>
+      <section class="wrap hero"><div class="hero-card">
         <div class="logo-card">${c.cafe.logo ? `<img src="${esc(c.cafe.logo)}" alt="${esc(c.cafe.name)} logo">` : `<span class="initials">${esc(initials)}</span>`}</div>
-        ${p.instagram ? `<div class="ig">Instagram: ${esc(p.instagram)}</div>` : ''}
-        <h2 class="welcome">🍽️ ${esc((p.welcome || 'Welcome to {cafe}').replace('{cafe}', c.cafe.name))}</h2>
+        <div class="title">${esc(p.title || 'Menu')}</div>
+        <h1 class="welcome">${esc((p.welcome || 'Welcome to {cafe}').replace('{cafe}', c.cafe.name))}</h1>
         ${p.tagline ? `<p class="tagline">${esc(p.tagline)}</p>` : ''}
-        <div class="chips"><span>${c.table.kind === 'counter' ? 'Takeaway' : `Table ${esc(c.table.label)}`}</span>${c.table.floor && c.table.kind !== 'counter' ? `<span>${esc(c.table.floor)}</span>` : ''}<span>${c.table.kind === 'counter' ? 'Pickup at counter' : 'Dine-in'}</span></div>
+        <div class="chips"><span>${c.table.kind === 'counter' ? ICON.bag + 'Takeaway' : ICON.pin + `Table ${esc(c.table.label)}`}</span>${c.table.floor && c.table.kind !== 'counter' ? `<span>${esc(c.table.floor)}</span>` : ''}<span>${c.table.kind === 'counter' ? 'Pickup at counter' : ICON.dine + 'Dine-in'}</span>${p.instagram ? `<a class="ig" href="https://instagram.com/${esc(String(p.instagram).replace(/^@/, '').replace(/[^\w.]/g, ''))}" target="_blank" rel="noopener">${ICON.ig}${esc(p.instagram)}</a>` : ''}</div></div>
         ${!c.ordering.enabled ? `<div class="loc bad" style="width:100%"><div class="t"><b>Ordering here is not available</b>${esc(c.ordering.why)} You can still browse the menu.</div></div>` : ''}
         ${c.ordering.prepay && c.ordering.enabled ? '<div class="loc idle" style="width:100%"><div class="t"><b>Takeaway is paid online</b>Pay by UPI when you place the order. No cash on delivery.</div></div>' : ''}
         <div id="loc" style="width:100%"></div><div id="mine" style="width:100%"></div>
@@ -108,25 +113,38 @@
   }
   function drawMenu() {
     const q = S.q.trim().toLowerCase();
-    const items = S.ctx.items.filter(i => !q || i.name.toLowerCase().includes(q) || i.desc.toLowerCase().includes(q));
-    const cats = [...new Set(S.ctx.items.map(i => i.cat))];
-    $('#main').innerHTML = `<div class="sticky"><div class="search" id="sbox" ${S.q || S.searchOpen ? '' : 'hidden'}><input id="q" type="search" placeholder="Search the menu" value="${esc(S.q)}" aria-label="Search the menu"></div>
-      <nav class="cats" id="gcats">${cats.map((c, i) => `<button data-cat="${i}">${esc(c)}</button>`).join('')}</nav></div>
-      ${cats.map((c, i) => { const list = items.filter(x => x.cat === c); return list.length ? `<section class="sec" id="cat${i}"><h2>${esc(c)}</h2>${list.map(row).join('')}</section>` : ''; }).join('') || `<p class="empty">${S.ctx.items.length ? 'No dishes match your search.' : 'The menu is being prepared. Please ask the staff.'}</p>`}`;
-    slide($('#gcats'));
+    const items = S.ctx.items.filter(i => (!q || i.name.toLowerCase().includes(q) || i.desc.toLowerCase().includes(q)) && (!S.veg || i.diet === 'veg'));
+    const cats = [...new Set(S.ctx.items.map(i => i.cat))], keep = $('#gcats')?.scrollLeft || 0, hasVeg = S.ctx.items.some(i => i.diet !== 'veg');
+    $('#main').innerHTML = `<div class="sticky"><div class="search" id="sbox" ${S.q || S.searchOpen ? '' : 'hidden'}>${ICON.search}<input id="q" type="search" placeholder="Search dishes…" value="${esc(S.q)}" aria-label="Search the menu"></div>
+      <div class="catrow"><nav class="cats" id="gcats">${cats.map((c, i) => { const k = items.filter(x => x.cat === c).length; return k ? `<button data-cat="${i}" class="${S.cat === i ? 'on' : ''}">${esc(c)}<i>${k}</i></button>` : ''; }).join('')}</nav>
+      ${hasVeg ? `<button class="vegsw ${S.veg ? 'on' : ''}" data-act="veg" aria-pressed="${!!S.veg}"><span class="diet veg"></span>Veg</button>` : ''}</div></div>
+      ${cats.map((c, i) => { const list = items.filter(x => x.cat === c); return list.length ? `<section class="sec" id="cat${i}" data-sec="${i}"><h2>${esc(c)}<span>${list.length} item${list.length > 1 ? 's' : ''}</span></h2><div class="list">${list.map(row).join('')}</div></section>` : ''; }).join('') || `<p class="empty">${S.ctx.items.length ? (S.veg ? 'No veg dishes match.' : 'No dishes match your search.') : 'The menu is being prepared. Please ask the staff.'}</p>`}
+      <p class="foot">Prices ${S.ctx.gst && S.ctx.gst.on !== false ? (S.ctx.gst.mode === 'inclusive' ? 'include' : 'are before') + ' GST' : 'are final'} · Powered by <b>PIXBN Plus</b></p>`;
+    $('#gcats').scrollLeft = keep;
+    slide($('#gcats')); spy();
     $('#q')?.addEventListener('input', e => { S.q = e.target.value; const pos = e.target.selectionStart; drawMenu(); const i = $('#q'); i.focus(); i.setSelectionRange(pos, pos); });
     drawCartBar();
   }
+  // highlight the category being read, and keep its chip in view
+  let spyObs = null;
+  function spy() {
+    if (!('IntersectionObserver' in window)) return; spyObs?.disconnect();
+    spyObs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) setCat(Number(e.target.dataset.sec)); }, { rootMargin: '-150px 0px -60% 0px' });
+    document.querySelectorAll('.sec').forEach(s => spyObs.observe(s));
+  }
+  function setCat(i) { if (S.cat === i) return; S.cat = i; const bar = $('#gcats'); if (!bar) return;
+    bar.querySelectorAll('button').forEach(b => { const on = Number(b.dataset.cat) === i; b.classList.toggle('on', on); if (on) bar.scrollTo({ left: b.offsetLeft - bar.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' }); }); }
   function row(i) {
     const n = S.cart.get(i.id) || 0;
     const ctl = i.sold_out ? '<button class="add" disabled>SOLD OUT</button>' : n ? `<span class="step"><button data-dec="${i.id}" aria-label="Remove one">−</button><span>${n}</span><button data-inc="${i.id}" aria-label="Add one">+</button></span>` : `<button class="add" data-inc="${i.id}">ADD</button>`;
-    return `<article class="item ${i.sold_out ? 'soldout' : ''}"><div class="info"><div class="nm"><span class="diet ${esc(i.diet)}"></span>${esc(i.name)}</div>
+    return `<article class="item ${i.sold_out ? 'soldout' : ''} ${n ? 'in' : ''}"><div class="info"><div class="nm"><span class="diet ${esc(i.diet)}" title="${i.diet === 'veg' ? 'Veg' : i.diet === 'egg' ? 'Contains egg' : 'Non-veg'}"></span><span>${esc(i.name)}</span></div>
       <div class="pr">${money(i.price)}</div>${i.desc ? `<div class="ds">${esc(i.desc)}</div>` : ''}</div>
       <div class="pic"><div class="ph">${i.photo ? `<img src="${esc(i.photo)}" alt="" loading="lazy" data-art="${i.id}">` : PBArt.svg(i)}</div><div class="ctl">${ctl}</div></div></article>`;
   }
   function drawCartBar() {
     const n = count(); const c = $('#count'); c.hidden = !n; c.textContent = n;
-    $('#cartbar').innerHTML = n ? `<button class="btn primary lg" data-act="cart"><span>${n} item${n > 1 ? 's' : ''} · ${money(subtotal())}</span><span>View cart →</span></button>` : '';
+    $('#cartbar').innerHTML = n ? `<button class="btn primary lg" data-act="cart"><span class="cb-l"><span class="cb-n">${n}</span><span><b>${money(subtotal())}</b><small>${n} item${n > 1 ? 's' : ''} added</small></span></span><span class="cb-r">View cart ${ICON.cart}</span></button>` : '';
+    if (n !== S.lastN) { const b = $('#cartbar .btn'); if (b && S.lastN != null && n > S.lastN) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } S.lastN = n; }
   }
   // GST per dish (or off for the whole shop), same rules as the bill
   // takeaway (counter QR) orders carry the café's parcel charge, per order or per item
@@ -142,7 +160,7 @@
     if (!count()) { toast('Your cart is empty. Tap ADD on any dish.'); return; }
     const bg = document.createElement('div'); bg.className = 'sheet-bg';
     const counter = S.ctx.table.kind === 'counter';
-    bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="row"><h2>Your order</h2><button class="btn" data-x>Close</button></div><div id="lines"></div>
+    bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div class="row"><h2>Your order</h2><button class="round sm" data-x aria-label="Close">${ICON.x}</button></div><div id="lines"></div>
       ${counter ? `<label>Your name (for pickup)<input id="cn" maxlength="80" autocomplete="name" value="${esc(ls.get('pbg.name', ''))}"></label>` : ''}
       <label>Phone (optional): for your bill on WhatsApp &amp; loyalty points<input id="ph" type="tel" inputmode="tel" maxlength="14" autocomplete="tel" value="${esc(ls.get('pbg.phone', ''))}"></label>
       <label>Note for the kitchen<input id="note" maxlength="200" placeholder="e.g. less spicy, no onion"></label>
@@ -219,8 +237,9 @@
     const inc = e.target.closest('[data-inc]'), dec = e.target.closest('[data-dec]'), cat = e.target.closest('[data-cat]'), act = e.target.closest('[data-act]')?.dataset.act, rq = e.target.closest('[data-req]');
     if (inc) change(Number(inc.dataset.inc), 1);
     if (dec) change(Number(dec.dataset.dec), -1);
-    if (cat) { document.querySelectorAll('.cats button').forEach(b => b.classList.toggle('on', b === cat)); document.getElementById('cat' + cat.dataset.cat)?.scrollIntoView({ behavior: 'smooth' }); }
+    if (cat) { setCat(Number(cat.dataset.cat)); document.getElementById('cat' + cat.dataset.cat)?.scrollIntoView({ behavior: 'smooth' }); }
     if (act === 'cart') openCart();
+    if (act === 'veg') { S.veg = !S.veg; S.cat = null; drawMenu(); }
     if (act === 'loc') checkLocation();
     if (act === 'search') { S.searchOpen = true; const b = $('#sbox'); b.hidden = false; $('#q').focus(); b.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     if (rq) {
