@@ -1,0 +1,68 @@
+{
+  "_note": "Edit names/prices here, then run: python3 menu/laberry/build_menu.py  (x, y, w are in page units: page = 1000 x 1414)",
+  "pages": [
+    {
+      "file": "03_tea_coffee",
+      "icon": "tea",
+      "sections": [
+        {"title": "Tea", "x": 150, "y": 170, "w": 370, "items": [["Normal", "15"], ["Jaggery", "30"], ["Honey", "40"], ["Caramel", "50"], ["Chocolate", "50"]]},
+        {"title": "Black Tea Pot", "x": 540, "y": 520, "w": 330, "items": [["Normal Pot", "15"], ["Lemon", "25"], ["Mint", "25"], ["Green", "30"], ["Cinnamon", "30"], ["Arabic Tea", "40"]]},
+        {"title": "Coffee", "x": 140, "y": 860, "w": 380, "items": [["Magic Dust", "20"], ["SP", "40"], ["Cinnamon", "40"], ["Gold", "60"], ["Chocolate", "50"], ["Caramel", "50"], ["Latte Coffee", "60"]]}
+      ],
+      "art": [["mug", 690, 300, 1.0], ["teacup", 300, 620, 1.0], ["coffee", 720, 1040, 1.0]]
+    },
+    {
+      "file": "04_juice_shakes",
+      "icon": "juice",
+      "sections": [
+        {"title": "Fresh Juice", "x": 530, "y": 150, "w": 340, "items": [["Orange", "90"], ["Grape", "80"], ["Pineapple", "90"], ["Watermelon", "80"], ["Apple Pure", "120"], ["Anar Pure", "140"]]},
+        {"title": "Fresh Fruit Shake", "x": 130, "y": 440, "w": 360, "items": [["Apple", "90"], ["Anar (Seasonal)", "90"], ["Mango", "80"], ["Chikku", "70"], ["Pappaya", "70"], ["Kiwi", "110"], ["Tender", "90"], ["Avocado", "90"]]},
+        {"title": "Special Shake", "x": 530, "y": 790, "w": 340, "items": [["Oreo E", "80"], ["Vanila", "80"], ["Pista", "80"], ["Strawberry", "80"], ["Butterscotch", "80"], ["Cold Coffee", "90"], ["Boost on Rock", "90"], ["Mud Coffee", "110"], ["Choco Banana", "110"], ["Belgium Chocolate", "120"], ["Ferraro", "130"], ["Tender SP", "140"], ["Sharja SP", "80"]]}
+      ],
+      "art": [["juice", 300, 270, 1.0], ["shakes", 700, 610, 1.0], ["freak", 300, 1080, 1.0]]
+    },
+    {
+      "file": "05_dryfruits_falooda_desserts",
+      "icon": "sundae",
+      "sections": [
+        {"title": "Dry Fruits", "x": 140, "y": 160, "w": 370, "items": [["Almond", "120"], ["Peanut", "90"], ["Fig", "120"], ["Dates", "110"], ["Pista", "140"]]},
+        {"title": "Mixed Dry Fruits", "x": 140, "y": 440, "w": 370, "items": [["Cashew & Almond", "140"], ["Kiwi, Cashew & Almond", "140"], ["Laberry Mix", "130"]]},
+        {"title": "Falooda", "x": 540, "y": 610, "w": 330, "items": [["Royal Vanila", "120"], ["Mango", "180"], ["Chocolate Belgium", "180"], ["Strawberry", "140"], ["Spanish Con", "180"], ["Tender", "190"], ["Dry Fruits", "220"], ["Pista Volcano", "140"], ["Laberry Blast", "199"]]},
+        {"title": "Desserts", "x": 140, "y": 980, "w": 370, "items": [["Laberry Plater Avil Milk", "120"], ["Avil Milk", "70"], ["Berry Dry Fruits", "140"], ["Dreamer", "120"], ["Rich Fruits", "140"], ["Family Plater", "190"]]}
+      ],
+      "art": [["sundae", 710, 390, 1.0], ["falooda", 320, 790, 1.0], ["icecream", 710, 1150, 1.0]]
+    },
+    {
+      "file": "06_bobba_frappe_mojito",
+      "icon": "mojito",
+      "sections": [
+        {"title": "Bobba Live", "x": 530, "y": 160, "w": 340, "items": [["Chocolate", "130"], ["Coffee", "120"], ["Strawberry", "130"], ["Mango", "120"], ["Mocca", "140"], ["Classic", "100"]]},
+        {"title": "Frappe", "x": 130, "y": 470, "w": 370, "items": [["Caramel", "100"], ["Coffee", "100"], ["Chocolate", "120"], ["Mango", "120"], ["Mocha", "130"], ["Irish Coffee", "130"], ["Laberry", "140"]]},
+        {"title": "Mojito", "x": 540, "y": 840, "w": 330, "items": [["Verjine mojito", "80"], ["Blue Caraco", "80"], ["Strawberry", "90"], ["Mango", "110"], ["Green Apple", "120"], ["Laberry", "140"], ["Spicy Mexican", "120"], ["Kiwi", "130"], ["Pineapple", "90"]]}
+      ],
+      "art": [["boba", 300, 270, 1.0], ["frappe", 710, 640, 1.0], ["mojito", 300, 1060, 1.0]]
+    },
+    {
+      "file": "07_starters_momos_loaded_burger",
+      "icon": "burger",
+      "sections": [
+        {"title": "Starters", "x": 140, "y": 150, "w": 370, "items": [["Salted Fries", "90"], ["Peri Peri Fries", "120"], ["Crabs", "160"], ["Tex Mex Wings", "140"], ["Loly pop", "140"], ["Pop corn", "140"], ["Onion Rings", "90"], ["Neggets", "120"]]},
+        {"title": "Momos", "x": 540, "y": 520, "w": 330, "items": [["Classic", "90"], ["Classic Fried", "120"], ["Tikka", "120"], ["Dynamite (5)", "160"], ["White Souse (5)", "140"], ["Shezwan", "150"], ["Plater", "140"]]},
+        {"title": "Loaded", "x": 140, "y": 830, "w": 370, "items": [["Loaded Fries Chicken", "150"], ["Loaded Grill", "180"], ["Loaded Beef", "220"], ["Loaded B.B.Q", "180"]]},
+        {"title": "Burger", "x": 540, "y": 1000, "w": 330, "items": [["Classic Chicken", "130"], ["Nashville Chicken", "160"], ["Veg Coleslaw", "100"], ["Hot Zinger", "140"], ["Peri peri Chicken", "160"], ["Classic Beef", "180"], ["Slider Burger", "299"], ["Smashed Beef", "180"]]}
+      ],
+      "art": [["fries", 720, 300, 1.0], ["momos", 320, 640, 1.0], ["loaded", 720, 895, 0.7], ["burger", 300, 1200, 0.88]]
+    },
+    {
+      "file": "08_wrap_sandwich_club_pizza",
+      "icon": "pizza",
+      "sections": [
+        {"title": "Wrap", "x": 140, "y": 160, "w": 380, "items": [["Chicken", "140"], ["Zinger Tortilla", "160"], ["Cheesy Chicken", "160"], ["Slider Wrap", "340"]]},
+        {"title": "Sandwich", "x": 560, "y": 420, "w": 320, "items": [["Classic", "70"], ["Veg", "50"], ["Egg Spanish", "60"]]},
+        {"title": "Club", "x": 140, "y": 640, "w": 380, "items": [["Zinger Club", "180"], ["Veg", "140"], ["Chicken Grilled", "160"], ["Laberry Club", "199"]]},
+        {"title": "Pizza", "x": 540, "y": 940, "w": 340, "items": [["Magnitta", "199"], ["Veg Fantancy", "260"], ["Classic Chicken", "299"], ["Chipottil", "340"], ["B.B.Q Chicken", "360"], ["Thinkrest  Laberry Crispy", "340"]]}
+      ],
+      "art": [["wrap", 720, 260, 1.0], ["sub", 330, 490, 1.0], ["sandwich", 720, 760, 1.0], ["pizza", 310, 1110, 1.0]]
+    }
+  ]
+}
