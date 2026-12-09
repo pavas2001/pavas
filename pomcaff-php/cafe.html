@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3123A">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<title>Café · PomCaff</title>
+</head>
+<body>
+<header class="nav" id="nav"></header>
+<section class="page-head">
+  <img id="c-photo" src="/img/cafe-interior.jpg" alt="">
+  <div class="wrap">
+    <div><div id="c-tags" style="display:flex;gap:6px;margin-bottom:10px"></div><h1 id="c-name">Loading…</h1><p id="c-about"></p><p id="c-where" style="color:var(--gold);font-weight:700"></p></div>
+    <div class="stats"><div class="stat"><b id="c-rating">–</b><span>Rating</span></div><div class="stat"><b id="c-count">0</b><span>Live offers</span></div></div>
+  </div>
+</section>
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">On the menu today</span><h2 class="big-title">Offers <em>here</em></h2></div>
+    <div class="grid" id="c-offers"></div>
+  </div>
+</section>
+<footer id="footer"></footer>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, esc, api, header, footer, offerCard, safeImg, TYPE_NAME } = PC;
+  header('cafes'); footer();
+  const id = new URLSearchParams(location.search).get('id');
+  try {
+    const { cafe, offers } = await api('/cafes/' + encodeURIComponent(id));
+    document.title = cafe.name + ' · PomCaff';
+    $('#c-photo').src = safeImg(cafe.photo);
+    $('#c-name').textContent = cafe.name;
+    $('#c-about').textContent = cafe.about;
+    $('#c-where').textContent = [cafe.address, cafe.area, cafe.city].filter(Boolean).join(', ');
+    $('#c-tags').innerHTML = (cafe.sample ? '<span class="pill pill-sample">Sample</span>' : '') + `<span class="pill pill-gold">${esc(TYPE_NAME[cafe.type])}</span>`;
+    $('#c-rating').textContent = cafe.rating ? Number(cafe.rating).toFixed(1) : 'New';
+    $('#c-count').textContent = offers.length;
+    $('#c-offers').innerHTML = offers.length ? offers.map(o => offerCard(o)).join('') : '<p class="empty">No live offers right now. Check back soon.</p>';
+  } catch (e) { $('#c-name').textContent = e.message; }
+})();
+</script>
+</body>
+</html>

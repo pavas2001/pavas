@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PomCaff — Brand kit</title>
+<meta name="claude:search" content="The PomCaff brand kit: the crimson badge logo and app icon, the three fonts (Anton, Archivo, Kalam), the colour palette and the main interface components such as pills, buttons and coupon tickets.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="brand.css">
+<style>
+  body { padding-bottom: 0; background: var(--paper); }
+  .kit-top { background: linear-gradient(90deg, #8A0D2C, #B3123A 50%, #8A0D2C); border-bottom: 3px solid var(--gold-2); }
+  .kit-top .wrap { display: flex; justify-content: space-between; align-items: center; height: 92px; }
+  .kit-top img { height: 64px; }
+  main { padding: 70px 0 100px; }
+  h2.k { font-family: var(--cond); font-weight: 400; text-transform: uppercase; font-size: 44px; color: var(--crimson); margin: 70px 0 20px; }
+  .grid3 { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 18px; }
+  .card { position: relative; border-radius: 26px; min-height: 260px; display: grid; place-items: center; padding: 30px; border: 1px solid var(--line); background: #fff; }
+  .card .cap { position: absolute; left: 20px; bottom: 14px; font-stretch: 125%; font-weight: 800; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; opacity: .65; }
+  .anat { margin-top: 18px; display: grid; grid-template-columns: 220px 1fr; gap: 30px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 26px; padding: 30px; }
+  .anat ol { padding-left: 20px; display: grid; gap: 8px; color: var(--muted); }
+  .anat b { color: var(--ink); }
+  .types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .type { background: #fff; border: 1px solid var(--line); border-radius: 26px; padding: 28px; }
+  .type .aa { font-size: 96px; line-height: 1; }
+  .type .nm { font-weight: 800; margin-top: 12px; }
+  .type .use { color: var(--muted); font-size: 14px; }
+  .type .gl { margin-top: 12px; font-size: 20px; word-break: break-word; }
+  .sw { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
+  .sw div { border-radius: 18px; overflow: hidden; background: #fff; border: 1px solid var(--line); }
+  .sw i { display: block; height: 100px; }
+  .sw p { padding: 10px 12px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+  .sw b { display: block; color: var(--ink); font-size: 14px; }
+  .comp { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 26px; padding: 28px; }
+  .comp.dark { background: linear-gradient(100deg, #4A1B0C, #6E2A14); }
+  @media (max-width: 900px) { .grid3, .types, .anat { grid-template-columns: minmax(0, 1fr); } .sw { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<header class="kit-top"><div class="wrap">
+  <a href="index.html"><img src="assets/logo-badge.svg" alt="PomCaff"></a>
+  <a class="btn btn-gold" href="index.html">Back to site <span class="arr">←</span></a>
+</div></header>
+
+<main class="wrap">
+  <span class="eyebrow rule" style="color:var(--crimson)">Brand kit</span>
+  <h1 class="big-title" style="margin-top:12px">PomCaff identity</h1>
+
+  <h2 class="k">Logo</h2>
+  <div class="grid3">
+    <div class="card"><img src="assets/logo-badge.svg" alt="PomCaff badge" style="width:340px"><span class="cap">Primary badge</span></div>
+    <div class="card" style="background:linear-gradient(100deg,#4A1B0C,#6E2A14)"><img src="assets/logo-badge.svg" alt="" style="width:250px"><span class="cap" style="color:#fff">On dark</span></div>
+    <div class="card" style="background:var(--gold)"><img src="assets/logo-icon.svg" alt="PomCaff app icon" style="width:140px"><span class="cap">App icon / favicon</span></div>
+  </div>
+  <div class="anat">
+    <img src="assets/logo-icon.svg" alt="" width="220" height="220">
+    <div>
+      <h3 class="cond" style="font-size:32px;color:var(--crimson);margin-bottom:10px">Badge anatomy</h3>
+      <ol>
+        <li><b>Crimson sign badge</b>: rounded shape, thick cream border, thin dark inner line.</li>
+        <li><b>Stacked name</b>: small “POM” over a big “CAFF”, tilted slightly.</li>
+        <li><b>Cup as the “O”</b>: an orange coffee cup with steam shaped like a <b>%</b> sign.</li>
+        <li><b>Sign lettering</b>: chunky cream letters with a deep-red drop shadow.</li>
+        <li><b>Keep clear</b>: leave space around the badge at least the height of “POM”. Don’t stretch or recolour it.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2 class="k">Typography</h2>
+  <div class="types">
+    <div class="type"><div class="aa" style="font-family:var(--cond)">Aa</div><div class="nm">Anton — Headlines</div><div class="use">Tall condensed capitals for titles, dish names and prices.</div><div class="gl" style="font-family:var(--cond)">ABCDEFGHIJKLM 0123456789 ₹%</div></div>
+    <div class="type"><div class="aa" style="font-weight:900;font-stretch:125%">Aa</div><div class="nm">Archivo — Body &amp; labels</div><div class="use">Body text at normal width. Labels, buttons and the ticker in wide 800 weight with spaced capitals.</div><div class="gl">Claim a code, save at the counter.</div></div>
+    <div class="type"><div class="aa script" style="color:var(--crimson)">Aa</div><div class="nm">Kalam — Handwritten accents</div><div class="use">Short warm notes only: “Weekend”, “Saturday &amp; Sunday”.</div><div class="gl script">Fresh from the oven</div></div>
+  </div>
+
+  <h2 class="k">Colour</h2>
+  <div class="sw">
+    <div><i style="background:#B3123A"></i><p><b>Crimson</b>#B3123A · brand, nav, titles</p></div>
+    <div><i style="background:#8E0E2E"></i><p><b>Crimson dark</b>#8E0E2E · gradients</p></div>
+    <div><i style="background:#5E0A1E"></i><p><b>Wine</b>#5E0A1E · footer, dark panels</p></div>
+    <div><i style="background:#6E2A14"></i><p><b>Ember</b>#6E2A14 · hero background</p></div>
+    <div><i style="background:#FFC20E"></i><p><b>Gold</b>#FFC20E · actions, highlights</p></div>
+    <div><i style="background:#F15A24"></i><p><b>Orange</b>#F15A24 · focus ring, ticker</p></div>
+    <div><i style="background:#E8D2B2"></i><p><b>Linen</b>#E8D2B2 · the table</p></div>
+    <div><i style="background:#1F8A4C"></i><p><b>Green</b>#1F8A4C · savings, verified</p></div>
+  </div>
+
+  <h2 class="k">Components</h2>
+  <div class="comp">
+    <a class="btn btn-gold" href="#">Get the app <span class="arr">→</span></a>
+    <a class="btn btn-white" href="#" style="border:1.5px solid var(--line)">Get this deal →</a>
+    <span class="tab on" style="display:inline-flex;align-items:center">All deals</span>
+    <span class="tab" style="display:inline-flex;align-items:center">Cafés</span>
+    <span class="pill pill-gold">Café pick</span>
+    <span class="pill pill-dark">Coffee</span>
+    <span class="pill pill-white" style="border:1px solid var(--line)">4.7 ★ <small>1.2K</small></span>
+  </div>
+  <div class="comp dark" style="margin-top:14px">
+    <a class="btn btn-line" href="#">For business</a>
+    <a class="btn btn-line-gold" href="#">See all combos →</a>
+    <span class="eyebrow rule" style="color:var(--gold)">Deal of the day</span>
+  </div>
+  <div class="coupons" style="margin-top:14px">
+    <article class="ticket"><div class="stub"><b>30%</b><small>OFF</small></div><div class="body"><h3>Percentage coupon</h3><span class="at">Crimson stub</span></div></article>
+    <article class="ticket tg"><div class="stub"><b>₹150</b><small>OFF</small></div><div class="body"><h3>Money off / fixed price</h3><span class="at">Gold stub</span></div></article>
+    <article class="ticket green"><div class="stub"><b>1+1</b><small>FREE</small></div><div class="body"><h3>Freebie / BOGO</h3><span class="at">Green stub</span></div></article>
+  </div>
+</main>
+</body>
+</html>

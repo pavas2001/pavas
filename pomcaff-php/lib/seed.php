@@ -1,0 +1,56 @@
+<?php
+// Starting content written by AI so the site is not empty on day one. Every row is marked
+// sample = 1 and shown with a "Sample" tag. These cafés are fictional.
+// Set seed_samples => false in config.php to remove them.
+declare(strict_types=1);
+
+const SAMPLE_CAFES = [
+    ['key' => 'brew', 'name' => 'Brew & Bloom', 'type' => 'cafe', 'area' => 'Koramangala', 'city' => 'Bengaluru', 'photo' => '/img/cafe-interior.jpg', 'rating' => 4.6, 'about' => 'Slow coffee, sunny window seats and fresh bakes every morning.'],
+    ['key' => 'tandoor', 'name' => 'Tandoor Terrace', 'type' => 'resto', 'area' => 'Connaught Place', 'city' => 'New Delhi', 'photo' => '/img/resto-terrace.jpg', 'rating' => 4.4, 'about' => 'Rooftop resto-café with smoky tikkas, biryani and city views.'],
+    ['key' => 'crumb', 'name' => 'Crumb Theory', 'type' => 'bakery', 'area' => 'Bandra West', 'city' => 'Mumbai', 'photo' => '/img/cafe-counter.jpg', 'rating' => 4.7, 'about' => 'Butter croissants, celebration cakes and a very good cold brew.'],
+    ['key' => 'palms', 'name' => 'The Palms Hotel', 'type' => 'hotel', 'area' => 'Candolim', 'city' => 'Goa', 'photo' => '/img/hotel-pool.jpg', 'rating' => 4.5, 'about' => 'Poolside dining, sundowner mocktails and weekend brunch.'],
+    ['key' => 'bean', 'name' => 'Bean Street', 'type' => 'cafe', 'area' => 'Park Street', 'city' => 'Kolkata', 'photo' => '/img/street-cafe.jpg', 'rating' => 4.3, 'about' => 'Pavement tables, strong filter coffee and all-day breakfast.'],
+    ['key' => 'saffron', 'name' => 'Saffron Table', 'type' => 'resto', 'area' => 'Jubilee Hills', 'city' => 'Hyderabad', 'photo' => '/img/resto-interior.jpg', 'rating' => 4.6, 'about' => 'Family dining with dum biryani, curries and a dessert counter.'],
+    ['key' => 'study', 'name' => 'Chapter One Café', 'type' => 'cafe', 'area' => 'FC Road', 'city' => 'Pune', 'photo' => '/img/cafe-study.jpg', 'rating' => 4.4, 'about' => 'Quiet corners, fast Wi-Fi and bottomless coffee for long study days.'],
+    ['key' => 'lumen', 'name' => 'Lumen Grand', 'type' => 'hotel', 'area' => 'MG Road', 'city' => 'Bengaluru', 'photo' => '/img/hotel-night.jpg', 'rating' => 4.8, 'about' => 'City hotel with a fine-dining restaurant and late-night dessert bar.'],
+];
+// [cafe, kind, title, description, badge, unit, items, price, original, photo, terms]
+const SAMPLE_OFFERS = [
+    ['brew', 'combo', 'Morning ritual', 'A creamy latte with a flaky butter croissant, warm from the oven.', '₹199', 'COMBO', 'Latte + Butter croissant', 199, 290, '/img/latte.jpg', 'Till 11 am. Dine-in or takeaway.'],
+    ['brew', 'coupon', '20% off your bill', 'Twenty percent off anything on the menu, any time of day.', '20%', 'OFF', '', null, null, '/img/coffee-cheers.jpg', 'Minimum bill ₹400. One use per person.'],
+    ['tandoor', 'combo', 'Tikka & biryani feast', 'Paneer tikka, a full plate of biryani and a cooling lime soda.', '₹449', 'COMBO', 'Paneer tikka + Veg biryani + Lime soda', 449, 640, '/img/biryani.jpg', 'Serves one hungry person. Dine-in only.'],
+    ['tandoor', 'coupon', '₹150 off dinner', 'Flat ₹150 off when dinner for two goes over ₹1,000.', '₹150', 'OFF', '', null, null, '/img/paneer-tikka.jpg', 'After 7 pm. Bill above ₹1,000.'],
+    ['crumb', 'combo', 'Cake & cold brew', 'A slice of chocolate cake with our 18-hour cold brew.', '₹249', 'COMBO', 'Chocolate cake slice + Cold brew', 249, 360, '/img/chocolate-cake.jpg', 'While stocks last each day.'],
+    ['crumb', 'coupon', 'Free donut', 'Buy any coffee and pick a glazed donut on the house.', 'FREE', 'DONUT', '', null, null, '/img/donuts.jpg', 'With any coffee. One per visit.'],
+    ['palms', 'combo', 'Poolside sundowner', 'Two mocktails and a big sharing platter by the pool at sunset.', '₹699', 'FOR 2', 'Two mocktails + Sharing platter', 699, 1100, '/img/mocktails.jpg', '5–8 pm daily. Pool access for diners.'],
+    ['palms', 'coupon', '25% off Sunday brunch', 'A quarter off our big Sunday brunch spread.', '25%', 'OFF', '', null, null, '/img/breakfast.jpg', 'Sundays 10 am – 2 pm. Book ahead.'],
+    ['bean', 'combo', 'All-day breakfast', 'Fluffy pancakes, a cold brew and fresh fruit.', '₹229', 'COMBO', 'Pancakes + Cold brew + Fruit', 229, 330, '/img/pancakes.jpg', 'All day, every day.'],
+    ['bean', 'coupon', '1+1 on iced tea', 'Buy one iced tea and your friend gets one free.', '1+1', 'ICED TEA', '', null, null, '/img/iced-tea.jpg', 'Same flavour. Weekdays only.'],
+    ['saffron', 'combo', 'Curry for two', 'Two curries, biryani, samosas and dessert, made for sharing.', '₹799', 'FOR 2', 'Two curries + Biryani + Samosas + Dessert', 799, 1150, '/img/curry.jpg', 'Dine-in. Lunch and dinner.'],
+    ['saffron', 'coupon', '15% off family dinner', 'Fifteen percent off when four or more of you dine together.', '15%', 'OFF', '', null, null, '/img/fine-dining.jpg', 'Groups of 4+. Not on festival days.'],
+    ['study', 'combo', 'Study fuel', 'A big iced latte and a grilled sandwich to keep you going.', '₹179', 'COMBO', 'Iced latte + Grilled sandwich', 179, 260, '/img/sandwich.jpg', 'Weekdays. Wi-Fi included.'],
+    ['study', 'coupon', 'Student 10% off', 'Show any student ID for ten percent off, every visit.', '10%', 'OFF', '', null, null, '/img/barista.jpg', 'Valid student ID needed.'],
+    ['lumen', 'combo', 'Date-night dessert', 'Two sundaes and two coffees at our late-night dessert bar.', '₹549', 'FOR 2', 'Two sundaes + Two coffees', 549, 800, '/img/sundae.jpg', '9 pm – midnight.'],
+    ['lumen', 'coupon', '₹500 off fine dining', 'Flat ₹500 off the tasting menu at our signature restaurant.', '₹500', 'OFF', '', null, null, '/img/plates.jpg', 'Bill above ₹3,000. Book ahead.'],
+    ['crumb', 'combo', 'Berry brunch box', 'French toast, berry cake slice and a latte.', '₹329', 'COMBO', 'French toast + Berry cake + Latte', 329, 470, '/img/french-toast.jpg', 'Weekends 9 am – 1 pm.'],
+    ['tandoor', 'combo', 'Burger & soda', 'Our smash burger with fries and a fresh lime soda.', '₹259', 'COMBO', 'Burger + Fries + Lime soda', 259, 370, '/img/burger.jpg', 'Lunch hours.'],
+];
+
+function seed_samples(): void
+{
+    if (!cfg('seed_samples', true) || cfg('seed_samples') === '0') { run('DELETE FROM cafes WHERE sample = 1'); return; }
+    if (one('SELECT COUNT(*) n FROM cafes WHERE sample = 1')['n'] > 0) return;
+    tx(function () {
+        $ids = [];
+        $t = now_ms() - 3 * 86400000;
+        foreach (SAMPLE_CAFES as $c) {
+            $ids[$c['key']] = run('INSERT INTO cafes (name, type, area, city, about, photo, rating, sample, created_at) VALUES (?,?,?,?,?,?,?,1,?)',
+                [$c['name'], $c['type'], $c['area'], $c['city'], $c['about'], $c['photo'], $c['rating'], $t]);
+        }
+        foreach (SAMPLE_OFFERS as [$cafe, $kind, $title, $desc, $badge, $unit, $items, $price, $orig, $photo, $terms]) {
+            $t += 60000;
+            run('INSERT INTO offers (cafe_id, kind, title, description, badge, unit, items, price, original_price, terms, photo, sample, ai, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,1,?)',
+                [$ids[$cafe], $kind, $title, $desc, $badge, $unit, $items, $price, $orig, $terms, $photo, $t]);
+        }
+    });
+}

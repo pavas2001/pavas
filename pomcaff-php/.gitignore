@@ -1,0 +1,6 @@
+vendor/
+data/*
+!data/.htaccess
+!data/README.txt
+uploads/*
+!uploads/.htaccess

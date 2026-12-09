@@ -1,0 +1,109 @@
+'use strict';
+(async () => {
+  const { $, $$, esc, api, me, header, footer, ticker, offerCard, cafeCard, safeImg, TYPE_NAME } = PC;
+  header('');
+  footer();
+
+  // ----- Auto-scrolling hero of the newest offers -----
+  const hero = $('#hero');
+  const DUR = 5500;
+  function buildHero(offers) {
+    if (!offers.length) return;
+    const ctrl = $('.hero-ctrl', hero);
+    const intro = $('.slide', hero);
+    const slides = offers.map((o, i) => {
+      const words = o.title.split(' ');
+      const cut = Math.ceil(words.length / 2);
+      const price = o.kind === 'combo' && o.price
+        ? `<span class="now">₹${o.price}</span>${o.originalPrice > o.price ? `<s>₹${o.originalPrice}</s>` : ''}`
+        : `<span class="now">${esc(o.badge)} <small style="font-size:22px">${esc(o.unit)}</small></span>`;
+      const el = document.createElement('div');
+      el.className = 'slide';
+      el.setAttribute('aria-roledescription', 'slide');
+      el.setAttribute('aria-label', `${i + 1} of ${offers.length}`);
+      el.innerHTML = `<div class="bg" style="background-image:url('${safeImg(o.cafe.photo || o.photo)}')"></div>
+        <div class="slide-in"><div>
+          <div class="tag"><span class="script">${o.kind === 'combo' ? 'Combo of the day' : 'Hot coupon'}</span>
+            ${o.sample ? '<span class="pill pill-sample">Sample</span>' : '<span class="pill pill-gold">Just added</span>'}
+            <span class="pill pill-dark">${esc(TYPE_NAME[o.cafe.type])}</span></div>
+          <h2>${esc(words.slice(0, cut).join(' '))}<span class="l2">${esc(words.slice(cut).join(' '))}</span></h2>
+          <p class="desc">${esc(o.description)}</p>
+          <a class="venue" href="/cafe?id=${o.cafe.id}"><img src="${safeImg(o.cafe.photo || o.photo)}" alt="">Served at <em>${esc(o.cafe.name)}</em> · ${esc(o.cafe.area || o.cafe.city)}</a>
+          <div class="price-row">${price}<button class="btn btn-gold" data-claim="${o.id}">${o.kind === 'combo' ? 'Get this combo' : 'Get coupon'} <span class="arr">→</span></button></div>
+        </div>
+        <div class="photo"><img src="${safeImg(o.photo)}" alt="${esc(o.title)}"><div class="stamp"><b>${esc(o.badge)}</b><small>${esc(o.unit)}</small></div></div></div>`;
+      return el;
+    });
+    intro.replaceWith(...slides);
+    // First slide is the page's main heading.
+    const h = $('h2', slides[0]); const h1 = document.createElement('h1'); h1.innerHTML = h.innerHTML; h.replaceWith(h1);
+    slides[0].classList.add('on');
+    ctrl.hidden = false;
+    const dots = $('.dots', ctrl);
+    dots.innerHTML = offers.map((_, i) => `<button role="tab" aria-label="Offer ${i + 1}"></button>`).join('');
+    dots.style.setProperty('--dur', DUR + 'ms');
+    let cur = 0, timer;
+    const show = i => {
+      cur = (i + slides.length) % slides.length;
+      slides.forEach((s, j) => { s.classList.toggle('on', j === cur); s.inert = j !== cur; });
+      $$('button', dots).forEach((d, j) => { d.classList.toggle('on', j === cur); d.setAttribute('aria-selected', j === cur); });
+      // restart the progress bar animation
+      const on = $$('button', dots)[cur]; on.classList.remove('on'); void on.offsetWidth; on.classList.add('on');
+      $('.count', ctrl).textContent = `${String(cur + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+    };
+    const play = () => { clearInterval(timer); if (!reduce) timer = setInterval(() => show(cur + 1), DUR); };
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('[data-prev]', ctrl).onclick = () => { show(cur - 1); play(); };
+    $('[data-next]', ctrl).onclick = () => { show(cur + 1); play(); };
+    $$('button', dots).forEach((d, i) => d.onclick = () => { show(i); play(); });
+    hero.addEventListener('mouseenter', () => { clearInterval(timer); hero.classList.add('paused'); });
+    hero.addEventListener('mouseleave', () => { hero.classList.remove('paused'); play(); });
+    hero.addEventListener('focusin', () => { clearInterval(timer); hero.classList.add('paused'); });
+    let sx = null;
+    hero.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+    hero.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) { show(cur + (dx < 0 ? 1 : -1)); play(); } sx = null; });
+    show(0); play();
+  }
+
+  // ----- Coupons with filters -----
+  let type = '', q = '';
+  async function loadCoupons() {
+    const p = new URLSearchParams({ kind: 'coupon' });
+    if (type) p.set('type', type);
+    if (q) p.set('q', q);
+    const { offers } = await api('/offers?' + p);
+    $('#coupon-grid').innerHTML = offers.length ? offers.map(o => offerCard(o)).join('') : '<p class="empty">No coupons here yet. Try another filter.</p>';
+  }
+  $$('#type-tabs .tab').forEach(t => t.addEventListener('click', () => {
+    $$('#type-tabs .tab').forEach(x => x.classList.toggle('on', x === t));
+    type = t.dataset.type; loadCoupons();
+  }));
+  let qt;
+  $('#q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value.trim(); loadCoupons(); }, 250); });
+  $$('[data-pick]').forEach(a => a.addEventListener('click', () => $(`#type-tabs [data-type="${a.dataset.pick}"]`).click()));
+
+  try {
+    const [featured, all, combos, cafes] = await Promise.all([
+      api('/offers/featured'), api('/offers'), api('/offers?kind=combo'), api('/cafes'), loadCoupons(),
+    ]);
+    buildHero(featured.offers);
+    ticker(all.offers);
+    $('#combo-grid').innerHTML = combos.offers.length ? combos.offers.map(o => offerCard(o)).join('') : '<p class="empty">No combos yet.</p>';
+    $('#cafe-grid').innerHTML = cafes.cafes.length ? cafes.cafes.map(cafeCard).join('') : '<p class="empty">No cafés yet.</p>';
+  } catch (e) {
+    $('#coupon-grid').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+  }
+
+  // ----- Picked for you (signed-in diners) -----
+  const { user } = await me();
+  if (user?.role === 'customer') {
+    try {
+      const fy = await api('/for-you');
+      if (fy.picks.length) {
+        $('#for-you-sec').hidden = false;
+        $('#for-you-note').textContent = fy.ai ? '✦ Picked for you by AI from today’s deals' : '✦ Picked for you from today’s deals';
+        $('#for-you').innerHTML = fy.picks.slice(0, 3).map(p => offerCard(p.offer, `<p class="reason">${esc(p.reason)}</p>`)).join('');
+      }
+    } catch {}
+  }
+})();

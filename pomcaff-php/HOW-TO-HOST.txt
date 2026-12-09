@@ -1,0 +1,46 @@
+PomCaff — how to put this on a Hostinger subdomain
+==================================================
+
+Works on every Hostinger plan (Single, Premium, Business, Cloud). No database to create:
+everything is saved in the "data" folder.
+
+1. Make the subdomain
+   hPanel → Websites → your website → Domains → Subdomains.
+   Type a name (for example "deals" for deals.yourdomain.com) and click Create.
+   Note the folder it shows, e.g. public_html/deals  (or domains/deals.yourdomain.com/public_html).
+
+2. Set PHP 8.2 or newer
+   hPanel → Advanced → PHP Configuration → choose 8.2 or 8.3 → Update.
+   (On the "PHP extensions" tab, pdo_sqlite and curl should be ticked. They are by default.)
+
+3. Upload
+   hPanel → Files → File Manager → open the subdomain's folder from step 1.
+   Delete anything already in it (like default.php).
+   Upload the zip, right-click it → Extract → extract into the same folder (not a new sub-folder).
+   When done you should see index.html, api.php, .htaccess, img, js, data ... directly in that folder.
+   Delete the zip.
+
+4. Turn on HTTPS
+   hPanel → Security → SSL → install the free SSL for the subdomain (can take a few minutes).
+
+5. Open https://deals.yourdomain.com  (your subdomain).
+   Check: https://deals.yourdomain.com/healthz should show {"ok":true}
+
+Settings (edit config.php in File Manager, then Save)
+   anthropic_api_key   Claude API key: turns on AI offer writing and "Picked for you".
+   twilio_account_sid,
+   twilio_auth_token,
+   twilio_from         Twilio SMS. Until all three are filled, the site is in TEST MODE:
+                       login codes are shown on screen, so anyone can log in as any number.
+                       Fill these in before real customers use it.
+   seed_samples        false = remove the 8 sample cafés and 18 sample offers.
+
+Updating later
+   Upload a new zip the same way, but KEEP the "data" and "uploads" folders and your config.php:
+   they hold every account, offer and uploaded photo.
+
+If you see...
+   403 Forbidden            files were extracted into a sub-folder. Move them up into the subdomain folder.
+   "This page does not exist" (Hostinger's page)   the subdomain isn't created yet, or DNS is still updating (wait 10–30 min).
+   "Something went wrong"   check PHP version is 8.2+ (step 2).
+   Pages show but login says pdo_sqlite   tick pdo_sqlite in PHP extensions (step 2).
