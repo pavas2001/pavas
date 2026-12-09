@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="PomCaff icon">
-<rect x="4" y="4" width="120" height="120" rx="32" fill="#B01E17" stroke="#FFF1DC" stroke-width="7"/>
+<rect x="4" y="4" width="120" height="120" rx="32" fill="#B3123A" stroke="#FFF1DC" stroke-width="7"/>
 <g transform="translate(22 20) scale(1.3125)">
-  <circle cx="22" cy="10" r="4.6" fill="#FFC93C"/><circle cx="40" cy="22" r="4.6" fill="#FFC93C"/>
-  <path d="M19 24 L43 7" stroke="#FFC93C" stroke-width="4.6" stroke-linecap="round"/>
-  <path d="M7 31 h44 v10 a19 19 0 0 1 -19 19 h-6 a19 19 0 0 1 -19 -19 z" fill="#F7931E" stroke="#6A0E0B" stroke-width="3"/>
+  <circle cx="22" cy="10" r="4.6" fill="#FFC20E"/><circle cx="40" cy="22" r="4.6" fill="#FFC20E"/>
+  <path d="M19 24 L43 7" stroke="#FFC20E" stroke-width="4.6" stroke-linecap="round"/>
+  <path d="M7 31 h44 v10 a19 19 0 0 1 -19 19 h-6 a19 19 0 0 1 -19 -19 z" fill="#F7931E" stroke="#5E0A1E" stroke-width="3"/>
   <path d="M51 35 h3 a7.5 7.5 0 0 1 0 15 h-5" fill="none" stroke="#F7931E" stroke-width="5" stroke-linecap="round"/>
   <path d="M15 41 h28" stroke="#FFF1DC" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 6.5"/>
   <rect x="3" y="61" width="52" height="5" rx="2.5" fill="#FFF1DC"/>

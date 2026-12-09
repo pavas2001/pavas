@@ -19,7 +19,7 @@ def word(text, x, y, size, track=0.0):
         x += gs[g].width * s + track * size
     return ' '.join(d), x
 
-RED, DEEP, CREAM, ORANGE, YELLOW = '#B01E17', '#6A0E0B', '#FFF1DC', '#F7931E', '#FFC93C'
+RED, DEEP, CREAM, ORANGE, YELLOW = '#B3123A', '#5E0A1E', '#FFF1DC', '#F7931E', '#FFC20E'
 
 def cup(x, y, w):
     """Coffee cup with %-sign steam, drawn in a w-wide box whose top-left is (x, y)."""
@@ -45,7 +45,7 @@ def badge_svg():
     m, _ = word('M', cx + 58, 68, 58)
     W, H = int(xe + 30), 178
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" aria-label="PomCaff">
-<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C8271E"/><stop offset="1" stop-color="{RED}"/></linearGradient></defs>
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D0184A"/><stop offset="1" stop-color="{RED}"/></linearGradient></defs>
 <rect x="5" y="5" width="{W-10}" height="{H-10}" rx="38" fill="url(#g)" stroke="{CREAM}" stroke-width="8"/>
 <rect x="14" y="14" width="{W-28}" height="{H-28}" rx="30" fill="none" stroke="{DEEP}" stroke-width="2" opacity=".55"/>
 <g transform="rotate(-4 {W/2} {H/2})">
