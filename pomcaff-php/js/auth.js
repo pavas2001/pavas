@@ -33,8 +33,9 @@
       phone = out.phone;
       step1.hidden = true; step2.hidden = false;
       $('#sent-to').textContent = phone;
-      if (out.testMode) say(`<span>Test mode: SMS is not switched on yet, so here is your code</span><b>${esc(out.testCode)}</b>`, 'test');
-      else say(`We sent a 6-digit code to ${esc(phone)}.`, 'ok');
+      if (out.testMode) say(`<span>Test mode: WhatsApp codes are not switched on yet, so here is your code</span><b>${esc(out.testCode)}</b>`, 'test');
+      else if (out.channel === 'whatsapp') say(`We sent a 6-digit code to your WhatsApp on ${esc(phone)}.`, 'ok');
+      else say(`We sent a 6-digit code by SMS to ${esc(phone)}.`, 'ok');
       $('#code').value = ''; $('#code').focus();
       startResend();
     } catch (e) {

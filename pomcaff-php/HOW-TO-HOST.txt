@@ -50,12 +50,32 @@ Website admin login  (https://deals.yourdomain.com/admin)
 
 Settings (edit config.php in File Manager, then Save)
    anthropic_api_key   Claude API key: turns on AI offer writing and "Picked for you".
+   whatsapp_token,
+   whatsapp_phone_number_id,
+   whatsapp_template   WhatsApp login codes (see "WhatsApp login codes" below).
    twilio_account_sid,
    twilio_auth_token,
-   twilio_from         Twilio SMS. Until all three are filled, the site is in TEST MODE:
-                       login codes are shown on screen, so anyone can log in as any number.
-                       Fill these in before real customers use it.
+   twilio_from         Optional Twilio SMS, used if WhatsApp is not set up or a WhatsApp send fails.
+                       If neither is filled in, the site is in TEST MODE: login codes are shown
+                       on screen, so anyone can log in as any number. Fill these in before launch.
    seed_samples        false = remove the 8 sample cafés and 18 sample offers.
+
+WhatsApp login codes (Meta WhatsApp Cloud API)
+   1. Go to developers.facebook.com → My Apps → Create app → type "Business" → add "WhatsApp".
+      You need a Meta Business account (business.facebook.com).
+   2. In WhatsApp → API Setup, add your business phone number (one NOT already used in the
+      WhatsApp app) and verify it. Copy the "Phone number ID"  → whatsapp_phone_number_id
+   3. In WhatsApp Manager → Message templates → Create template:
+        Category: Authentication     Name: pomcaff_login     Language: English
+        Code delivery: Copy code     (tick "Add security recommendation" if you like)
+      Submit and wait for "Active" (usually minutes).  → whatsapp_template = 'pomcaff_login'
+   4. Make a permanent token: Business Settings → Users → System users → Add (Admin) →
+      Assign assets: your app (full control) and your WhatsApp account → Generate token with
+      whatsapp_business_messaging and whatsapp_business_management.  → whatsapp_token
+   5. Add a payment method in WhatsApp Manager (Meta charges a small fee per login message).
+   6. Put the three values in config.php and Save. The yellow "Test mode" note disappears and
+      codes arrive on WhatsApp with a "Copy code" button.
+   If your template language is not English (en), set whatsapp_template_lang (e.g. 'en_US').
 
 Updating later
    Upload a new zip the same way, but KEEP the "data" and "uploads" folders and your config.php:

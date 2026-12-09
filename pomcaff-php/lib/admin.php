@@ -82,6 +82,7 @@ function admin_route(string $method, string $path): never
                 'redeemed' => $n("SELECT COUNT(*) n FROM claims WHERE status = 'redeemed'"),
                 'newDiners7d' => $n("SELECT COUNT(*) n FROM users WHERE role = 'customer' AND created_at > ?", [now_ms() - 7 * 86400000]),
                 'smsTestMode' => test_mode(),
+                'otpChannel' => otp_channel(),
                 'ai' => ai_enabled(),
                 'samplesOn' => (bool) cfg('seed_samples', true) && cfg('seed_samples') !== '0',
             ]);

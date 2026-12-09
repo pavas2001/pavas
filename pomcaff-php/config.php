@@ -6,8 +6,17 @@ return [
     'anthropic_api_key' => '',
     'ai_model' => 'claude-opus-5-5',
 
-    // Twilio SMS for login codes. Until all three are filled in, the site runs in TEST MODE:
-    // codes are shown on screen, so anyone can log in as any number. Fill these before real launch.
+    // WhatsApp login codes (Meta WhatsApp Cloud API). Used first when these three are filled in.
+    // whatsapp_template is the name of your approved "Authentication" template (with a Copy code button).
+    // If neither WhatsApp nor SMS is set up, the site runs in TEST MODE: codes are shown on screen,
+    // so anyone can log in as any number. Fill these before real launch.
+    'whatsapp_token' => '',
+    'whatsapp_phone_number_id' => '',
+    'whatsapp_template' => '',
+    'whatsapp_template_lang' => 'en',
+    'whatsapp_api_version' => 'v23.0',
+
+    // Optional: Twilio SMS. Used when WhatsApp is not set up, or as a backup if a WhatsApp send fails.
     'twilio_account_sid' => '',
     'twilio_auth_token' => '',
     'twilio_from' => '',

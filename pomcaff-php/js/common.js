@@ -42,7 +42,7 @@ const PC = (() => {
     $('[data-logout]', el)?.addEventListener('click', async () => { await api('/auth/logout', { body: {} }).catch(() => {}); location.href = '/'; });
     if (smsTestMode && !$('.test-banner') && document.body.dataset.banner !== 'off') {
       const b = document.createElement('div'); b.className = 'test-banner';
-      b.textContent = 'Test mode: login codes are shown on screen until SMS is switched on.';
+      b.textContent = 'Test mode: login codes are shown on screen until WhatsApp codes are switched on.';
       el.after(b);
     }
   }

@@ -109,8 +109,10 @@ function secret(): string
 }
 function hmac(string $v): string { return hash_hmac('sha256', $v, secret()); }
 
+function whatsapp_configured(): bool { return cfg('whatsapp_token') !== '' && cfg('whatsapp_phone_number_id') !== '' && cfg('whatsapp_template') !== ''; }
 function sms_configured(): bool { return cfg('twilio_account_sid') !== '' && cfg('twilio_auth_token') !== '' && cfg('twilio_from') !== ''; }
-function test_mode(): bool { return !sms_configured(); }
+function test_mode(): bool { return !whatsapp_configured() && !sms_configured(); }
+function otp_channel(): string { return whatsapp_configured() ? 'whatsapp' : (sms_configured() ? 'sms' : 'test'); }
 
 function norm_phone($input): ?string
 {
@@ -140,6 +142,41 @@ function send_sms(string $to, string $text): void
     if ($code < 200 || $code >= 300) throw new HttpError(502, 'Could not send the SMS right now. Please try again.');
 }
 
+// WhatsApp Cloud API (Meta). Sends an approved "Authentication" template whose body is
+// "{{1}} is your verification code" and which has a Copy code button.
+function send_whatsapp(string $to, string $code): bool
+{
+    $ver = (string) cfg('whatsapp_api_version', 'v23.0');
+    $url = 'https://graph.facebook.com/' . rawurlencode($ver) . '/' . rawurlencode((string) cfg('whatsapp_phone_number_id')) . '/messages';
+    $payload = [
+        'messaging_product' => 'whatsapp',
+        'to' => ltrim($to, '+'),
+        'type' => 'template',
+        'template' => [
+            'name' => (string) cfg('whatsapp_template'),
+            'language' => ['code' => (string) cfg('whatsapp_template_lang', 'en')],
+            'components' => [
+                ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $code]]],
+                ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $code]]],
+            ],
+        ],
+    ];
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . cfg('whatsapp_token'), 'Content-Type: application/json'],
+        CURLOPT_POSTFIELDS => json_encode($payload),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 20,
+    ]);
+    $res = curl_exec($ch);
+    $http = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    if ($http >= 200 && $http < 300) return true;
+    error_log('PomCaff WhatsApp send failed (' . $http . '): ' . substr((string) $res, 0, 500));
+    return false;
+}
+
 function request_otp($phoneIn, $role, string $mode): array
 {
     $phone = norm_phone($phoneIn);
@@ -160,9 +197,13 @@ function request_otp($phoneIn, $role, string $mode): array
     run('INSERT INTO otps (phone, role, code_hash, ip, expires_at, created_at) VALUES (?,?,?,?,?,?)',
         [$phone, $role, hmac("$phone|$role|$code"), client_ip(), now_ms() + OTP_TTL_MS, now_ms()]);
 
-    if (test_mode()) return ['phone' => $phone, 'testMode' => true, 'testCode' => $code];
+    if (test_mode()) return ['phone' => $phone, 'testMode' => true, 'testCode' => $code, 'channel' => 'test'];
+    if (whatsapp_configured()) {
+        if (send_whatsapp($phone, $code)) return ['phone' => $phone, 'testMode' => false, 'channel' => 'whatsapp'];
+        if (!sms_configured()) throw new HttpError(502, 'Could not send the WhatsApp code. Check that this number uses WhatsApp, then try again.');
+    }
     send_sms($phone, "$code is your PomCaff code. It expires in 10 minutes. Do not share it.");
-    return ['phone' => $phone, 'testMode' => false];
+    return ['phone' => $phone, 'testMode' => false, 'channel' => 'sms'];
 }
 
 function check_otp(string $phone, string $role, $code): void

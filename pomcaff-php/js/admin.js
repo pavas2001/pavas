@@ -38,7 +38,7 @@
       const k = [['Diners', s.diners], ['New diners (7 days)', s.newDiners7d], ['Café owners', s.owners], ['Cafés', s.cafes], ['Live offers', s.liveOffers], ['All offers', s.offers], ['Coupons claimed', s.claims], ['Coupons used', s.redeemed]];
       $('#kpis').innerHTML = k.map(([l, v]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
       $('#status').innerHTML = [
-        s.smsTestMode ? '<div class="msg test"><b style="font-size:14px;letter-spacing:0;display:inline">SMS is in test mode.</b> Login codes are shown on screen, so anyone can log in as any number. Add the Twilio settings in config.php before real launch.</div>' : '<div class="msg ok">SMS login codes are on.</div>',
+        s.smsTestMode ? '<div class="msg test"><b style="font-size:14px;letter-spacing:0;display:inline">Login codes are in test mode.</b> Codes are shown on screen, so anyone can log in as any number. Add the WhatsApp settings in config.php before real launch.</div>' : '<div class="msg ok">Login codes are on (' + esc(s.otpChannel === 'whatsapp' ? 'WhatsApp' : 'SMS') + ').</div>',
         s.ai ? '<div class="msg ok">AI is on: it writes owners’ offers and picks deals for diners.</div>' : '<div class="msg test">AI is off. Add anthropic_api_key in config.php to switch it on. Simple rules are used until then.</div>',
         s.sampleCafes ? `<div class="msg test">${s.sampleCafes} sample cafés are showing. Remove them on the Cafés tab when real cafés have joined.</div>` : '',
       ].join('');
