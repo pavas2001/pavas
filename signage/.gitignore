@@ -2,6 +2,5 @@ node_modules/
 data/
 *.db
 *.db-*
-dist/
 web/data/config.php
 web/data/*.sqlite*

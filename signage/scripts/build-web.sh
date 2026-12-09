@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds dist/signage-web.zip: upload its contents to your web host (e.g. public_html).
+# Builds signage-web.zip: upload its files to your web host (e.g. public_html).
+# Everything sits at the top level (no subfolders), so nothing can get lost on extraction.
+# The private data folder is created by the app on first run.
 set -e
 cd "$(dirname "$0")/.."
-mkdir -p dist
-rm -f dist/signage-web.zip
+rm -f signage-web.zip
 cd web
-zip -qr -X ../dist/signage-web.zip . -x 'data/config.php' 'data/*.sqlite*' 'data/*.db*'
+zip -q -X -D ../signage-web.zip index.html app.js style.css xlsx.full.min.js xlsx.LICENSE.txt api.php api-core.php check.php .htaccess
 cd ..
-echo "Built dist/signage-web.zip"
+echo "Built signage-web.zip"

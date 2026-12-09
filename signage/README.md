@@ -15,8 +15,8 @@ It comes in two editions with the same screens and features:
 
 1. Download **`signage-web.zip`**.
 2. In your hosting control panel, open **File Manager** and go to `public_html`. To put it on a subdomain such as `work.yourdomain.com`, or in a folder such as `yourdomain.com/work`, open that folder instead.
-3. **Upload** `signage-web.zip`, then right-click it and choose **Extract**. Make sure `index.html` and `api.php` end up directly in that folder, not in an extra subfolder.
-4. Make sure the **`data`** folder is writable: permissions **755**, or **775** if 755 doesn't work. This is where your records are stored.
+3. **Upload** `signage-web.zip`, then right-click it and choose **Extract**. You should see these 9 files directly in the folder: `index.html`, `app.js`, `style.css`, `xlsx.full.min.js`, `xlsx.LICENSE.txt`, `api.php`, `api-core.php`, `check.php` and `.htaccess`. There are no subfolders. If extracting doesn't work, unzip on your computer and upload the 9 files.
+4. The app creates its private **`data`** folder itself on first use. If it reports that it can't, create a folder named `data` next to `index.html` and set its permissions to **755** (or **775**).
 5. Open your website address. The first time, it asks for your **business name, admin username and password**. After that, it's ready to use.
 6. Add your staff under **Settings › Staff & logins**. They sign in from any phone or computer.
 
@@ -39,6 +39,8 @@ Common messages:
 - *A page shows a list of files instead of the app:* `index.html` is in a subfolder. Move the files up one level.
 
 To build the zip yourself after changing files in `web/`, run `sh scripts/build-web.sh`.
+
+**Updating from an older zip** that had `app/` and `data/` folders: extract the new zip over it. Keep `data/`, which holds your records. The old `app/` folder is no longer used and can be deleted.
 
 It runs on Node.js (22.13 or newer) with its built-in SQLite database. There is no separate database server to install.
 

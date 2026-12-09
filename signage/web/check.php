@@ -16,11 +16,11 @@ row($rows, extension_loaded('pdo_sqlite'), 'SQLite for PHP (pdo_sqlite)', extens
 row($rows, extension_loaded('json'), 'JSON', extension_loaded('json') ? 'on' : 'off', 'Turn on the json extension in PHP extensions.');
 row($rows, extension_loaded('mbstring'), 'mbstring (optional)', extension_loaded('mbstring') ? 'on' : 'off', 'Optional. Turn on mbstring for best handling of Malayalam/Hindi text.');
 
-$files = array('index.html', 'app.js', 'style.css', 'xlsx.full.min.js', 'api.php', 'app/main.php', 'app/lib.php', 'app/core.php');
+$files = array('index.html', 'app.js', 'style.css', 'xlsx.full.min.js', 'api.php', 'api-core.php');
 $missing = array();
 foreach ($files as $f) if (!is_file($root . '/' . $f)) $missing[] = $f;
 row($rows, !$missing, 'App files', $missing ? 'missing: ' . implode(', ', $missing) : 'all present',
-  'Extract signage-web.zip again so that index.html, api.php and the app and data folders sit directly in this folder.');
+  'Upload the missing files into this same folder (next to index.html). They are all in signage-web.zip.');
 
 $data = $root . '/data';
 if (!is_dir($data)) @mkdir($data, 0755, true);
@@ -44,7 +44,7 @@ row($rows, $dbOk, 'Test database', $dbMsg, 'Fix the items above first. If they a
 $apiMsg = 'not tested';
 if ($dbOk && version_compare($v, '7.4.0', '>=')) {
   $apiMsg = 'code loads';
-  foreach (array('app/lib.php', 'app/core.php', 'app/main.php') as $f) {
+  foreach (array('api-core.php') as $f) {
     $src = @file_get_contents($root . '/' . $f);
     if ($src === false) { $apiMsg = "cannot read $f"; break; }
   }

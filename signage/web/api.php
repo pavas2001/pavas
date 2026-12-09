@@ -36,7 +36,7 @@ if (!extension_loaded('json')) {
 }
 
 try {
-  require SG_ROOT . '/app/main.php';
+  require SG_ROOT . '/api-core.php';
 } catch (Throwable $e) {
   error_log('[signage] ' . $e);
   sg_fail('Server error: ' . str_replace(SG_ROOT, '', $e->getMessage()) . ' [' . basename($e->getFile()) . ':' . $e->getLine() . ']');

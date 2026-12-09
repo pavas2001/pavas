@@ -115,7 +115,7 @@ test('PHP edition', { skip: !php && 'php with pdo_sqlite is not installed' }, as
     // PHP's built-in server ignores .htaccess, so this checks the random database name and code folder guards
     const cfg = fs.readdirSync(dir);
     assert.ok(cfg.includes('test.sqlite'));
-    const r = await fetch(base + '/app/lib.php');
+    const r = await fetch(base + '/api-core.php');
     assert.equal(r.status, 403);
   });
 });
