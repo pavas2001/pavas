@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PomCaff — Website structure (wireframe)</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Plus Jakarta Sans', sans-serif; background: #F3EEE7; color: #2B1A12; padding: 40px; width: 1400px; }
+  h1 { font-size: 28px; } .sub { color: #6B4A3A; margin: 4px 0 28px; }
+  .layout { display: grid; grid-template-columns: 860px 1fr; gap: 40px; align-items: start; }
+  .page { background: #fff; border: 2px solid #2B1A12; border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+  .sec { border: 2px dashed #B9A796; border-radius: 10px; padding: 12px; position: relative; }
+  .sec > .lbl { position: absolute; top: -11px; left: 12px; background: #2B1A12; color: #fff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; letter-spacing: .04em; }
+  .box { background: #E9E2D9; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #6B4A3A; text-align: center; padding: 6px; }
+  .red { background: #F9D3CB; color: #A2291A; } .yel { background: #FCE8BC; color: #7A5410; } .grn { background: #CFE7DA; color: #1F5A41; } .dk { background: #4A3328; color: #F3E3D2; }
+  .row { display: flex; gap: 10px; } .row > * { flex: 1; }
+  .notes { display: grid; gap: 14px; }
+  .note { background: #fff; border-radius: 12px; padding: 14px 16px; border-left: 6px solid #E8432A; }
+  .note b { display: block; font-size: 15px; margin-bottom: 3px; } .note p { font-size: 13px; color: #6B4A3A; line-height: 1.45; }
+  .num { display: inline-grid; place-items: center; min-width: 22px; padding: 0 6px; height: 22px; border-radius: 999px; background: #E8432A; color: #fff; font-size: 12px; margin-right: 6px; }
+  .flow { margin-top: 26px; background: #fff; border-radius: 14px; padding: 18px; }
+  .flow h3 { font-size: 15px; margin-bottom: 12px; }
+  .chain { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 700; }
+  .chain span.s { background: #FFF3E2; border: 1.5px solid #2B1A12; border-radius: 8px; padding: 8px 10px; }
+  .chain span.a { color: #E8432A; font-size: 16px; }
+</style>
+</head>
+<body>
+<h1>PomCaff — Website structure</h1>
+<p class="sub">Home page wireframe (desktop) · sections top to bottom · plus the main user flows</p>
+<div class="layout">
+  <div class="page">
+    <div class="sec"><span class="lbl">1 NAV</span><div class="row" style="align-items:center"><div class="box red" style="flex:0 0 130px;height:36px">LOGO PomCaff</div><div class="box" style="height:28px">Coupons · Combos · How it works · For business</div><div class="box" style="flex:0 0 80px;height:32px">Log in</div><div class="box red" style="flex:0 0 100px;height:32px">Get the app</div></div></div>
+    <div class="sec"><span class="lbl">2 HERO</span><div class="row"><div style="display:grid;gap:8px;flex:1.2"><div class="box" style="height:20px;width:40%">eyebrow</div><div class="box" style="height:80px;font-size:16px">HEADLINE “Great cafés. Sweeter prices.”</div><div class="box" style="height:34px">sub-text</div><div class="box red" style="height:40px">SEARCH: dish / café / area + City + [Find deals]</div><div class="row"><div class="box" style="height:36px">1,200+ venues</div><div class="box" style="height:36px">₹ saved</div><div class="box" style="height:36px">rating</div></div></div><div class="box yel" style="height:250px">ART: stacked coupon tickets<br>30% · ₹249 combo · 1+1</div></div></div>
+    <div class="sec"><span class="lbl">3 CATEGORY FILTER</span><div class="row"><div class="box dk" style="height:28px">All</div><div class="box" style="height:28px">Cafés</div><div class="box" style="height:28px">Resto-cafés</div><div class="box" style="height:28px">Hotels</div><div class="box" style="height:28px">Bakeries</div></div></div>
+    <div class="sec"><span class="lbl">4 TODAY'S COUPONS (grid 3×2)</span><div class="row" style="margin-bottom:8px"><div class="box" style="height:24px;flex:0 0 50%">Section title</div><div></div><div class="box" style="height:24px;flex:0 0 110px">See all →</div></div>
+      <div class="row" style="margin-bottom:8px"><div class="box red" style="height:70px">% OFF | title · venue · expiry · [GET CODE]</div><div class="box yel" style="height:70px">₹ OFF | coupon card</div><div class="box grn" style="height:70px">1+1 | coupon card</div></div>
+      <div class="row"><div class="box red" style="height:70px">coupon card</div><div class="box yel" style="height:70px">coupon card</div><div class="box grn" style="height:70px">coupon card</div></div></div>
+    <div class="sec" style="background:#F6EFE8"><span class="lbl">5 COMBO OFFERS (dark band)</span><div class="row">
+      <div style="display:grid;gap:4px"><div class="box yel" style="height:70px">combo visual + “Save ₹91”</div><div class="box" style="height:40px">Name · items · ₹249 <s>₹340</s></div><div class="box dk" style="height:30px">Offered by: CAFÉ · area · ★</div></div>
+      <div style="display:grid;gap:4px"><div class="box grn" style="height:70px">combo visual</div><div class="box" style="height:40px">Name · items · price</div><div class="box dk" style="height:30px">Offered by: RESTO-CAFÉ</div></div>
+      <div style="display:grid;gap:4px"><div class="box" style="height:70px">combo visual</div><div class="box" style="height:40px">Name · items · price</div><div class="box dk" style="height:30px">Offered by: HOTEL</div></div></div></div>
+    <div class="sec"><span class="lbl">6 HOW IT WORKS</span><div class="row"><div class="box" style="height:60px">① Discover</div><div class="box" style="height:60px">② Claim code</div><div class="box" style="height:60px">③ Redeem at counter (QR)</div></div></div>
+    <div class="sec"><span class="lbl">7 FOR BUSINESS</span><div class="row"><div class="box" style="height:110px">Benefits list<br>+ [List your venue]</div><div class="box grn" style="height:110px">Partner dashboard preview<br>claims · redeemed · new guests · chart</div></div></div>
+    <div class="sec"><span class="lbl">8 APP CTA</span><div class="box red" style="height:56px">“Your next coffee is already on sale.” [Android] [iPhone]</div></div>
+    <div class="sec"><span class="lbl">9 FOOTER</span><div class="row"><div class="box" style="height:50px">Logo + tagline</div><div class="box" style="height:50px">Diners</div><div class="box" style="height:50px">Partners</div><div class="box" style="height:50px">Company</div></div></div>
+  </div>
+  <div>
+    <div class="notes">
+      <div class="note"><b><span class="num">1</span>Navigation</b><p>Sticky bar. Logo left, section links centre, Log in + “Get the app” right.</p></div>
+      <div class="note"><b><span class="num">2</span>Hero</b><p>Promise headline, search (dish/café/area + city), trust stats. Visual of coupon tickets in brand colours.</p></div>
+      <div class="note"><b><span class="num">3</span>Category filter</b><p>Chips filter every deal: Cafés, Resto-cafés, Hotels, Bakeries.</p></div>
+      <div class="note"><b><span class="num">4</span>Coupons</b><p>Ticket-shaped cards: discount stub (30% / ₹150 / 1+1), title, venue, area, expiry, “Get code” reveals and copies a unique code.</p></div>
+      <div class="note" style="border-color:#F4B73F"><b><span class="num">5</span>Combo offers</b><p>Bundle visual, items, combo price vs. original, and an <u>“Offered by”</u> row naming the café / resto-café / hotel, its area and rating.</p></div>
+      <div class="note"><b><span class="num">6</span>How it works</b><p>Discover → Claim → Redeem at counter by code or QR.</p></div>
+      <div class="note" style="border-color:#2F7A5A"><b><span class="num">7</span>For business</b><p>Pitch for venues to create coupons & combos, set limits, scan codes, track results.</p></div>
+      <div class="note"><b><span class="num">8–9</span>App CTA & Footer</b><p>Store buttons; links for diners, partners and company; brand kit.</p></div>
+    </div>
+    <div class="flow"><h3>Diner flow</h3><div class="chain"><span class="s">Home / Search</span><span class="a">→</span><span class="s">Deal list (filter)</span><span class="a">→</span><span class="s">Venue page</span><span class="a">→</span><span class="s">Get code</span><span class="a">→</span><span class="s">Redeem at counter</span></div></div>
+    <div class="flow"><h3>Partner flow</h3><div class="chain"><span class="s">Sign up venue</span><span class="a">→</span><span class="s">Create coupon / combo</span><span class="a">→</span><span class="s">Go live</span><span class="a">→</span><span class="s">Scan codes</span><span class="a">→</span><span class="s">Dashboard</span></div></div>
+    <div class="flow"><h3>Other pages to build next</h3><div class="chain"><span class="s">Venue page</span><span class="s">Combo detail</span><span class="s">My wallet</span><span class="s">Partner sign-up</span><span class="s">Partner dashboard</span></div></div>
+  </div>
+</div>
+</body>
+</html>

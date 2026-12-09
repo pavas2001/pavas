@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PomCaff — Brand kit</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600..800;1,9..144,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .kit { padding: 3.5rem 0 5rem; }
+  .kit h1 { font-size: 3.2rem; margin: .5rem 0 2.5rem; }
+  .kit h2 { font-size: 1.6rem; margin: 3rem 0 1.2rem; }
+  .row { display: grid; gap: 1.2rem; }
+  .r3 { grid-template-columns: 1.4fr 1fr 1fr; }
+  .card { border-radius: 22px; padding: 2rem; display: grid; place-items: center; min-height: 220px; border: 1px solid var(--line); position: relative; }
+  .card .cap { position: absolute; left: 1.2rem; bottom: .9rem; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .6; }
+  .big { font-size: 3.4rem; }
+  .big img { width: 76px; height: 76px; }
+  .dark { background: var(--espresso); color: var(--cream); }
+  .dark .brand em { color: var(--honey); }
+  .anatomy { display: grid; grid-template-columns: 220px 1fr; gap: 2rem; align-items: center; background: var(--white); border: 1px solid var(--line); border-radius: 22px; padding: 2rem; }
+  .anatomy ol { padding-left: 1.2rem; display: grid; gap: .5rem; color: var(--mocha); }
+  .anatomy b { color: var(--espresso); }
+  .type { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+  .spec { background: var(--white); border: 1px solid var(--line); border-radius: 22px; padding: 2rem; }
+  .spec .aa { font-size: 6rem; line-height: 1; }
+  .spec .name { font-weight: 800; margin-top: 1rem; }
+  .spec .use { color: var(--mocha); font-size: .9rem; }
+  .spec .glyphs { margin-top: 1rem; font-size: 1.1rem; letter-spacing: .02em; word-break: break-all; }
+  .scale { margin-top: 1.2rem; background: var(--white); border: 1px solid var(--line); border-radius: 22px; padding: 1.5rem 2rem; }
+  .scale div { display: flex; align-items: baseline; gap: 1.5rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+  .scale div:last-child { border: 0; }
+  .scale small { width: 130px; flex: none; color: var(--mocha); font-size: .78rem; font-family: var(--body); }
+  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1rem; }
+  .sw { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--white); }
+  .sw i { display: block; height: 110px; }
+  .sw p { padding: .7rem .9rem; font-size: .8rem; line-height: 1.35; }
+  .sw p b { display: block; font-size: .9rem; }
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap">
+  <a href="index.html" class="brand"><img src="assets/logo-mark.svg" alt="" width="44" height="44"><span>Pom<em>Caff</em></span></a>
+  <a class="btn btn-ghost" href="index.html">← Back to site</a>
+</div></header>
+
+<main class="wrap kit">
+  <span class="eyebrow">Brand kit</span>
+  <h1>PomCaff identity</h1>
+
+  <h2>Logo</h2>
+  <div class="row r3">
+    <div class="card" style="background:var(--white)"><span class="brand big"><img src="assets/logo-mark.svg" alt=""><span>Pom<em>Caff</em></span></span><span class="cap">Primary lockup</span></div>
+    <div class="card dark"><span class="brand big" style="font-size:2.4rem"><img src="assets/logo-mark.svg" alt="" style="width:56px;height:56px"><span>Pom<em>Caff</em></span></span><span class="cap">On dark</span></div>
+    <div class="card" style="background:var(--pom)"><img src="assets/logo-mark.svg" alt="" width="110" height="110" style="border-radius:28px"><span class="cap" style="color:#fff">App icon / favicon</span></div>
+  </div>
+  <div class="anatomy" style="margin-top:1.2rem">
+    <img src="assets/logo-mark.svg" alt="PomCaff mark" width="220" height="220">
+    <div>
+      <h3 style="font-size:1.4rem;margin-bottom:.8rem">Mark anatomy</h3>
+      <ol>
+        <li><b>Steam as a % sign</b> — the coffee's steam forms a percent symbol: café + discount in one shape.</li>
+        <li><b>Ticket notches</b> — the cup has the side cut-outs of a tear-off coupon.</li>
+        <li><b>Dotted honey line</b> — the perforation where a coupon is torn.</li>
+        <li><b>Wordmark</b> — “Pom” in espresso, “Caff” in pomegranate red, set in Fraunces ExtraBold.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2>Typography</h2>
+  <div class="type">
+    <div class="spec">
+      <div class="aa" style="font-family:var(--display);font-weight:800">Aa</div>
+      <div class="name">Fraunces — Display</div>
+      <div class="use">Headlines, prices, logo. Weights 600–800, italic for emphasis.</div>
+      <div class="glyphs" style="font-family:var(--display)">ABCDEFGHIJKLM abcdefghijklm 0123456789 ₹%</div>
+    </div>
+    <div class="spec">
+      <div class="aa" style="font-weight:700">Aa</div>
+      <div class="name">Plus Jakarta Sans — Body &amp; UI</div>
+      <div class="use">Body copy, buttons, labels, coupon codes. Weights 400–800.</div>
+      <div class="glyphs">ABCDEFGHIJKLM abcdefghijklm 0123456789 ₹%</div>
+    </div>
+  </div>
+  <div class="scale">
+    <div><small>H1 · Fraunces 800 · 72px</small><span style="font-family:var(--display);font-weight:800;font-size:3.4rem;line-height:1">Sweeter prices</span></div>
+    <div><small>H2 · Fraunces 700 · 44px</small><span style="font-family:var(--display);font-weight:700;font-size:2.2rem">Combo offers</span></div>
+    <div><small>Price · Fraunces 800 · 28px</small><span style="font-family:var(--display);font-weight:800;font-size:1.7rem;color:var(--pom)">₹249 <s style="color:var(--mocha);font-size:1rem">₹340</s></span></div>
+    <div><small>Body · Jakarta 400 · 17px</small><span>Claim a code and show it at the counter.</span></div>
+    <div><small>Label · Jakarta 700 · 12px</small><span class="eyebrow">Today's coupons</span></div>
+  </div>
+
+  <h2>Colour</h2>
+  <div class="swatches">
+    <div class="sw"><i style="background:#2B1A12"></i><p><b>Espresso</b>#2B1A12 · text, dark UI</p></div>
+    <div class="sw"><i style="background:#E8432A"></i><p><b>Pomegranate</b>#E8432A · deals, CTAs</p></div>
+    <div class="sw"><i style="background:#F4B73F"></i><p><b>Honey</b>#F4B73F · savings, highlights</p></div>
+    <div class="sw"><i style="background:#2F7A5A"></i><p><b>Leaf</b>#2F7A5A · verified, success</p></div>
+    <div class="sw"><i style="background:#6B4A3A"></i><p><b>Mocha</b>#6B4A3A · secondary text</p></div>
+    <div class="sw"><i style="background:#FFF8EE"></i><p><b>Cream</b>#FFF8EE · background</p></div>
+  </div>
+
+  <h2>Coupon component</h2>
+  <div class="row" style="grid-template-columns:repeat(3,1fr)">
+    <div class="ticket"><div class="off"><b>30%</b><small>OFF</small></div><div class="body"><h4>Percentage coupon</h4><p>Pomegranate stub</p></div></div>
+    <div class="ticket honey"><div class="off"><b>₹249</b><small>COMBO</small></div><div class="body"><h4>Combo price</h4><p>Honey stub</p></div></div>
+    <div class="ticket leaf"><div class="off"><b>1+1</b><small>FREE</small></div><div class="body"><h4>Freebie / BOGO</h4><p>Leaf stub</p></div></div>
+  </div>
+</main>
+</body>
+</html>

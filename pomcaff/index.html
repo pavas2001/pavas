@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PomCaff — Coupons & combo deals at cafés, resto-cafés and hotels</title>
+<meta name="description" content="PomCaff brings you discount coupons and combo offers from cafés, resto-cafés, bakeries and hotels near you.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600..800;1,9..144,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- 1. NAVIGATION -->
+<header class="nav">
+  <div class="wrap">
+    <a href="#" aria-label="PomCaff home"><span class="brand"><img src="assets/logo-mark.svg" alt="" width="44" height="44"><span>Pom<em>Caff</em></span></span></a>
+    <nav class="nav-links">
+      <a href="#coupons">Coupons</a>
+      <a href="#combos">Combo offers</a>
+      <a href="#how">How it works</a>
+      <a href="#business">For business</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn-ghost" href="#">Log in</a>
+      <a class="btn btn-pom" href="#app">Get the app</a>
+    </div>
+  </div>
+</header>
+
+<!-- 2. HERO -->
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">Coupons · Combos · Cafés near you</span>
+      <h1>Great cafés.<br><em>Sweeter</em> prices.</h1>
+      <p class="lead">PomCaff collects discount coupons and combo offers from cafés, resto-cafés, bakeries and hotels around you. Claim a code, show it at the counter and save.</p>
+      <form class="search" onsubmit="event.preventDefault(); document.getElementById('coupons').scrollIntoView();">
+        <input type="text" placeholder="Search a café, dish or area…" aria-label="Search">
+        <select aria-label="City"><option>Mumbai</option><option>Pune</option><option>Bengaluru</option><option>Delhi</option></select>
+        <button class="btn btn-pom" type="submit">Find deals</button>
+      </form>
+      <div class="stats">
+        <div><b>1,200+</b><span>partner venues</span></div>
+        <div><b>₹38 L</b><span>saved by diners</span></div>
+        <div><b>4.8★</b><span>app rating</span></div>
+      </div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="blob"></div>
+      <div class="ticket t1"><div class="off"><b>30%</b><small>OFF</small></div><div class="body"><h4>The Brew Room</h4><p>On all hot coffees · Café</p></div></div>
+      <div class="ticket honey t2"><div class="off"><b>₹249</b><small>COMBO</small></div><div class="body"><h4>Latte + Croissant</h4><p>Crumb &amp; Co. Bakery Café</p></div></div>
+      <div class="ticket leaf t3"><div class="off"><b>1+1</b><small>FREE</small></div><div class="body"><h4>Hotel Sapphire Lounge</h4><p>Buy one mocktail, get one</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. CATEGORIES -->
+<section class="cats">
+  <div class="wrap">
+    <div class="chips" id="filters">
+      <button class="chip active" data-f="all">All deals</button>
+      <button class="chip" data-f="cafe"><span class="dot" style="background:#E8432A"></span>Cafés</button>
+      <button class="chip" data-f="resto"><span class="dot" style="background:#F4B73F"></span>Resto-cafés</button>
+      <button class="chip" data-f="hotel"><span class="dot" style="background:#2F7A5A"></span>Hotels</button>
+      <button class="chip" data-f="bakery"><span class="dot" style="background:#6B4A3A"></span>Bakeries</button>
+    </div>
+  </div>
+</section>
+
+<!-- 4. COUPONS -->
+<section class="block" id="coupons" style="padding-top:1rem">
+  <div class="wrap">
+    <div class="head">
+      <div><span class="eyebrow">Today's coupons</span><h2>Claim a code, save at the counter</h2></div>
+      <a href="#">See all coupons →</a>
+    </div>
+    <div class="grid" id="coupon-grid"></div>
+  </div>
+</section>
+
+<!-- 5. COMBO OFFERS -->
+<section class="block combos" id="combos">
+  <div class="wrap">
+    <div class="head">
+      <div><span class="eyebrow">Combo offers</span><h2>Bundles made by the places you love</h2>
+        <p class="lead" style="margin-top:.6rem">Every combo shows which café, resto-café or hotel is offering it, where it is and how diners rate it.</p></div>
+      <a href="#" style="color:var(--honey)">All combos →</a>
+    </div>
+    <div class="combo-grid" id="combo-grid"></div>
+  </div>
+</section>
+
+<!-- 6. HOW IT WORKS -->
+<section class="block" id="how">
+  <div class="wrap">
+    <div class="head"><div><span class="eyebrow">How it works</span><h2>Three steps to a cheaper cappuccino</h2></div></div>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>Discover</h3><p>Browse coupons and combos from cafés, resto-cafés, bakeries and hotels near you, filtered by distance, price or cuisine.</p></div>
+      <div class="step"><div class="n">2</div><h3>Claim</h3><p>Tap “Get code” to save the coupon to your wallet. Each code is unique to you and shows its expiry time.</p></div>
+      <div class="step"><div class="n">3</div><h3>Redeem</h3><p>Show the code or QR at the counter. The venue scans it, the discount is applied, and you can rate your visit.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. FOR BUSINESS -->
+<section class="block biz" id="business">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">For cafés, restaurants &amp; hotels</span>
+      <h2>Fill empty tables in quiet hours</h2>
+      <ul>
+        <li>Create discount coupons and combo offers in under 2 minutes</li>
+        <li>Set limits: time slots, days, number of redemptions, minimum bill</li>
+        <li>Scan and verify codes at the counter with the PomCaff Partner app</li>
+        <li>See claims, redemptions and new customers in one dashboard</li>
+      </ul>
+      <a class="btn btn-dark" href="#">List your venue — free</a>
+    </div>
+    <div class="dash" aria-label="Partner dashboard preview">
+      <div class="dash-top"><b>The Brew Room · This week</b><span class="pill">● 3 offers live</span></div>
+      <div class="kpis">
+        <div class="kpi"><small>Coupons claimed</small><b>842</b></div>
+        <div class="kpi"><small>Redeemed</small><b>517</b></div>
+        <div class="kpi"><small>New guests</small><b>196</b></div>
+      </div>
+      <div class="bars"><i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i><i class="hi" style="height:92%"></i><i style="height:80%"></i><i style="height:62%"></i></div>
+      <div class="dash-foot"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 8. APP CTA -->
+<section class="block" id="app" style="padding-top:0">
+  <div class="wrap">
+    <div class="cta-band">
+      <h2>Your next coffee is already on sale.</h2>
+      <div style="display:flex;gap:.8rem;flex-wrap:wrap">
+        <a class="btn btn-dark" href="#">Download for Android</a>
+        <a class="btn btn-dark" href="#">Download for iPhone</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 9. FOOTER -->
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div><span class="brand"><img src="assets/logo-mark.svg" alt="" width="40" height="40"><span>Pom<em>Caff</em></span></span><p>Coupons and combo offers from the cafés, resto-cafés and hotels around you.</p></div>
+      <div><h5>Diners</h5><a href="#coupons">Coupons</a><a href="#combos">Combos</a><a href="#">Near me</a></div>
+      <div><h5>Partners</h5><a href="#business">List your venue</a><a href="#">Partner app</a><a href="#">Pricing</a></div>
+      <div><h5>PomCaff</h5><a href="#">About</a><a href="#">Contact</a><a href="brand.html">Brand kit</a></div>
+    </div>
+    <div class="legal"><span>© 2026 PomCaff</span><span>Terms · Privacy</span></div>
+  </div>
+</footer>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
