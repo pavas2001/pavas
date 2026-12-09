@@ -89,14 +89,17 @@ function changeSimple(it, d) {
 // ---------------- Rendering ----------------
 function shell() {
   const c = S.ctx;
-  const where = c.table.kind === 'counter' ? 'Takeaway & pickup' : `Table ${esc(c.table.label)}${c.table.section ? ` · ${esc(c.table.section)}` : ''} · Dine-in`;
+  const where = c.table.kind === 'counter' ? 'Takeaway & pickup' : `${c.table.section ? `${esc(c.table.section)} · ` : ''}Dine-in`;
   app.innerHTML = `
-    <header class="top"><div class="wrap">
-      <div class="brand">${c.cafe.logo_url ? `<img src="${esc(c.cafe.logo_url)}" alt="">` : ''}<div><h1>${esc(c.cafe.name)}</h1><div class="where">${where}${c.branch.name ? ` · ${esc(c.branch.name)}` : ''}</div></div></div>
+    <header class="top"><div class="bar">
+      <div class="brand">${c.cafe.logo_url ? `<img src="${esc(c.cafe.logo_url)}" alt="">` : `<span class="mono">${esc(initials(c.cafe.name))}</span>`}<div><h1>${esc(c.cafe.name)}</h1><div class="where">${where}${c.branch.name ? ` · ${esc(c.branch.name)}` : ''}</div></div></div>
+      <span class="tbl">${c.table.kind === 'counter' ? 'Pickup' : `Table <b>${esc(c.table.label)}</b>`}</span>
+    </div>
+    <div class="wrap">
       ${c.open && c.open.open === false ? `<div class="banner bad closed">${esc(c.open.reason)}</div>` : c.open?.info ? `<div class="banner info closed">${esc(c.open.info)}</div>` : ''}
       <div id="loc"></div>
     </div></header>
-    <main class="wrap" id="main"></main>
+    <main id="main"></main>
     <div class="cartbar" id="cartbar"></div>`;
   renderLoc();
 }
@@ -104,13 +107,13 @@ function renderMain() {
   clearInterval(S.pollTimer);
   if (S.view === 'order') return renderOrder();
   const main = $('#main');
-  main.innerHTML = `
+  main.innerHTML = `${heroHtml()}${tickerHtml()}<div class="wrap">
     ${S.order && ['open', 'billed'].includes(S.order.status) ? `<div class="banner info row between" style="margin-top:12px"><span>Your order #${S.order.number} · ${esc(S.order.progress)}</span><button class="btn sm" data-act="view-order">View order</button></div>` : ''}
     <div class="sticky"><div class="search"><span>🔍</span><input id="q" type="search" placeholder="Search the menu" value="${esc(S.q)}" aria-label="Search menu"></div>
     <nav class="cats" id="cats">${S.menu.map(c => `<button data-cat="${c.id}">${esc(c.name)}</button>`).join('')}</nav></div>
-    <div id="menu"></div>`;
+    <div id="menu"></div></div>`;
   $('#q').addEventListener('input', e => { S.q = e.target.value; renderMenu(); });
-  renderMenu(); renderCartBar();
+  renderMenu(); renderCartBar(); startHero();
 }
 function itemHtml(it) {
   const n = qtyInCart(it.id);
@@ -121,13 +124,13 @@ function itemHtml(it) {
     : `<button class="add" data-open="${it.id}">${n ? `ADD · ${n}` : 'ADD'}${simple ? '' : '<sup>+</sup>'}</button>`;
   const from = it.variants.length ? Math.min(...it.variants.map(v => v.price)) : it.price;
   return `<article class="item ${blocked ? 'soldout' : ''}">
-    <div class="info"><div class="nm">${dietMark(it.diet)} ${esc(it.name)} ${it.featured ? '<span class="badge">Popular</span>' : ''}${it.recommended ? '<span class="badge">Chef\'s pick</span>' : ''}</div>
-      <div class="pr">${it.variants.length ? 'from ' : ''}${money(from)}</div>
+    <div class="info"><div class="nm">${dietMark(it.diet)} ${esc(it.name)}</div>
+      ${it.featured || it.recommended ? `<div class="tags">${it.featured ? '<span class="badge">Popular</span>' : ''}${it.recommended ? '<span class="badge gold">Chef\'s pick</span>' : ''}</div>` : ''}
       ${it.description ? `<div class="ds">${esc(it.description)}</div>` : ''}
       ${it.is_combo && it.combo_items ? `<div class="ds">Includes: ${esc(it.combo_items)}</div>` : ''}
       ${!it.available_now && it.schedule ? `<div class="hint">Available ${esc(it.schedule)}</div>` : ''}
-      ${it.photo_url ? '' : `<div style="margin-top:6px">${ctrl}</div>`}</div>
-    ${it.photo_url ? `<div class="pic"><img src="${esc(it.photo_url)}" alt="" loading="lazy">${ctrl}</div>` : ''}
+      <div class="pr">${it.variants.length ? '<small>from</small> ' : ''}${money(from)}</div></div>
+    <div class="pic">${plateHtml(it)}${ctrl}</div>
   </article>`;
 }
 function renderMenu() {
@@ -135,14 +138,151 @@ function renderMenu() {
   const q = S.q.trim().toLowerCase();
   const cats = S.menu.map(c => ({ ...c, items: c.items.filter(i => !q || i.name.toLowerCase().includes(q) || (i.description || '').toLowerCase().includes(q)) })).filter(c => c.items.length);
   const featured = !q ? S.menu.flatMap(c => c.items).filter(i => i.featured && !i.sold_out && i.available_now) : [];
-  el.innerHTML = (featured.length ? `<section class="sec"><h2>⭐ Popular</h2>${featured.map(itemHtml).join('')}</section>` : '') +
-    (cats.map(c => `<section class="sec" id="cat-${c.id}"><h2>${esc(c.name)}</h2>${c.description || c.schedule ? `<div class="sd">${esc(c.description || '')}${!c.available_now && c.schedule ? ` · available ${esc(c.schedule)}` : ''}</div>` : ''}${c.items.map(itemHtml).join('')}</section>`).join('')
+  $('#hero')?.classList.toggle('hide', !!q);
+  renderHeroCopy();
+  const no = n => String(n).padStart(2, '0');
+  el.innerHTML = (featured.length ? `<section class="sec"><h2><span class="idx">★</span>Popular</h2>${featured.map(itemHtml).join('')}</section>` : '') +
+    (cats.map((c, ci) => `<section class="sec" id="cat-${c.id}"><h2><span class="idx">${no(ci + 1)}</span>${esc(c.name)}</h2>${c.description || c.schedule ? `<div class="sd">${esc(c.description || '')}${!c.available_now && c.schedule ? ` · available ${esc(c.schedule)}` : ''}</div>` : ''}${c.items.map(itemHtml).join('')}</section>`).join('')
     || `<div class="empty">No dishes match “${esc(S.q)}”.</div>`);
 }
 function renderCartBar() {
   const el = $('#cartbar'); if (!el) return;
   if (S.view !== 'menu' || !S.cart.length) { el.innerHTML = ''; return; }
-  el.innerHTML = `<button class="btn primary lg" data-act="cart"><span>${cartCount()} item${cartCount() > 1 ? 's' : ''} · ${money(cartTotal())}</span><span>View cart →</span></button>`;
+  el.innerHTML = `<button class="btn primary lg" data-act="cart"><span><b class="cnt">${cartCount()}</b> item${cartCount() > 1 ? 's' : ''} · ${money(cartTotal())}</span><span class="go">View your table →</span></button>`;
+}
+
+// ---------------- Hero: the rotating table of signature dishes ----------------
+const initials = name => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const EMOJI = [
+  [/ice cream|sundae|gelato|kulfi/, '🍨'], [/cake|brownie|pastry|dessert|cookie|muffin|cheesecake/, '🍰'],
+  [/cappuccino|latte|espresso|americano|mocha|flat white|coffee|cortado/, '☕'], [/\btea\b|chai|matcha/, '🍵'],
+  [/shake|smoothie|frappe/, '🥤'], [/juice|lime|lemonade|soda|cooler|mojito|mocktail/, '🍹'], [/water/, '💧'],
+  [/dumpling|momo|bao|wonton|dim sum|gyoza/, '🥟'], [/noodle|ramen|chow|hakka|udon/, '🍜'], [/soup|broth/, '🍲'],
+  [/omelette|egg/, '🍳'], [/pancake|waffle/, '🥞'], [/croissant|bread|bun|bagel/, '🥐'], [/sandwich|toast|panini/, '🥪'],
+  [/burger/, '🍔'], [/pizza/, '🍕'], [/pasta|spaghetti|penne|lasagna/, '🍝'], [/fries|chips|wedges/, '🍟'],
+  [/wrap|roll|shawarma|taco|burrito/, '🌯'], [/salad/, '🥗'], [/prawn|shrimp|fish|seafood|crab/, '🍤'],
+  [/chicken|wings|drumstick/, '🍗'], [/rice|biryani|curry|masala|paneer|tikka|dal|bowl/, '🍛'],
+];
+function dishEmoji(it) {
+  const cat = S.menu.find(c => c.id === it.category_id)?.name || '';
+  const hay = `${it.name} ${cat}`.toLowerCase();
+  return EMOJI.find(([re]) => re.test(hay))?.[1] || '🍽️';
+}
+function glaze(name) { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return [8, 22, 38, 95, 140, 350][h % 6]; }
+function plateHtml(it) {
+  return `<span class="plate" style="--g:${glaze(it.name)}"><span class="dish">${it.photo_url
+    ? `<img src="${esc(it.photo_url)}" alt="" loading="lazy">` : `<span class="emo" aria-hidden="true">${dishEmoji(it)}</span>`}</span></span>`;
+}
+
+const hero = { list: [], step: 40, wrap: false, rot: 0, auto: null, drag: null, dragged: false };
+function heroList() {
+  const all = S.menu.flatMap(c => c.items).filter(i => !i.sold_out).sort((a, b) => b.available_now - a.available_now);
+  const pick = [...all.filter(i => i.featured), ...all.filter(i => i.recommended && !i.featured)];
+  for (const i of all) { if (pick.length >= 6) break; if (!pick.includes(i)) pick.push(i); }
+  return pick.slice(0, 9);
+}
+const heroIdx = () => { const n = hero.list.length; return ((hero.rot % n) + n) % n; };
+function heroHtml() {
+  hero.list = heroList();
+  const n = hero.list.length;
+  if (!n) return '';
+  hero.wrap = n >= 9; hero.step = hero.wrap ? 360 / n : 40;
+  if (!hero.wrap) hero.rot = Math.min(hero.rot, n - 1);
+  const ring = `${S.ctx.cafe.name} · scan · order · relax · `.toUpperCase().repeat(3);
+  return `<section class="hero" id="hero"><div class="hero-in">
+    <div class="hero-copy" id="hcopy" aria-live="polite"></div>
+    <div class="hero-stage" id="hstage">
+      <div class="lazy" id="lazy" style="--r:${-hero.rot * hero.step}deg">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><defs><path id="ringp" d="M50,50 m-46.5,0 a46.5,46.5 0 1,1 93,0 a46.5,46.5 0 1,1 -93,0"/></defs>
+          <text><textPath href="#ringp" textLength="290">${esc(ring)}</textPath></text></svg>
+        ${hero.list.map((it, i) => `<button class="hp" data-hero="${i}" style="--t:${i * hero.step}deg" aria-label="${esc(it.name)}">${plateHtml(it)}</button>`).join('')}
+      </div>
+      <div class="hint-pill">${n > 1 ? 'Drag the table · tap a dish' : 'Tonight\'s signature'}</div>
+    </div>
+  </div></section>`;
+}
+function renderHeroCopy() {
+  const el = $('#hcopy'); if (!el || !hero.list.length) return;
+  const i = heroIdx(), it = itemById(hero.list[i].id) || hero.list[i], n = hero.list.length;
+  const words = it.name.split(/\s+/);
+  const title = words.length > 1 ? `${esc(words[0])}<em>${esc(words.slice(1).join(' '))}</em>` : `<em>${esc(it.name)}</em>`;
+  const cat = S.menu.find(c => c.id === it.category_id)?.name || '';
+  const q = qtyInCart(it.id), simple = !it.variants.length && !it.groups.length, blocked = it.sold_out || !it.available_now;
+  const from = it.variants.length ? Math.min(...it.variants.map(v => v.price)) : it.price;
+  const ctrl = blocked ? `<button class="hbtn" disabled>${it.sold_out ? 'Sold out' : `Available ${esc(it.schedule || 'later')}`}</button>`
+    : simple && q ? `<span class="step light"><button data-dec="${it.id}" aria-label="Remove one">−</button><span>${q}</span><button data-inc="${it.id}" aria-label="Add one">+</button></span>`
+    : `<button class="hbtn" data-open="${it.id}">Add to your table${q ? ` · ${q}` : ''} →</button>`;
+  const key = `${it.id}:${q}`;
+  if (el.dataset.key === key) return;
+  const swap = el.dataset.key?.split(':')[0] !== String(it.id);
+  el.dataset.key = key;
+  el.innerHTML = `<div class="${swap ? 'swap' : ''}">
+    <div class="kick"><b>${String(i + 1).padStart(2, '0')}</b> / ${String(n).padStart(2, '0')}<i></i>${esc(cat)}</div>
+    <h2 class="ht">${title}</h2>
+    <div class="htags">${dietMark(it.diet)}${it.recommended ? '<span>Chef\'s pick</span>' : ''}${it.featured ? '<span>Popular</span>' : ''}</div>
+    ${it.description ? `<p class="hds">${esc(it.description)}</p>` : ''}
+    <div class="hbuy"><span class="hpr">${it.variants.length ? '<small>from</small>' : ''}${money(from)}</span>${ctrl}</div></div>
+    ${n > 1 ? `<div class="hnav"><button data-hnav="-1" aria-label="Previous dish">←</button><span class="dots">${hero.list.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</span><button data-hnav="1" aria-label="Next dish">→</button></div>` : ''}`;
+}
+function applyRot() {
+  const lazy = $('#lazy'); if (!lazy) return;
+  lazy.style.setProperty('--r', `${-hero.rot * hero.step}deg`);
+  $$('.hp', lazy).forEach((b, k) => b.classList.toggle('on', k === heroIdx()));
+  renderHeroCopy();
+}
+function setHero(i) {
+  const n = hero.list.length; if (!n) return;
+  if (hero.wrap) { const cur = heroIdx(); let d = i - cur; if (d > n / 2) d -= n; if (d < -n / 2) d += n; hero.rot += d; }
+  else hero.rot = Math.max(0, Math.min(n - 1, i));
+  applyRot();
+}
+function stepHero(d) {
+  const n = hero.list.length; if (!n) return;
+  if (hero.wrap) hero.rot += d; else hero.rot = (hero.rot + d + n) % n;
+  applyRot();
+}
+function stopAuto() { clearInterval(hero.auto); hero.auto = null; }
+function startHero() {
+  stopAuto();
+  const stage = $('#hstage'); if (!stage) return;
+  applyRot();
+  if (hero.list.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    hero.auto = setInterval(() => { if (!$('#lazy')) return stopAuto(); if (!document.hidden && !$('.sheet-bg')) stepHero(1); }, 6000);
+  }
+  // Drag the table left / right to spin it; it snaps to the nearest dish.
+  stage.addEventListener('pointerdown', e => {
+    hero.drag = { x: e.clientX, y: e.clientY, base: -hero.rot * hero.step, id: e.pointerId, live: false }; hero.dragged = false;
+  });
+  stage.addEventListener('pointermove', e => {
+    const d = hero.drag; if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    if (!d.live) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - d.y)) return; d.live = true; stopAuto(); stage.setPointerCapture(e.pointerId); $('#lazy').classList.add('dragging'); }
+    $('#lazy').style.setProperty('--r', `${d.base + dx * 0.28}deg`);
+  });
+  const end = e => {
+    const d = hero.drag; if (!d || d.id !== e.pointerId) return;
+    hero.drag = null;
+    if (!d.live) return;
+    hero.dragged = true; setTimeout(() => { hero.dragged = false; }, 50);
+    $('#lazy').classList.remove('dragging');
+    const r = -parseFloat($('#lazy').style.getPropertyValue('--r')) / hero.step;
+    const n = hero.list.length;
+    hero.rot = hero.wrap ? Math.round(r) : Math.max(0, Math.min(n - 1, Math.round(r)));
+    applyRot();
+  };
+  stage.addEventListener('pointerup', end);
+  stage.addEventListener('pointercancel', end);
+}
+function tickerHtml() {
+  const c = S.ctx;
+  const bits = [
+    c.table.kind === 'counter' ? 'Takeaway & pickup counter' : `Table ${c.table.label} · dine-in`,
+    'Scan · choose · we cook it fresh',
+    c.open?.info || 'Your order goes straight to the kitchen',
+    ...hero.list.slice(0, 3).map(i => `${i.name} — now serving`),
+    'Call a waiter or ask for the bill from this page',
+  ].map(t => `<span>${esc(t)}</span>`).join('<i>✦</i>');
+  return `<div class="ticker" aria-hidden="true"><div class="tk">${bits}<i>✦</i>${bits}<i>✦</i></div></div>`;
 }
 
 // ---------------- Item options sheet ----------------
@@ -293,7 +433,7 @@ function renderOrder() {
   const steps = ['new', 'preparing', 'ready', 'served'];
   const idx = o.progress === 'paid' ? 4 : steps.indexOf(o.progress);
   const active = ['open', 'billed'].includes(o.status);
-  main.innerHTML = `
+  main.innerHTML = `<div class="wrap">
     <div class="card" style="margin-top:14px">
       <div class="row between"><h2 style="margin:0">Order #${o.number}</h2><span class="chip ${o.status === 'paid' ? 'ok' : o.status === 'cancelled' ? 'bad' : 'brand'}">${esc(o.status === 'paid' ? 'Paid' : o.status === 'billed' ? 'Bill requested' : o.status === 'cancelled' ? 'Cancelled' : 'In progress')}</span></div>
       ${o.pickup_code ? `<p style="margin:8px 0 0">Pickup code <b style="font-size:22px;letter-spacing:.1em">${esc(o.pickup_code)}</b></p>` : ''}
@@ -313,11 +453,11 @@ function renderOrder() {
       ${o.status === 'paid' ? `<p style="margin-top:12px"><a class="btn block" href="/r/${encodeURIComponent(o.key)}" target="_blank" rel="noopener">View receipt</a></p>` : ''}
     </div>
     ${o.status === 'paid' ? feedbackHtml() : ''}
-    <p style="text-align:center;margin:16px 0"><button class="btn ghost" data-act="menu">← Back to menu</button></p>`;
+    <p style="text-align:center;margin:16px 0"><button class="btn ghost" data-act="menu">← Back to menu</button></p></div>`;
   if (active) S.pollTimer = setInterval(async () => { const before = JSON.stringify(S.order); await loadOrder(); if (JSON.stringify(S.order) !== before && S.view === 'order') renderOrder(); }, 5000);
 }
 function feedbackHtml() {
-  if (store.get(`pb.fb.${S.order.key}`)) return `<div class="card"><p style="margin:0">Thanks for your feedback! 💜</p></div>`;
+  if (store.get(`pb.fb.${S.order.key}`)) return `<div class="card"><p style="margin:0">Thanks for your feedback! ❤️</p></div>`;
   return `<div class="card" id="fb"><h3>How was everything?</h3><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-star="${n}" aria-label="${n} star">★</button>`).join('')}</div>
     <textarea id="fbc" placeholder="Tell us more (optional)" style="margin-top:8px"></textarea><button class="btn primary block" style="margin-top:8px" data-act="fb">Send feedback</button></div>`;
 }
@@ -340,6 +480,10 @@ document.addEventListener('click', async e => {
   else if (dec) changeSimple(itemById(Number(dec.dataset.dec)), -1);
   else if (open) { const it = itemById(Number(open.dataset.open)); if (!it.variants.length && !it.groups.length) changeSimple(it, 1); else openItem(it); }
   else if (cat) { $$('#cats button').forEach(b => b.classList.toggle('on', b === cat)); document.getElementById(`cat-${cat.dataset.cat}`)?.scrollIntoView({ behavior: 'smooth' }); }
+  const hp = t.closest('[data-hero]');
+  if (hp && !hero.dragged) { stopAuto(); setHero(Number(hp.dataset.hero)); }
+  const hn = t.closest('[data-hnav]');
+  if (hn) { stopAuto(); stepHero(Number(hn.dataset.hnav)); }
   const act = t.closest('[data-act]')?.dataset.act;
   if (act === 'cart') openCart();
   if (act === 'relocate' && !t.closest('.sheet')) checkLocation({ fresh: true });
