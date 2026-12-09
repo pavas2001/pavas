@@ -14,4 +14,9 @@ return [
 
     // Sample cafés and offers written by AI (tagged "Sample"). Set to false to remove them.
     'seed_samples' => true,
+
+    // Website admin login at https://your-site/admin
+    // The admin page stays locked until you set a password here (at least 10 characters).
+    'admin_username' => 'admin',
+    'admin_password' => '',
 ];

@@ -39,6 +39,7 @@ const SAMPLE_OFFERS = [
 function seed_samples(): void
 {
     if (!cfg('seed_samples', true) || cfg('seed_samples') === '0') { run('DELETE FROM cafes WHERE sample = 1'); return; }
+    if (is_file(DATA_DIR . '/samples-removed')) return; // admin removed them
     if (one('SELECT COUNT(*) n FROM cafes WHERE sample = 1')['n'] > 0) return;
     tx(function () {
         $ids = [];

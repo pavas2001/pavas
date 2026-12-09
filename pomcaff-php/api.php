@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/ai.php';
 require __DIR__ . '/lib/seed.php';
+require __DIR__ . '/lib/admin.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -68,6 +69,8 @@ try {
     $seg = $path === '' ? [] : explode('/', $path);
     $route = $method . ' ' . preg_replace('#/\d+$#', '/:id', $path);
     $id = end($seg);
+
+    if (str_starts_with($path, 'admin/')) admin_route($method, substr($path, 6));
 
     switch ($route) {
         // ---------- auth ----------

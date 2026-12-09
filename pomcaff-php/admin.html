@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3123A">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin · PomCaff</title>
+<style>
+  .adm-bar { position: sticky; top: 0; z-index: 30; background: linear-gradient(90deg,#8A0D2C,#B3123A 50%,#8A0D2C); border-bottom: 2px solid var(--gold-2); }
+  .adm-bar .wrap { display: flex; align-items: center; gap: 16px; height: 72px; }
+  .adm-bar img { height: 50px; width: auto; }
+  .adm-bar .t { font-family: var(--cond); color: var(--gold); font-size: 28px; text-transform: uppercase; }
+  .adm-bar .sp { margin-left: auto; }
+  .adm-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 28px 0 20px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+  .kpi { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; box-shadow: var(--shadow); }
+  .kpi b { font-family: var(--cond); font-weight: 400; font-size: 42px; color: var(--crimson); line-height: 1; display: block; }
+  .kpi span { font-stretch: 125%; font-weight: 800; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .status { display: grid; gap: 10px; margin-top: 20px; }
+  .tbl-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-stretch: 125%; font-weight: 800; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding: 12px 14px; border-bottom: 1.5px solid var(--line); background: var(--paper); white-space: nowrap; }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr.off td { opacity: .55; }
+  td img { width: 56px; height: 44px; object-fit: cover; border-radius: 8px; }
+  td .acts { display: flex; gap: 6px; justify-content: flex-end; }
+  .tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
+</style>
+</head>
+<body data-banner="off" style="background:var(--paper);padding-bottom:40px">
+<header class="adm-bar"><div class="wrap"><a href="/"><img src="/assets/logo-badge.svg" alt="PomCaff"></a><span class="t">Admin</span>
+  <a class="btn btn-line btn-sm sp" href="/">View site</a><button class="btn btn-gold btn-sm" id="logout" hidden>Logout</button></div></header>
+
+<main class="wrap">
+  <section id="login" hidden style="display:grid;place-items:center;padding:70px 0">
+    <form class="panel" id="login-form" style="width:min(420px,100%)" novalidate>
+      <h2>Admin login</h2>
+      <p class="hint" id="login-hint">For the website owner only.</p>
+      <label class="field"><span>Username</span><input id="u" autocomplete="username" required></label>
+      <label class="field"><span>Password</span><input id="p" type="password" autocomplete="current-password" required></label>
+      <div id="login-msg" class="msg err" hidden></div>
+      <button class="btn btn-gold" type="submit">Log in <span class="arr">→</span></button>
+    </form>
+  </section>
+
+  <section id="app" hidden>
+    <div class="adm-tabs" role="tablist">
+      <button class="tab on" data-tab="overview">Overview</button><button class="tab" data-tab="offers">Offers</button>
+      <button class="tab" data-tab="cafes">Cafés</button><button class="tab" data-tab="users">Users</button><button class="tab" data-tab="claims">Claims</button>
+    </div>
+    <div data-pane="overview"><div class="kpis" id="kpis"></div><div class="status" id="status"></div></div>
+    <div data-pane="offers" hidden><div class="tools"><input class="search" id="f-offers" placeholder="Search offers or cafés"></div><div class="tbl-wrap"><table id="t-offers"></table></div></div>
+    <div data-pane="cafes" hidden><div class="tools"><input class="search" id="f-cafes" placeholder="Search cafés"><button class="btn btn-ghost btn-sm" id="rm-samples">Remove sample cafés</button><button class="btn btn-ghost btn-sm" id="add-samples">Bring samples back</button></div><div class="tbl-wrap"><table id="t-cafes"></table></div></div>
+    <div data-pane="users" hidden><div class="tools"><input class="search" id="f-users" placeholder="Search name or number"></div><div class="tbl-wrap"><table id="t-users"></table></div></div>
+    <div data-pane="claims" hidden><div class="tools"><input class="search" id="f-claims" placeholder="Search code, diner or café"></div><div class="tbl-wrap"><table id="t-claims"></table></div></div>
+  </section>
+</main>
+<script src="/js/common.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>

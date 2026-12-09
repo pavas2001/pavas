@@ -26,6 +26,15 @@ everything is saved in the "data" folder.
 5. Open https://deals.yourdomain.com  (your subdomain).
    Check: https://deals.yourdomain.com/healthz should show {"ok":true}
 
+Website admin login  (https://deals.yourdomain.com/admin)
+   1. In File Manager open config.php (right-click → Edit).
+   2. Set 'admin_password' => 'your-own-strong-password'  (at least 10 characters). Save.
+      You can also change 'admin_username' (default: admin).
+   3. Open /admin and log in. Until a password is set, the admin page stays locked.
+   The admin can see totals, every offer, café, user and claimed code; hide or delete offers;
+   delete cafés; remove users; and remove (or bring back) the sample cafés.
+   5 wrong passwords lock that device out for 15 minutes.
+
 Settings (edit config.php in File Manager, then Save)
    anthropic_api_key   Claude API key: turns on AI offer writing and "Picked for you".
    twilio_account_sid,
