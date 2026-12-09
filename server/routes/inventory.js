@@ -116,8 +116,7 @@ r.put('/recipes/:itemId', A.requirePerm(INV, 'menu.manage'), (req, res) => {
   res.json({ ok: true });
 });
 // Food cost report: cost vs price per item (and per variant), margin, low-margin flag
-r.get('/costing', A.requirePerm(INV, 'menu.manage', 'reports.view'), (req, res) => {
-  const target = Number(req.query.target_pct) || 35; // food cost % above this is flagged
+function foodCost(target = 35) {
   const tax = U.getSetting('tax');
   const items = all('SELECT i.*, c.name AS category FROM items i LEFT JOIN categories c ON c.id = i.category_id ORDER BY c.sort, i.name');
   const lines = all('SELECT rl.*, ing.cost_per_unit FROM recipe_lines rl JOIN ingredients ing ON ing.id = rl.ingredient_id');
@@ -135,7 +134,10 @@ r.get('/costing', A.requirePerm(INV, 'menu.manage', 'reports.view'), (req, res) 
       out.push({ item_id: it.id, name: it.name, category: it.category, ...row, net_price: net, cost, margin: net - cost, food_cost_pct: pct, has_recipe: rl.length > 0, low_margin: rl.length > 0 && pct != null && pct > target });
     }
   }
-  res.json({ target_pct: target, items: out });
+  return { target_pct: target, items: out };
+}
+r.get('/costing', A.requirePerm(INV, 'menu.manage', 'reports.view'), (req, res) => {
+  res.json(foodCost(Number(req.query.target_pct) || 35)); // food cost % above the target is flagged
 });
 
 // ---------- Purchase orders ----------
@@ -228,4 +230,4 @@ r.get('/suppliers/:id/history', A.requirePerm(PUR), (req, res) => {
   });
 });
 
-module.exports = { router: r };
+module.exports = { router: r, foodCost };

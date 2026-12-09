@@ -1,5 +1,5 @@
 // Menu management: categories, items (variants, modifiers/extras, combos, schedule, prices), stations, import/export.
-import { api, downloadFile } from '/assets/staff.js';
+import { api, downloadFile, can } from '/assets/staff.js';
 import { esc, $, $$, money, rupees, paise, modal, formModal, fieldsHtml, readFields, tableHtml, tabs, toast, chip, confirmBox } from '/admin/ui.js';
 import { dietMark } from '/assets/lib.js';
 
@@ -36,6 +36,26 @@ export async function render(el) {
     }
   }
 
+  // "✨ Write with AI" under the description (NVIDIA Nemotron), shown only when AI is set up on the server.
+  let aiStatus = null;
+  async function addAiWrite(root) {
+    try { aiStatus ||= await api('GET', '/ai/status'); } catch { return; }
+    if (!aiStatus.enabled || !can('menu.manage')) return;
+    const ta = root.querySelector('[name="description"]');
+    if (!ta) return;
+    ta.insertAdjacentHTML('afterend', '<div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-aiw>✨ Write with AI</button><span class="hint" style="margin:0">Check it before saving.</span></div>');
+    const btn = root.querySelector('[data-aiw]');
+    btn.onclick = async () => {
+      const val = n => root.querySelector(`[name="${n}"]`);
+      const body = { name: val('name').value, category_id: val('category_id').value || null, diet: val('diet').value, is_combo: val('is_combo').checked, combo_items: val('combo_items').value, description: ta.value };
+      if (!body.name.trim()) return toast('Enter the item name first', 'bad');
+      btn.classList.add('loading');
+      try { const r = await api('POST', '/ai/describe-item', body); ta.value = r.description; toast('Description written. Edit it if needed, then Save.', 'ok'); }
+      catch (e) { toast(e.message, 'bad'); }
+      finally { btn.classList.remove('loading'); }
+    };
+  }
+
   function itemEditor(it = null) {
     const v = it || { available: true, diet: 'veg', price: null, variants: [], groups: [] };
     const defs = [
@@ -57,13 +77,13 @@ export async function render(el) {
       body: `<form onsubmit="return false">${fieldsHtml(defs, v)}
         <h3 style="margin-top:8px">Sizes / variants</h3><p class="hint">If you add sizes, the guest must pick one and its price replaces the item price.</p><div id="vars">${v.variants.map(vrow).join('')}</div><button class="btn sm" data-addv>＋ Add size</button>
         <h3 style="margin-top:16px">Add-ons &amp; options</h3><p class="hint">Groups like “Extras” (min 0, max 3) or “Spice level” (min 1, max 1 = required choice).</p><div id="grps">${v.groups.map(grow).join('')}</div><button class="btn sm" data-addg>＋ Add option group</button></form>`,
-      onOpen: m => m.body.addEventListener('click', e => {
+      onOpen: m => { addAiWrite(m.body); m.body.addEventListener('click', e => {
         if (e.target.closest('[data-addv]')) $('#vars', m.body).insertAdjacentHTML('beforeend', vrow());
         if (e.target.closest('[data-addg]')) $('#grps', m.body).insertAdjacentHTML('beforeend', grow());
         if (e.target.closest('[data-addo]')) e.target.closest('.grow-g').querySelector('[data-opts]').insertAdjacentHTML('beforeend', orow());
         if (e.target.closest('[data-rm]')) e.target.closest('.vrow,.orow').remove();
         if (e.target.closest('[data-rmg]')) e.target.closest('.grow-g').remove();
-      }),
+      }); },
       actions: [
         ...(it ? [{ label: 'Delete', kind: 'danger', onClick: async () => { if (!(await confirmBox(`Delete ${it.name}?`, 'Past orders keep their copy of the item.'))) return false; await api('DELETE', `/items/${it.id}`); load(); } }] : []),
         { label: 'Cancel' },

@@ -21,6 +21,7 @@ const NAV = [
   ['staff', '👥', 'Staff & attendance', ['staff.manage']],
   ['Insights'],
   ['reports', '📈', 'Reports', ['reports.view']],
+  ['assistant', '✨', 'AI assistant', ['reports.view']],
   ['messages', '✉️', 'Notifications & messages', null],
   ['audit', '🔍', 'Audit log', ['audit.view']],
   ['settings', '⚙️', 'Settings', ['settings.manage']],

@@ -133,7 +133,7 @@ Phones, cubes and the location check all need an **https** address. Any host tha
 
 1. Create a project from this GitHub repository. Railway builds the `Dockerfile`.
 2. Add a **volume** mounted at `/data`. The database and backups live there, so without it data is lost on every deploy.
-3. Set the variables `ADMIN_PASSWORD`, and `FCM_SERVICE_ACCOUNT` if you use the store app.
+3. Set the variables `ADMIN_PASSWORD`, `FCM_SERVICE_ACCOUNT` if you use the store app, and `NVIDIA_API_KEY` if you want the AI assistant.
 4. Add a domain (for example `pos.mycafe.in`). Put the same address in **Settings › Café profile › Public URL**.
 
 The health check is at `/healthz`. Run one copy (replica) only, because the database is a single SQLite file.
@@ -152,6 +152,26 @@ The health check is at `/healthz`. Run one copy (replica) only, because the data
 | `CAFE_LAT`, `CAFE_LNG` | Bengaluru | Café location used by `npm run seed` |
 | `FCM_SERVICE_ACCOUNT` | — | Firebase service account JSON (or base64), for lock-screen alerts in the store app |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | generated | Web Push keys. Generated and stored in the database if not set. |
+| `NVIDIA_API_KEY` | — | Turns on the AI assistant and "Write with AI" (key from build.nvidia.com) |
+| `NVIDIA_BASE_URL` | `https://integrate.api.nvidia.com/v1` | OpenAI-compatible endpoint; point it at your own vLLM/NIM server to self-host |
+| `NVIDIA_MODEL` | `nvidia/nemotron-3-ultra-550b-a55b` | Model name sent to that endpoint |
+
+## AI assistant (NVIDIA Nemotron 3 Ultra)
+
+Pixberry can use NVIDIA's **Nemotron 3 Ultra** AI model in two places:
+
+- **✨ AI assistant** (back office › Insights, for anyone with `reports.view`): ask questions in plain words, such as "How did this week compare with last week?", "Which dishes have the worst food cost?" or "What do I need to reorder?". Each answer is based on a summary of this branch's own figures: sales today, yesterday, the last 7 and 30 days, best and slow sellers, categories, busy hours, payment methods, discounts and cancellations, food cost, low stock, expiring batches and ratings. **No customer names, phone numbers or emails are sent.** The chat lives only in that browser tab.
+- **✨ Write with AI** (Menu › edit an item, for `menu.manage`): writes a short, guest-facing description from the item's name, category and diet. Check it before you press Save.
+
+**Turning it on:**
+
+1. Sign in at **build.nvidia.com**, open **Nemotron 3 Ultra**, and create an API key (it starts with `nvapi-`).
+2. Set `NVIDIA_API_KEY` on the server: as a Railway variable, in the Windows `config.json`, or in the environment before `npm start`.
+3. Restart Pixberry. The assistant page shows a notice until the key is set.
+
+The key stays on the server: it is never stored in the database or backups, or sent to browsers. Each user can make up to 30 AI requests per 10 minutes. Answers can take 10–60 seconds because Nemotron reasons before it answers. The AI can make mistakes, so check important figures in Reports.
+
+**Running the model yourself instead:** any OpenAI-compatible server works, for example vLLM or an NVIDIA NIM container on your own GPUs. Set `NVIDIA_BASE_URL` to its address, for example `http://gpu-box:8000/v1`, and `NVIDIA_MODEL` to the model name it serves. A key is optional in that case.
 
 ## Backups
 
@@ -171,7 +191,8 @@ server/
   crud.js         generic CRUD routes with field whitelists
   signal.js       Signal requests: cubes, claiming, escalation, floor/health/stats
   push.js         lock-screen alerts (Web Push + Firebase)
-  routes/         public (QR), system, menu, pos, floor, inventory, people, reports, signal (+ device API)
+  ai.js           AI client (NVIDIA Nemotron 3 Ultra, any OpenAI-compatible endpoint)
+  routes/         public (QR), system, menu, pos, floor, inventory, people, reports, signal (+ device API), ai
 public/
   order/          customer ordering page (mobile)
   admin/          back office (views/*.js, one per section)
@@ -183,7 +204,7 @@ firmware/
 mobile/           Android/iPhone store app (Capacitor)
 windows/          Windows installer: runs Pixberry as a service on the café's own PC
 Dockerfile, railway.json   cloud hosting
-test/             API + geofence tests (npm test)
+test/             API, geofence, Signal, Windows and AI tests (npm test)
 ```
 
 Requires Node.js 22.13 or newer (it uses the built-in `node:sqlite` module).

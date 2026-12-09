@@ -45,6 +45,7 @@ function createApp() {
   api.use(require('./routes/people').router);
   api.use(require('./routes/reports').router);
   api.use(require('./routes/signal').router);
+  api.use(require('./routes/ai').router);
 
   // Live updates for staff screens (POS, tables, KDS, notifications) via Server-Sent Events
   api.get('/events', A.requireUser, (req, res) => {
@@ -82,8 +83,9 @@ function createApp() {
   // ---------- Errors ----------
   app.use((err, req, res, _next) => {
     const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
-    if (status >= 500) console.error(err);
-    const msg = status >= 500 ? 'Something went wrong. Please try again.' : err.message;
+    // 5xx messages are hidden unless the error is marked safe to show (err.expose), e.g. "AI is not set up".
+    if (status >= 500 && !err.expose) console.error(err);
+    const msg = status >= 500 && !err.expose ? 'Something went wrong. Please try again.' : err.message;
     if (req.path.startsWith('/api')) res.status(status).json({ error: msg, ...(err.extra || {}) });
     else res.status(status).type('text').send(msg);
   });

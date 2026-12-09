@@ -134,4 +134,4 @@ r.get('/reports/export/:kind.csv', A.requirePerm(RP), (req, res) => {
   res.send(out);
 });
 
-module.exports = { router: r };
+module.exports = { router: r, range, where, summary, localExpr };
