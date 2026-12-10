@@ -3,28 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#B3123A">
+<meta name="theme-color" content="#0C0908">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site.css">
 <meta name="robots" content="noindex, nofollow">
 <title>Admin · PomCaff</title>
 <style>
-  .adm-bar { position: sticky; top: 0; z-index: 30; background: linear-gradient(90deg,#8A0D2C,#B3123A 50%,#8A0D2C); border-bottom: 2px solid var(--gold-2); }
+  .adm-bar { position: sticky; top: 0; z-index: 30; background: rgba(10,7,6,.85); border-bottom: 1px solid var(--line-2); backdrop-filter: blur(14px); }
   .adm-bar .wrap { display: flex; align-items: center; gap: 16px; height: 72px; }
   .adm-bar img { height: 50px; width: auto; }
-  .adm-bar .t { font-family: var(--cond); color: var(--gold); font-size: 28px; text-transform: uppercase; }
+  .adm-bar .t { font-family: var(--cond); font-style: italic; font-weight: 500; color: var(--gold); font-size: 30px; }
   .adm-bar .sp { margin-left: auto; }
   .adm-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 28px 0 20px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
-  .kpi { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; box-shadow: var(--shadow); }
-  .kpi b { font-family: var(--cond); font-weight: 400; font-size: 42px; color: var(--crimson); line-height: 1; display: block; }
-  .kpi span { font-stretch: 125%; font-weight: 800; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .kpi { background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; box-shadow: var(--shadow); }
+  .kpi b { font-family: var(--cond); font-weight: 600; font-size: 46px; color: var(--gold-hi); line-height: 1; display: block; }
+  .kpi span { font-weight: 700; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
   .status { display: grid; gap: 10px; margin-top: 20px; }
-  .tbl-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
+  .tbl-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { text-align: left; font-stretch: 125%; font-weight: 800; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding: 12px 14px; border-bottom: 1.5px solid var(--line); background: var(--paper); white-space: nowrap; }
+  th { text-align: left; font-weight: 700; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--gold); padding: 13px 14px; border-bottom: 1px solid var(--line-2); background: var(--surface-2); white-space: nowrap; }
   td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   tr.off td { opacity: .55; }
   td img { width: 56px; height: 44px; object-fit: cover; border-radius: 8px; }
@@ -33,7 +33,7 @@
   .mono { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
 </style>
 </head>
-<body data-banner="off" style="background:var(--paper);padding-bottom:40px">
+<body data-banner="off" style="padding-bottom:40px">
 <header class="adm-bar"><div class="wrap"><a href="/"><img src="/assets/logo-badge.svg" alt="PomCaff"></a><span class="t">Admin</span>
   <a class="btn btn-line btn-sm sp" href="/">View site</a><button class="btn btn-gold btn-sm" id="logout" hidden>Logout</button></div></header>
 

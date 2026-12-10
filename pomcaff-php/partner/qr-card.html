@@ -3,24 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#B3123A">
+<meta name="theme-color" content="#0C0908">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,400..900&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site.css">
 <meta name="robots" content="noindex">
 <title>QR table card · PomCaff</title>
 <style>
-  body { background: #eee; padding: 30px 0; }
-  .card-qr { width: 420px; margin: 0 auto; background: linear-gradient(180deg,#B3123A,#8E0E2E); border: 6px solid var(--gold-2); border-radius: 30px; color: #fff; text-align: center; padding: 30px 30px 26px; display: grid; gap: 14px; justify-items: center; }
+  body { padding: 30px 0; }
+  .card-qr { width: 420px; margin: 0 auto; background: radial-gradient(120% 80% at 50% 0%, #2A1A14, #0C0908 70%); border: 1px solid var(--gold); box-shadow: 0 0 0 6px #0C0908, 0 0 0 7px var(--gold-2), 0 40px 80px -30px rgba(0,0,0,.9); border-radius: 30px; color: var(--ink); text-align: center; padding: 34px 30px 30px; display: grid; gap: 14px; justify-items: center; }
   .card-qr .logo { height: 70px; }
-  .card-qr h1 { font-family: var(--cond); font-weight: 400; text-transform: uppercase; font-size: 40px; line-height: .95; }
-  .card-qr .qr { background: #fff; border-radius: 20px; padding: 14px; }
+  .card-qr h1 { font-family: var(--cond); font-weight: 600; font-size: 44px; line-height: 1; }
+  .card-qr .qr { background: #fff; border-radius: 20px; padding: 14px; box-shadow: 0 0 0 1px var(--gold); }
   .card-qr .qr img { width: 260px; height: 260px; display: block; }
-  .card-qr .big { font-family: var(--cond); font-size: 30px; text-transform: uppercase; color: var(--gold); line-height: 1; }
-  .card-qr p { color: #F7DCE2; font-size: 14px; }
+  .card-qr .big { font-family: var(--cond); font-style: italic; font-weight: 600; font-size: 32px; color: var(--gold-hi); line-height: 1; }
+  .card-qr p { color: var(--text-2); font-size: 14px; }
   .noprint { text-align: center; margin-top: 20px; }
-  @media print { body { background: #fff; padding: 0; } .noprint { display: none; } .card-qr { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  @media print { html, body { background: #fff; padding: 0; } .noprint { display: none; } .card-qr { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style>
 </head>
 <body data-banner="off" class="qr-print-page">
@@ -30,7 +30,7 @@
   <span class="script" style="color:var(--gold);font-size:22px" id="tbl"></span>
   <div class="qr"><img id="qr" alt="Scan for the menu"></div>
   <div class="big">Scan · Order · Save</div>
-  <p>See today's offer items and combos, order from your table and use promo codes.</p>
+  <p>See today's offer items and combos, order from your table and use your PomCaff coupons.</p>
 </div>
 <div class="noprint"><button class="btn btn-gold" onclick="print()">Print</button></div>
 <script src="/js/common.js"></script>
