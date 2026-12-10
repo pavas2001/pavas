@@ -133,7 +133,7 @@ try {
         case 'GET me':
             $u = current_user();
             $cafe = $u && $u['role'] === 'owner' ? one('SELECT * FROM cafes WHERE owner_id = ?', [$u['id']]) : null;
-            out(['user' => $u, 'cafe' => $cafe ? public_cafe($cafe) : null, 'smsTestMode' => test_mode(), 'ai' => ai_enabled()]);
+            out(['user' => $u, 'cafe' => $cafe ? public_cafe($cafe) : null, 'smsTestMode' => test_mode()]);
 
         case 'GET health':
             out(['ok' => true]);

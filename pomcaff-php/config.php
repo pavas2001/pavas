@@ -2,10 +2,6 @@
 // PomCaff settings. Fill these in with your own keys, then upload this file.
 // This file cannot be opened from a browser (see .htaccess).
 return [
-    // Claude API key for "Write my offer" and "Picked for you". Leave empty to use simple rules instead.
-    'anthropic_api_key' => '',
-    'ai_model' => 'claude-opus-5-5',
-
     // WhatsApp login codes (Meta WhatsApp Cloud API). Used first when these three are filled in.
     // whatsapp_template is the name of your approved "Authentication" template (with a Copy code button).
     // If neither WhatsApp nor SMS is set up, the site runs in TEST MODE: codes are shown on screen,
@@ -21,7 +17,7 @@ return [
     'twilio_auth_token' => '',
     'twilio_from' => '',
 
-    // Sample cafés and offers written by AI (tagged "Sample"). Set to false to remove them.
+    // Sample cafés and offers (tagged "Sample"). Set to false to remove them.
     'seed_samples' => true,
 
     // Website admin login at https://your-site/admin

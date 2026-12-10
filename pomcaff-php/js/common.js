@@ -56,7 +56,7 @@ const PC = (() => {
       <div><h4>Diners</h4><a href="/#coupons">Coupons</a><a href="/#offers">Combo offers</a><a href="/#cafes">Cafés</a><a href="/wallet">My coupons</a></div>
       <div><h4>Account</h4><a href="/signup">Sign up</a><a href="/login">Login</a><a href="/admin">Website admin</a></div>
       <div><h4>Café owners</h4><a href="/partner/signup">List your café</a><a href="/partner/login">Owner login</a><a href="/partner/dashboard">Dashboard</a></div>
-    </div><div class="fine"><span>© ${new Date().getFullYear()} PomCaff</span><span>Food photos from Unsplash. Offers marked “Sample” are examples written by AI, not real cafés.</span></div></div>`;
+    </div><div class="fine"><span>© ${new Date().getFullYear()} PomCaff</span><span>Food photos from Unsplash. Offers marked “Sample” are examples, not real cafés.</span></div></div>`;
   }
 
   function ticker(offers) {

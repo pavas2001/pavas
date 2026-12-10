@@ -48,14 +48,14 @@
 <div class="lane"><h2>Diners</h2><div class="row">
   <div class="page"><b class="t">Sign up</b><code>/signup</code><ul><li>Name + mobile number</li><li>6-digit code on WhatsApp</li></ul></div><div class="arrow">→</div>
   <div class="page"><b class="t">Login</b><code>/login</code><ul><li>Mobile number + code</li><li>No passwords</li></ul></div><div class="arrow">→</div>
-  <div class="page key"><b class="t">My coupons</b><code>/wallet</code><ul><li>Picked for you</li><li>Claimed codes (ready / used)</li><li>All live coupons and combos</li></ul><span class="tag ai">AI picks deals</span></div><div class="arrow">→</div>
+  <div class="page key"><b class="t">My coupons</b><code>/wallet</code><ul><li>Picked for you</li><li>Claimed codes (ready / used)</li><li>All live coupons and combos</li></ul><span class="tag ai">Smart</span></div><div class="arrow">→</div>
   <div class="page"><b class="t">Claim</b><code>“Get coupon” button</code><ul><li>Code like PC-1A2B-3C4D</li><li>Shown at the counter</li></ul></div>
 </div></div>
 
 <div class="lane owner"><h2>Café owners</h2><div class="row">
   <div class="page"><b class="t">Owner sign up</b><code>/partner/signup</code><ul><li>Name, mobile, café name</li><li>Type, area, city</li></ul></div><div class="arrow">→</div>
   <div class="page"><b class="t">Owner login</b><code>/partner/login</code><ul><li>Mobile number + code</li></ul></div><div class="arrow">→</div>
-  <div class="page key"><b class="t">Dashboard</b><code>/partner/dashboard</code><ul><li>Upload food photo</li><li>Type a few words → AI writes the offer</li><li>Publish coupon or combo</li><li>Edit, pause, delete</li></ul><span class="tag ai">AI writes offers</span></div><div class="arrow">→</div>
+  <div class="page key"><b class="t">Dashboard</b><code>/partner/dashboard</code><ul><li>Upload food photo</li><li>Type a few words → quick offer draft</li><li>Publish coupon or combo</li><li>Edit, pause, delete</li></ul><span class="tag ai">Smart</span></div><div class="arrow">→</div>
   <div class="page"><b class="t">Check a code</b><code>dashboard</code><ul><li>Type the diner's code</li><li>Marked as used, once only</li></ul></div><div class="arrow">→</div>
   <div class="page"><b class="t">Café profile</b><code>dashboard</code><ul><li>Photo, name, address, about</li><li>Stats: live, claimed, used</li></ul></div>
 </div></div>
@@ -63,14 +63,14 @@
 <div class="lane sys"><h2>Behind it</h2><div class="row">
   <div class="page"><b class="t">Server</b><ul><li>Node + Express</li><li>SQLite database on a volume</li><li>Photos saved to /uploads</li></ul></div><div class="arrow">·</div>
   <div class="page"><b class="t">Login codes</b><ul><li>WhatsApp (Meta Cloud API) when keys are set; SMS backup</li><li>Test mode shows the code on screen</li><li>5 tries, 10 min expiry, rate limits</li></ul></div><div class="arrow">·</div>
-  <div class="page"><b class="t">AI</b><ul><li>Claude writes offers from notes + photo</li><li>Claude ranks deals for each diner</li><li>Simple rules if no API key</li></ul></div><div class="arrow">·</div>
-  <div class="page"><b class="t">Starter content</b><ul><li>8 sample cafés, 18 offers written by AI</li><li>Tagged “Sample”, removable</li></ul></div>
+  <div class="page"><b class="t">Smart helpers (free)</b><ul><li>Offer drafts from owner notes</li><li>Offer ideas from orders and saves</li><li>Ask PomCaff search, Picked for you</li></ul></div><div class="arrow">·</div>
+  <div class="page"><b class="t">Starter content</b><ul><li>8 sample cafés, 18 offers</li><li>Tagged “Sample”, removable</li></ul></div>
 </div></div>
 
 <div class="note">
   <div><b>Owner → front page:</b> an offer published on the dashboard appears first in the auto-scroll panel, the coupons or combos grid, the café's page and the ticker, straight away.</div>
   <div><b>Photos only:</b> every picture on the site is a real photograph (owners' uploads or Unsplash food and café photos). The logo is the only drawn artwork.</div>
-  <div><b>Before launch:</b> add WhatsApp keys so codes go to WhatsApp, add an Anthropic API key for AI, and remove the sample cafés when real ones join.</div>
+  <div><b>Before launch:</b> add WhatsApp keys so codes go to WhatsApp, and remove the sample cafés when real ones join.</div>
 </div>
 </body>
 </html>

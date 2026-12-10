@@ -35,7 +35,7 @@
 
   try {
     const fy = await api('/for-you');
-    $('#fy-note').textContent = fy.ai ? '✦ Picked for you by AI from today’s deals' : '✦ Picked for you from today’s deals';
+    $('#fy-note').textContent = '✦ Picked for you from today’s deals';
     $('#for-you').innerHTML = fy.picks.length ? fy.picks.map(p => offerCard(p.offer, `<p class="reason">${esc(p.reason)}</p>`)).join('') : '<p class="empty">You have claimed every deal. Check back soon!</p>';
   } catch (e) { $('#fy-note').textContent = e.message; }
 

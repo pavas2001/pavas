@@ -1,7 +1,5 @@
 {
   "require": {
-    "anthropic-ai/sdk": "^1.19",
-    "guzzlehttp/guzzle": "^7",
     "chillerlan/php-qrcode": "^5"
   }
 }

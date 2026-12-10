@@ -49,14 +49,8 @@ Website admin login  (https://deals.yourdomain.com/admin)
    5 wrong passwords lock that device out for 15 minutes.
 
 Settings (edit config.php in File Manager, then Save)
-   anthropic_api_key   Claude API key (console.anthropic.com). Turns on the AI features:
-                         - "Write my offer" for café owners
-                         - "Offer ideas": 3 suggestions from the café's offers, saves and QR orders
-                         - "Import from a menu photo": reads dishes and prices from a paper menu
-                         - "Ask PomCaff" on the home page: diners type what they feel like
-                         - "Picked for you" for logged-in diners
-                       Without a key everything still works with simple rules, except menu import.
-                       Each feature has a usage limit per café / visitor to keep the API bill low.
+   No paid AI service is used. Offer drafts, offer ideas, menu import, "Ask PomCaff" search and
+   "Picked for you" all run on the site itself for free.
    whatsapp_token,
    whatsapp_phone_number_id,
    whatsapp_template   WhatsApp login codes (see "WhatsApp login codes" below).

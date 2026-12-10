@@ -51,11 +51,11 @@
   $('#ai-write').onclick = async () => {
     const btn = $('#ai-write');
     if (!$('#notes').value.trim() && !photo) { toast('Type a few words or add a photo first.'); return; }
-    btn.disabled = true; $('#ai-state').textContent = 'Writing…';
+    btn.disabled = true; $('#ai-state').textContent = 'Drafting…';
     try {
       const { draft } = await api('/partner/ai/write', { body: { kind, notes: $('#notes').value, photo, price: $('#f-price').value, originalPrice: $('#f-orig').value } });
       fill(draft); aiDraft = true;
-      $('#ai-state').textContent = draft.ai ? 'Written by AI. Check it and change anything you like.' : 'AI is not switched on yet, so this is a quick draft. Check it before publishing.';
+      $('#ai-state').textContent = 'Draft ready. Check it and change anything you like before publishing.';
     } catch (e) { $('#ai-state').textContent = e.message; }
     finally { btn.disabled = false; }
   };
@@ -146,18 +146,18 @@
   }
   let qt; $('#qr-table').oninput = () => { clearTimeout(qt); qt = setTimeout(drawQr, 400); };
 
-  // ----- Offer ideas (AI) -----
-  let ideas = [];
+  // ----- Offer ideas -----
+  let ideas = [], ideaRound = 0;
   async function loadIdeas(refresh) {
     const btn = $('#ideas-refresh'); btn.disabled = true;
-    if (refresh) $('#ideas-summary').textContent = 'Thinking of new ideas…';
-    try {
-      const r = await api('/partner/ai/ideas' + (refresh ? '?refresh=1' : ''));
+        try {
+      if (refresh) ideaRound++;
+      const r = await api('/partner/ai/ideas?round=' + ideaRound);
       ideas = r.ideas;
       $('#ideas-summary').textContent = r.summary;
       $('#ideas').innerHTML = ideas.map((i, n) => `<div class="idea"><span class="pill ${i.kind === 'combo' ? 'pill-gold' : 'pill-dark'}">${i.kind === 'combo' ? 'Combo' : 'Coupon'}</span>
         <h3>${esc(i.title)}</h3><p>${esc(i.why)}</p><button type="button" class="btn btn-red btn-sm" data-idea="${n}">Use this idea</button></div>`).join('');
-      $('#ideas-note').textContent = r.ai ? 'Ideas by AI from your offers, saves and QR orders.' : 'Simple ideas from your numbers. Add the Claude API key for AI ideas.';
+      $('#ideas-note').textContent = 'Based on your offers, saves and QR orders. Tap “New ideas” for more.';
     } catch (e) { $('#ideas-summary').textContent = e.message; }
     finally { btn.disabled = false; }
   }
@@ -188,17 +188,13 @@
   }
   $('#i-cancel').onclick = resetItem;
 
-  // Import dishes from a photo of the paper menu (AI)
+  // Import dishes from menu text
   let scanned = [];
-  $('#scan-file').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  $('#scan-go').onclick = async () => {
     const st = $('#scan-state'); $('#scan-list').hidden = true;
+    if (!$('#scan-text').value.trim()) { st.textContent = 'Paste or type your menu first.'; return; }
     try {
-      st.textContent = 'Uploading menu photo…';
-      const dataUrl = await shrinkImage(f, 2000);
-      const { url } = await api('/partner/upload', { body: { dataUrl } });
-      st.textContent = 'Reading your menu… this can take up to a minute.';
-      scanned = (await api('/partner/ai/menu-scan', { body: { photo: url, discount: $('#scan-pct').value } })).items;
+      scanned = (await api('/partner/menu-import', { body: { text: $('#scan-text').value, discount: $('#scan-pct').value } })).items;
       st.textContent = `Found ${scanned.length} dishes. Untick any you don't want, check the prices, then add them.`;
       $('#scan-list').hidden = false;
       $('#scan-list').innerHTML = `<div class="scan-rows">${scanned.map((it, n) => `<label class="scan-row"><input type="checkbox" data-n="${n}" checked>
@@ -219,7 +215,7 @@
     try {
       const { added } = await api('/partner/items/bulk', { body: { items: picked } });
       toast(`Added ${added} dishes to your QR menu`);
-      $('#scan-list').hidden = true; $('#scan-state').textContent = `Added ${added} dishes. Add photos to them with Edit below.`;
+      $('#scan-list').hidden = true; $('#scan-text').value = ''; $('#scan-state').textContent = `Added ${added} dishes. Add photos to them with Edit below.`;
       loadItems();
     } catch (err) { toast(err.message); e.target.disabled = false; }
   };

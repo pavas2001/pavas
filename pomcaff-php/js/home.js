@@ -94,14 +94,14 @@
     $('#coupon-grid').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
   }
 
-  // ----- Ask PomCaff (AI search) -----
+  // ----- Ask PomCaff (search by mood, food or budget) -----
   async function ask(text) {
     const q = text.trim(); if (q.length < 2) return;
     const btn = $('#ask-form button'); btn.disabled = true;
     $('#ask-note').hidden = false; $('#ask-note').textContent = 'Finding deals…';
     try {
       const r = await api('/ai/search', { body: { q } });
-      $('#ask-note').textContent = (r.ai ? '✦ ' : '') + r.message;
+      $('#ask-note').textContent = r.message;
       $('#ask-results').innerHTML = r.results.map(x => offerCard(x.offer, `<p class="reason">${esc(x.reason)}</p>`)).join('');
     } catch (e) { $('#ask-note').textContent = e.message; $('#ask-results').innerHTML = ''; }
     finally { btn.disabled = false; }
@@ -116,7 +116,7 @@
       const fy = await api('/for-you');
       if (fy.picks.length) {
         $('#for-you-sec').hidden = false;
-        $('#for-you-note').textContent = fy.ai ? '✦ Picked for you by AI from today’s deals' : '✦ Picked for you from today’s deals';
+        $('#for-you-note').textContent = '✦ Picked for you from today’s deals';
         $('#for-you').innerHTML = fy.picks.slice(0, 3).map(p => offerCard(p.offer, `<p class="reason">${esc(p.reason)}</p>`)).join('');
       }
     } catch {}
