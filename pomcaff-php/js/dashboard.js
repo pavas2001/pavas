@@ -146,6 +146,31 @@
   }
   let qt; $('#qr-table').oninput = () => { clearTimeout(qt); qt = setTimeout(drawQr, 400); };
 
+  // ----- Offer ideas (AI) -----
+  let ideas = [];
+  async function loadIdeas(refresh) {
+    const btn = $('#ideas-refresh'); btn.disabled = true;
+    if (refresh) $('#ideas-summary').textContent = 'Thinking of new ideas…';
+    try {
+      const r = await api('/partner/ai/ideas' + (refresh ? '?refresh=1' : ''));
+      ideas = r.ideas;
+      $('#ideas-summary').textContent = r.summary;
+      $('#ideas').innerHTML = ideas.map((i, n) => `<div class="idea"><span class="pill ${i.kind === 'combo' ? 'pill-gold' : 'pill-dark'}">${i.kind === 'combo' ? 'Combo' : 'Coupon'}</span>
+        <h3>${esc(i.title)}</h3><p>${esc(i.why)}</p><button type="button" class="btn btn-red btn-sm" data-idea="${n}">Use this idea</button></div>`).join('');
+      $('#ideas-note').textContent = r.ai ? 'Ideas by AI from your offers, saves and QR orders.' : 'Simple ideas from your numbers. Add the Claude API key for AI ideas.';
+    } catch (e) { $('#ideas-summary').textContent = e.message; }
+    finally { btn.disabled = false; }
+  }
+  $('#ideas-refresh').onclick = () => loadIdeas(true);
+  $('#ideas').onclick = e => {
+    const b = e.target.closest('[data-idea]'); if (!b) return;
+    const i = ideas[+b.dataset.idea];
+    resetForm(); setKind(i.kind); $('#notes').value = i.notes;
+    $('#offer-form').scrollIntoView({ behavior: 'smooth' });
+    $('#ai-write').click();
+  };
+  loadIdeas(false);
+
   // ----- Offer items -----
   let items = [], itemPhoto = '', editingItem = null;
   const rupee = n => '₹' + Number(n).toLocaleString('en-IN');
@@ -162,6 +187,42 @@
     $('#i-save').textContent = 'Add item'; $('#i-cancel').hidden = true;
   }
   $('#i-cancel').onclick = resetItem;
+
+  // Import dishes from a photo of the paper menu (AI)
+  let scanned = [];
+  $('#scan-file').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const st = $('#scan-state'); $('#scan-list').hidden = true;
+    try {
+      st.textContent = 'Uploading menu photo…';
+      const dataUrl = await shrinkImage(f, 2000);
+      const { url } = await api('/partner/upload', { body: { dataUrl } });
+      st.textContent = 'Reading your menu… this can take up to a minute.';
+      scanned = (await api('/partner/ai/menu-scan', { body: { photo: url, discount: $('#scan-pct').value } })).items;
+      st.textContent = `Found ${scanned.length} dishes. Untick any you don't want, check the prices, then add them.`;
+      $('#scan-list').hidden = false;
+      $('#scan-list').innerHTML = `<div class="scan-rows">${scanned.map((it, n) => `<label class="scan-row"><input type="checkbox" data-n="${n}" checked>
+        <span><b>${esc(it.name)}</b>${it.category ? `<small>${esc(it.category)}</small>` : ''}</span>
+        <span class="muted">was <s>${rupee(it.price)}</s></span>
+        <input type="number" min="1" value="${it.offerPrice}" data-p="${n}" aria-label="Offer price for ${esc(it.name)}"></label>`).join('')}</div>
+        <button type="button" class="btn btn-gold btn-sm" id="scan-add">Add selected dishes</button>`;
+    } catch (err) { st.textContent = err.message; }
+  };
+  $('#scan-list').onclick = async e => {
+    if (e.target.id !== 'scan-add') return;
+    const picked = $$('#scan-list input[type=checkbox]').filter(c => c.checked).map(c => {
+      const it = scanned[+c.dataset.n];
+      return { name: it.name, description: it.description, price: $(`#scan-list [data-p="${c.dataset.n}"]`).value, originalPrice: it.price };
+    });
+    if (!picked.length) { toast('Tick at least one dish.'); return; }
+    e.target.disabled = true;
+    try {
+      const { added } = await api('/partner/items/bulk', { body: { items: picked } });
+      toast(`Added ${added} dishes to your QR menu`);
+      $('#scan-list').hidden = true; $('#scan-state').textContent = `Added ${added} dishes. Add photos to them with Edit below.`;
+      loadItems();
+    } catch (err) { toast(err.message); e.target.disabled = false; }
+  };
   $('#item-file').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try { toast('Uploading photo…'); itemPhoto = await upload(f); showPhoto($('#item-drop'), itemPhoto); toast('Photo added'); } catch (err) { toast(err.message); }

@@ -6,6 +6,7 @@ require __DIR__ . '/lib/ai.php';
 require __DIR__ . '/lib/seed.php';
 require __DIR__ . '/lib/admin.php';
 require __DIR__ . '/lib/menu.php';
+require __DIR__ . '/lib/ai_tools.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -88,6 +89,7 @@ try {
 
     if (str_starts_with($path, 'admin/')) admin_route($method, substr($path, 6));
     menu_route($method, $path);
+    ai_tools_route($method, $path);
 
     switch ($route) {
         // ---------- auth ----------

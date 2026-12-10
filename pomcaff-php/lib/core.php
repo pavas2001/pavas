@@ -51,6 +51,8 @@ CREATE INDEX IF NOT EXISTS menu_items_cafe ON menu_items (cafe_id, active);
 CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT NULL REFERENCES cafes(id) ON DELETE CASCADE, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', table_no TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', lines TEXT NOT NULL, subtotal INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, promo_code TEXT NOT NULL DEFAULT '', promo_label TEXT NOT NULL DEFAULT '', claim_id INTEGER, status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','accepted','ready','done','cancelled')), ip TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS orders_cafe ON orders (cafe_id, created_at);
 CREATE INDEX IF NOT EXISTS orders_ip ON orders (ip, created_at);
+CREATE TABLE IF NOT EXISTS ai_calls (id INTEGER PRIMARY KEY, who TEXT NOT NULL, kind TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ai_calls_who ON ai_calls (who, kind, created_at);
 SQL);
     // Columns added after the first release: promo codes and machine-readable discounts on coupons.
     $cols = array_column($pdo->query('PRAGMA table_info(offers)')->fetchAll(), 'name');

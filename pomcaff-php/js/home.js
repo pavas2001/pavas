@@ -94,6 +94,21 @@
     $('#coupon-grid').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
   }
 
+  // ----- Ask PomCaff (AI search) -----
+  async function ask(text) {
+    const q = text.trim(); if (q.length < 2) return;
+    const btn = $('#ask-form button'); btn.disabled = true;
+    $('#ask-note').hidden = false; $('#ask-note').textContent = 'Finding deals…';
+    try {
+      const r = await api('/ai/search', { body: { q } });
+      $('#ask-note').textContent = (r.ai ? '✦ ' : '') + r.message;
+      $('#ask-results').innerHTML = r.results.map(x => offerCard(x.offer, `<p class="reason">${esc(x.reason)}</p>`)).join('');
+    } catch (e) { $('#ask-note').textContent = e.message; $('#ask-results').innerHTML = ''; }
+    finally { btn.disabled = false; }
+  }
+  $('#ask-form').addEventListener('submit', e => { e.preventDefault(); ask($('#ask-q').value); });
+  $$('#ask-chips button').forEach(b => b.addEventListener('click', () => { $('#ask-q').value = b.textContent; ask(b.textContent); }));
+
   // ----- Picked for you (signed-in diners) -----
   const { user } = await me();
   if (user?.role === 'customer') {
