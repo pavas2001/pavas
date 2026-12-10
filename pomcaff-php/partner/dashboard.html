@@ -15,49 +15,41 @@
 <section class="page-head">
   <img id="head-photo" src="/img/cafe-counter.jpg" alt="">
   <div class="wrap">
-    <div><span class="script" style="color:var(--gold);font-size:24px">Café dashboard</span><h1 id="cafe-title">Your café</h1><p>Post coupons and combos. They go live on the PomCaff front page straight away.</p></div>
-    <div class="stats"><div class="stat"><b id="s-live">0</b><span>Live offers</span></div><div class="stat"><b id="s-claims">0</b><span>Claimed</span></div><div class="stat"><b id="s-red">0</b><span>Used</span></div></div>
+    <div><span class="script" style="color:var(--gold);font-size:24px">Café dashboard</span><h1 id="cafe-title">Your café</h1><p>Add offer items, combos and coupons. They go live on PomCaff and your QR menu straight away.</p></div>
+    <div class="stats"><div class="stat"><b id="s-live">0</b><span>Live combos &amp; coupons</span></div><div class="stat"><b id="s-claims">0</b><span>Coupons claimed</span></div><div class="stat"><b id="s-red">0</b><span>Used in orders</span></div></div>
   </div>
 </section>
 
 <section class="sec">
   <div class="wrap dash">
-    <form class="panel" id="offer-form" novalidate>
-      <h2 id="form-title">New offer</h2>
-      <div class="kind-switch"><button type="button" class="on" data-kind="coupon">Coupon</button><button type="button" data-kind="combo">Combo offer</button></div>
-      <label class="drop" id="drop"><span><b>Add a photo</b><br><small>Tap to upload a real photo of the food or your café</small></span><input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp"></label>
-      <div class="ai-box">
-        <h3>✦ Quick draft</h3>
-        <label class="field"><span>A few words about the deal</span><textarea id="notes" maxlength="600" placeholder="e.g. cappuccino + brownie for 149, usually 220, weekdays only"></textarea></label>
-        <button type="button" class="btn btn-red btn-sm" id="ai-write">Write my offer</button>
-        <small class="muted" id="ai-state"></small>
+    <form class="panel" id="add-form" novalidate>
+      <h2 id="form-title">Add to PomCaff</h2>
+      <div class="kind-switch three" role="tablist"><button type="button" class="on" data-kind="item">Offer item</button><button type="button" data-kind="combo">Combo offer</button><button type="button" data-kind="coupon">Coupon</button></div>
+      <p class="hint" id="kind-hint"></p>
+      <label class="drop" id="drop"><span><b>Add a photo</b><br><small>Tap to upload a real photo</small></span><input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp"></label>
+
+      <div data-for="item"><label class="field"><span>Item name</span><input id="a-name" maxlength="60" placeholder="Cappuccino"></label></div>
+      <div data-for="combo" hidden>
+        <label class="field"><span>Items in the combo</span><input id="a-items" maxlength="200" placeholder="Latte + Croissant"></label>
+        <small class="muted">Put a + between items.</small>
+        <label class="field" style="margin-top:12px"><span>Combo name (optional)</span><input id="a-title" maxlength="60" placeholder="Morning ritual"></label>
       </div>
-      <label class="field"><span>Title</span><input id="f-title" maxlength="60" required></label>
-      <label class="field"><span>Description</span><textarea id="f-desc" maxlength="240"></textarea></label>
-      <div class="row2"><label class="field"><span>Big number</span><input id="f-badge" maxlength="8" placeholder="20% / ₹199 / 1+1"></label><label class="field"><span>Under it</span><input id="f-unit" maxlength="10" placeholder="OFF / COMBO"></label></div>
-      <div data-combo hidden><label class="field"><span>What's in the combo</span><input id="f-items" maxlength="160" placeholder="Latte + Croissant"></label></div>
-      <div class="row2" data-combo hidden><label class="field"><span>Combo price ₹</span><input id="f-price" type="number" min="0" inputmode="numeric"></label><label class="field"><span>Usual price ₹</span><input id="f-orig" type="number" min="0" inputmode="numeric"></label></div>
-      <div data-coupon class="ai-box" style="background:#fff;border-color:var(--line)">
-        <h3 style="color:var(--crimson)">Promo code for QR menu orders</h3>
-        <label class="field"><span>Promo code (optional)</span><input id="f-promo" maxlength="16" placeholder="WELCOME20" style="text-transform:uppercase"></label>
-        <div class="row2"><label class="field"><span>Discount</span><select id="f-dtype"><option value="">Use big number</option><option value="percent">% off bill</option><option value="flat">₹ off bill</option></select></label>
-        <label class="field"><span>Amount</span><input id="f-dval" type="number" min="1" inputmode="numeric" placeholder="20"></label></div>
-        <label class="field"><span>Minimum bill ₹ (optional)</span><input id="f-minbill" type="number" min="0" inputmode="numeric" placeholder="400"></label>
-        <small class="muted">Customers type this code on the Confirm order page and see the price after discount. Diners' PomCaff codes (PC-…) for this coupon work there too.</small>
+      <div class="row2" data-for="item combo"><label class="field"><span>Real rate ₹</span><input id="a-real" type="number" min="1" inputmode="numeric" placeholder="220"></label><label class="field"><span>Offer rate ₹</span><input id="a-offer" type="number" min="1" inputmode="numeric" placeholder="149"></label></div>
+      <p class="save-line" id="save-line" data-for="item combo"></p>
+
+      <div data-for="coupon" hidden>
+        <div class="row2"><label class="field"><span>Discount</span><select id="v-type"><option value="percent">% off the bill</option><option value="flat">₹ off the bill</option></select></label>
+        <label class="field"><span>Amount</span><input id="v-val" type="number" min="1" inputmode="numeric" placeholder="20"></label></div>
+        <label class="field"><span>Minimum bill ₹ (optional)</span><input id="v-min" type="number" min="0" inputmode="numeric" placeholder="300"></label>
+        <small class="muted">Diners claim a code on PomCaff and can use it only on your QR order page. Each code works once.</small>
       </div>
-      <label class="field"><span>Terms</span><input id="f-terms" maxlength="140" placeholder="One use per person"></label>
-      <label class="field"><span>Valid until (optional)</span><input id="f-until" type="date"></label>
+      <div data-for="combo coupon" hidden><label class="field"><span>Valid until (optional)</span><input id="a-until" type="date"></label></div>
+
       <div id="form-msg" class="msg" hidden></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-gold" type="submit" id="publish">Publish offer <span class="arr">→</span></button><button type="button" class="btn btn-ghost" id="cancel-edit" hidden>Cancel edit</button></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-gold" type="submit" id="publish">Add</button><button type="button" class="btn btn-ghost" id="cancel-edit" hidden>Cancel edit</button></div>
     </form>
 
     <div style="display:grid;gap:30px">
-      <div class="panel ideas-panel" id="ideas-panel">
-        <div class="ideas-head"><h2>✦ Offer ideas</h2><button type="button" class="btn btn-ghost btn-sm" id="ideas-refresh">New ideas</button></div>
-        <p class="hint" id="ideas-summary">Looking at your offers and orders…</p>
-        <div class="ideas" id="ideas"></div>
-        <small class="muted" id="ideas-note"></small>
-      </div>
       <div class="panel" id="orders-panel">
         <h2>Orders <span id="new-count" class="pill pill-gold" hidden></span></h2>
         <p class="hint" id="today"></p>
@@ -67,39 +59,18 @@
         <h2>Your QR menu</h2>
         <div class="qr-box"><img id="qr-img" alt="QR code for your menu">
           <div style="display:grid;gap:10px">
-            <p class="hint">Customers scan this to see your <b>offer items</b> and <b>combos</b>, order, and use promo codes. Put it on every table.</p>
+            <p class="hint">Customers scan this to see your <b>offer items</b> and <b>combos</b>, order, and use their PomCaff coupons. Put it on every table.</p>
             <label class="field"><span>Table number (optional)</span><input id="qr-table" maxlength="12" placeholder="Leave empty for one code for all tables"></label>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-red btn-sm" id="qr-dl">Download PNG</a><a class="btn btn-ghost btn-sm" id="qr-print" target="_blank">Print table card</a><a class="btn btn-ghost btn-sm" id="qr-open" target="_blank">Open menu</a></div>
           </div>
         </div>
       </div>
-      <form class="panel" id="item-form" novalidate>
-        <h2 id="item-title">Offer items</h2>
-        <p class="hint">Single dishes at an offer price. They show on your QR menu next to your combos.</p>
-        <div class="ai-box" id="scan-box">
-          <h3>✦ Import your menu</h3>
-          <p class="hint" style="margin:0">Paste or type your menu, one dish per line with its price. Lines without a price become section names.</p>
-          <label class="field"><span>Your menu</span><textarea id="scan-text" rows="6" maxlength="8000" placeholder="COFFEE&#10;Cappuccino 180&#10;Cold brew - 220&#10;SNACKS&#10;Veg club sandwich Rs. 260/-"></textarea></label>
-          <div class="row2"><label class="field"><span>Offer discount %</span><input id="scan-pct" type="number" min="0" max="50" value="15" inputmode="numeric"></label>
-          <button type="button" class="btn btn-red btn-sm scan-btn" id="scan-go">Read my menu</button></div>
-          <small class="muted" id="scan-state"></small>
-          <div id="scan-list" hidden></div>
-        </div>
-        <label class="drop" id="item-drop" style="min-height:120px"><span><b>Dish photo</b><br><small>Tap to upload</small></span><input type="file" id="item-file" accept="image/jpeg,image/png,image/webp"></label>
-        <label class="field"><span>Dish name</span><input id="i-name" maxlength="60" placeholder="Cappuccino"></label>
-        <label class="field"><span>Short description</span><input id="i-desc" maxlength="200" placeholder="Double shot, silky foam"></label>
-        <div class="row2"><label class="field"><span>Offer price ₹</span><input id="i-price" type="number" min="1" inputmode="numeric"></label><label class="field"><span>Usual price ₹</span><input id="i-orig" type="number" min="0" inputmode="numeric"></label></div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-gold" type="submit" id="i-save">Add item</button><button type="button" class="btn btn-ghost" id="i-cancel" hidden>Cancel edit</button></div>
-        <div class="list" id="items"></div>
-      </form>
       <div class="panel">
-        <h2>Check a diner's code</h2>
-        <p class="hint">Type the code the diner shows you (like PC-1A2B-3C4D) before they pay.</p>
-        <form class="redeem" id="redeem"><input class="input" id="r-code" placeholder="PC-XXXX-XXXX" maxlength="20" aria-label="Diner's code"><button class="btn btn-red" type="submit">Check</button></form>
-        <div id="r-msg" class="msg" hidden></div>
+        <h2>Offer items</h2>
+        <div class="list" id="items"><p class="hint">Loading…</p></div>
       </div>
       <div class="panel">
-        <h2>Your offers</h2>
+        <h2>Combos &amp; coupons</h2>
         <div class="list" id="my-offers"><p class="hint">Loading…</p></div>
       </div>
       <form class="panel" id="cafe-form" novalidate>

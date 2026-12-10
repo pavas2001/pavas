@@ -56,6 +56,10 @@ SQL);
     $cols = array_column($pdo->query('PRAGMA table_info(offers)')->fetchAll(), 'name');
     foreach (['promo_code' => "TEXT NOT NULL DEFAULT ''", 'discount_type' => "TEXT NOT NULL DEFAULT ''", 'discount_value' => 'INTEGER', 'min_bill' => 'INTEGER'] as $col => $def)
         if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE offers ADD COLUMN $col $def");
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 2 && function_exists('migrate_vouchers')) {
+        migrate_vouchers($pdo);
+        $pdo->exec('PRAGMA user_version = 2');
+    }
     return $pdo;
 }
 function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql); $s->execute($p); return $s; }

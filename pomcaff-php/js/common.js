@@ -71,7 +71,7 @@ const PC = (() => {
 
   function offerCard(o, extra = '') {
     const at = `<a class="at" href="/cafe?id=${o.cafe.id}">${esc(o.cafe.name)} <small>· ${esc(o.cafe.area || o.cafe.city)}</small></a>`;
-    const btn = `<button class="btn btn-red btn-sm" data-claim="${o.id}">${o.kind === 'combo' ? 'Get this combo' : 'Get coupon'}</button>`;
+    const btn = o.kind === 'combo' ? `<a class="btn btn-red btn-sm" href="/menu?c=${o.cafe.id}">Order now</a>` : `<button class="btn btn-red btn-sm" data-claim="${o.id}">Get coupon</button>`;
     if (o.kind === 'combo') {
       const items = (o.items || '').split('+').map(s => s.trim()).filter(Boolean).map(s => `<span>${esc(s)}</span>`).join('');
       const save = o.originalPrice > o.price ? `<span class="save">SAVE ₹${o.originalPrice - o.price}</span>` : '';
@@ -111,9 +111,10 @@ const PC = (() => {
     if (btn) btn.disabled = true;
     try {
       const { claim: c } = await api('/claims', { body: { offerId: id } });
+      document.dispatchEvent(new CustomEvent('pc:claimed', { detail: c }));
       modal(`<img src="${safeImg(c.offer.photo)}" alt=""><div class="in"><span class="eyebrow lines">Your code</span><h3>${esc(c.offer.title)}</h3>
-        <p class="muted">Show this code at <b>${esc(c.offer.cafe.name)}</b> when you pay.</p><div class="code">${esc(c.code)}</div>
-        <p class="muted" style="font-size:13px">${esc(c.offer.terms)}</p><div style="display:flex;gap:10px"><a class="btn btn-gold" href="/wallet">My coupons</a><button class="btn btn-ghost" data-close>Close</button></div></div>`);
+        <p class="muted">Use this code on <b>${esc(c.offer.cafe.name)}</b>'s QR order: scan the QR code on your table, add your items, and type the code on the Confirm order page. It works once, only on PomCaff.</p><div class="code">${esc(c.code)}</div>
+        <p class="muted" style="font-size:13px">${esc(c.offer.terms)}</p><div style="display:flex;gap:10px;flex-wrap:wrap">${location.pathname === '/menu' ? '<button class="btn btn-gold" data-close>Use it on this order</button>' : `<a class="btn btn-gold" href="/menu?c=${c.offer.cafe.id}&v=${encodeURIComponent(c.code)}">Order with this code</a>`}<a class="btn btn-ghost" href="/wallet">My coupons</a><button class="btn btn-ghost" data-close>Close</button></div></div>`);
     } catch (e) { toast(e.message); } finally { if (btn) btn.disabled = false; }
   }
   document.addEventListener('click', e => {

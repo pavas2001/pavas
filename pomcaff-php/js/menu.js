@@ -1,5 +1,5 @@
 'use strict';
-// QR menu: offer items + combos → cart → confirm order with promo code → live order status.
+// QR menu: offer items + combos → cart → confirm order with a PomCaff coupon code → live order status.
 (async () => {
   const { $, esc, api, toast, safeImg } = PC;
   const qs = new URLSearchParams(location.search);
@@ -34,8 +34,13 @@
   if (table) { $('#m-table').hidden = false; $('#m-table').textContent = 'Table ' + table; $('#o-table').value = table; }
   if (menu.promos.length) {
     $('#m-promos').hidden = false;
-    $('#m-promos').innerHTML = menu.promos.map(p => `<div class="m-promo">Use <b>${esc(p.code)}</b> · ${esc(p.label)}${p.minBill ? ` on ₹${p.minBill}+` : ''}</div>`).join('');
+    $('#m-promos').innerHTML = menu.promos.map(p => `<div class="m-promo"><b>${esc(p.label)}</b>${p.minBill ? ` on ₹${p.minBill}+` : ''} · <button type="button" class="link-btn" data-claim="${p.id}">Get free code</button></div>`).join('');
   }
+  // A coupon code from the wallet link (?v=PC-…) or claimed right here is used at checkout.
+  const useCode = code => { promo = code; $('#promo').value = code; };
+  const v = (qs.get('v') || '').toUpperCase();
+  if (/^PC-[0-9A-F]{4}-[0-9A-F]{4}$/.test(v)) { useCode(v); toast('Your coupon will be applied when you confirm the order'); }
+  document.addEventListener('pc:claimed', e => { if (e.detail.offer.cafe.id === cafeId) useCode(e.detail.code); });
   // drop cart lines that are no longer on the menu
   for (const k of Object.keys(cart)) { const [t, id] = k.split(':'); if (!find(t, +id)) delete cart[k]; }
 

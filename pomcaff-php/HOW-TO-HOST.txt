@@ -27,17 +27,19 @@ everything is saved in the "data" folder.
    Check: https://deals.yourdomain.com/healthz should show {"ok":true}
 
 QR menu & table orders (café owners)
-   In the café dashboard:
-   - "Your QR menu": Download PNG or Print table card. Type a table number first for a per-table code.
-   - "Offer items": add single dishes with an offer price (and usual price, photo).
-   - Combos you publish with a price appear on the QR menu too.
-   - Coupons: fill "Promo code for QR menu orders" (e.g. WELCOME20), the discount (% or ₹)
-     and an optional minimum bill.
-   Customers scan → see only offer items and combos → add to order → Confirm order page →
-   type the promo code → see the final price after discount → Place order.
+   In the café dashboard, "Add to PomCaff" has three tabs:
+   - Offer item: item name, photo, real rate, offer rate. Shows on the QR menu.
+   - Combo offer: the items (Latte + Croissant), photo, real rate, offer rate. Shows on the
+     PomCaff front page and the QR menu. The site writes the card text.
+   - Coupon: % off or ₹ off the bill, optional minimum bill and end date.
+   "Your QR menu": Download PNG or Print table card. Type a table number first for a per-table code.
+
+   Coupons work ONLY on the café's QR order on this site:
+   diner claims the coupon on PomCaff → gets a code like PC-1A2B-3C4D → scans the table QR →
+   adds items → types the code on the Confirm order page → sees the price after discount → orders.
+   Each code works once. There is no counter check: a code cannot be used any other way.
    Orders appear in "Orders" on the dashboard (refreshes every 15 s): Accept → Ready → Served.
    Customers see the status change on their phone. Payment is taken at the counter.
-   A diner's PomCaff code (PC-XXXX-XXXX) for one of your coupons also works as a promo code, once.
 
 Website admin login  (https://deals.yourdomain.com/admin)
    1. In File Manager open config.php (right-click → Edit).
@@ -49,8 +51,7 @@ Website admin login  (https://deals.yourdomain.com/admin)
    5 wrong passwords lock that device out for 15 minutes.
 
 Settings (edit config.php in File Manager, then Save)
-   No paid AI service is used. Offer drafts, offer ideas, menu import, "Ask PomCaff" search and
-   "Picked for you" all run on the site itself for free.
+   No paid AI service is used. "Ask PomCaff" search and "Picked for you" run on the site itself for free.
    whatsapp_token,
    whatsapp_phone_number_id,
    whatsapp_template   WhatsApp login codes (see "WhatsApp login codes" below).

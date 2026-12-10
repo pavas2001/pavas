@@ -29,7 +29,7 @@
           <h2>${esc(words.slice(0, cut).join(' '))}<span class="l2">${esc(words.slice(cut).join(' '))}</span></h2>
           <p class="desc">${esc(o.description)}</p>
           <a class="venue" href="/cafe?id=${o.cafe.id}"><img src="${safeImg(o.cafe.photo || o.photo)}" alt="">Served at <em>${esc(o.cafe.name)}</em> · ${esc(o.cafe.area || o.cafe.city)}</a>
-          <div class="price-row">${price}<button class="btn btn-gold" data-claim="${o.id}">${o.kind === 'combo' ? 'Get this combo' : 'Get coupon'} <span class="arr">→</span></button></div>
+          <div class="price-row">${price}${o.kind === 'combo' ? `<a class="btn btn-gold" href="/menu?c=${o.cafe.id}">Order this combo <span class="arr">→</span></a>` : `<button class="btn btn-gold" data-claim="${o.id}">Get coupon <span class="arr">→</span></button>`}</div>
         </div>
         <div class="photo"><img src="${safeImg(o.photo)}" alt="${esc(o.title)}"><div class="stamp"><b>${esc(o.badge)}</b><small>${esc(o.unit)}</small></div></div></div>`;
       return el;

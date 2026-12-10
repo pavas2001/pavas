@@ -16,7 +16,8 @@
       <img src="${safeImg(c.offer.photo)}" alt="">
       <div class="t-body"><span class="pill ${c.status === 'redeemed' ? 'pill-white' : 'pill-green'}" style="justify-self:start">${c.status === 'redeemed' ? 'Used' : 'Ready to use'}</span>
       <h3>${esc(c.offer.title)}</h3><a class="at" href="/cafe?id=${c.offer.cafe.id}" style="color:var(--crimson);font-weight:700;font-size:14px">${esc(c.offer.cafe.name)} · ${esc(c.offer.cafe.area || c.offer.cafe.city)}</a>
-      <div class="code">${esc(c.code)}</div><small class="muted">${esc(c.offer.terms)}</small></div></div>`).join('')
+      <div class="code">${esc(c.code)}</div><small class="muted">${esc(c.offer.terms)}</small>
+      ${c.status === 'redeemed' ? '' : `<a class="btn btn-red btn-sm" style="justify-self:start" href="/menu?c=${c.offer.cafe.id}&v=${encodeURIComponent(c.code)}">Use on QR order</a>`}</div></div>`).join('')
       : '<p class="empty">No coupons yet. Pick one from the deals below, it takes one tap.</p>';
   }
 

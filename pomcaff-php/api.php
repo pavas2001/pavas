@@ -14,7 +14,7 @@ header('Cache-Control: no-store');
 
 const TYPES = ['cafe', 'resto', 'hotel', 'bakery'];
 const OFFER_SELECT = 'SELECT o.*, c.name cafe_name, c.type, c.area, c.city, c.photo cafe_photo, c.rating, c.sample cafe_sample FROM offers o JOIN cafes c ON c.id = o.cafe_id';
-const LIVE = '(o.active = 1 AND (o.valid_until IS NULL OR o.valid_until >= ?))';
+const LIVE = "(o.active = 1 AND (o.valid_until IS NULL OR o.valid_until >= ?) AND (o.kind = 'combo' OR o.discount_type != ''))";
 
 function today(): string { return gmdate('Y-m-d'); }
 function photo_path($v): string { $s = str($v, 200); return preg_match('#^/(uploads|img)/[\w.-]+\.(jpe?g|png|webp)$#i', $s) ? $s : ''; }
@@ -51,31 +51,38 @@ function my_offer(array $u, $id): array
     if (!$o) throw new HttpError(404, 'Offer not found.');
     return $o;
 }
-function offer_fields(array $b, string $kind): array
+/** Cafés give only the basics; the site writes the card text so every offer looks the same.
+ *  Combo: items, real rate, offer rate (+ optional name). Voucher: % or ₹ off, minimum bill. */
+function offer_fields(array $b, string $kind, array $cafe): array
 {
-    $f = [
-        'title' => str($b['title'] ?? '', 60), 'description' => str($b['description'] ?? '', 240), 'badge' => str($b['badge'] ?? '', 8), 'unit' => str($b['unit'] ?? '', 10) ?: 'OFF',
-        'items' => $kind === 'combo' ? str($b['items'] ?? '', 160) : '', 'price' => $kind === 'combo' ? int_or_null($b['price'] ?? null) : null,
-        'original_price' => $kind === 'combo' ? int_or_null($b['originalPrice'] ?? null) : null, 'terms' => str($b['terms'] ?? '', 140), 'photo' => photo_path($b['photo'] ?? ''),
-        'valid_until' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($b['validUntil'] ?? '')) ? $b['validUntil'] : null, 'ai' => empty($b['ai']) ? 0 : 1,
-    ];
-    $f['promo_code'] = $kind === 'coupon' ? strtoupper(preg_replace('/[^A-Za-z0-9]/', '', str($b['promoCode'] ?? '', 16))) : '';
-    $f['discount_type'] = $kind === 'coupon' && in_array($b['discountType'] ?? '', ['percent', 'flat'], true) ? $b['discountType'] : '';
-    $f['discount_value'] = $f['discount_type'] !== '' ? int_or_null($b['discountValue'] ?? null) : null;
-    $f['min_bill'] = $kind === 'coupon' ? int_or_null($b['minBill'] ?? null) : null;
-    if ($f['promo_code'] !== '' && strlen($f['promo_code']) < 4) throw new HttpError(400, 'Promo codes need at least 4 letters or numbers.');
-    if ($f['promo_code'] !== '' && str_starts_with($f['promo_code'], 'PC')) throw new HttpError(400, 'Promo codes cannot start with “PC”. Pick another code.');
-    if ($f['discount_type'] === 'percent' && ($f['discount_value'] < 1 || $f['discount_value'] > 90)) throw new HttpError(400, 'Percent discount must be between 1 and 90.');
-    if ($f['discount_type'] === 'flat' && !$f['discount_value']) throw new HttpError(400, 'Add the ₹ amount of the discount.');
-    if ($f['title'] === '') throw new HttpError(400, 'Give the offer a title.');
-    if ($f['badge'] === '') throw new HttpError(400, 'Add the headline number, like 20% or ₹199.');
-    if ($kind === 'combo' && $f['items'] === '') throw new HttpError(400, 'List what is in the combo.');
-    return $f;
-}
-function promo_unique(int $cafeId, string $code, int $exceptId): void
-{
-    if ($code !== '' && one("SELECT id FROM offers WHERE cafe_id = ? AND UPPER(promo_code) = ? AND id != ?", [$cafeId, $code, $exceptId]))
-        throw new HttpError(409, "You already use the promo code $code on another coupon.");
+    $f = ['photo' => photo_path($b['photo'] ?? ''), 'ai' => 0, 'promo_code' => '',
+        'valid_until' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($b['validUntil'] ?? '')) ? $b['validUntil'] : null];
+    if ($kind === 'combo') {
+        $items = array_values(array_filter(array_map(fn($x) => mb_substr(trim($x), 0, 40), preg_split('/\s*(?:\+|,|\n)\s*/u', str($b['items'] ?? '', 200))), fn($x) => $x !== ''));
+        $price = int_or_null($b['price'] ?? null); $real = int_or_null($b['originalPrice'] ?? null);
+        if (count($items) < 2) throw new HttpError(400, 'List at least two items in the combo, like “Latte + Croissant”.');
+        if (count($items) > 6) throw new HttpError(400, 'A combo can have up to 6 items.');
+        if (!$real) throw new HttpError(400, 'Add the real rate (what the items cost without the offer).');
+        if (!$price) throw new HttpError(400, 'Add the offer rate.');
+        if ($price >= $real) throw new HttpError(400, 'The offer rate must be lower than the real rate.');
+        $list = count($items) > 1 ? implode(', ', array_slice($items, 0, -1)) . ' and ' . end($items) : $items[0];
+        return $f + ['title' => str($b['title'] ?? '', 60) ?: mb_substr(implode(' & ', array_slice($items, 0, 2)) . (count($items) > 2 ? ' combo' : ''), 0, 60),
+            'description' => mb_substr("$list for ₹$price instead of ₹$real.", 0, 240), 'badge' => "₹$price", 'unit' => 'COMBO',
+            'items' => implode(' + ', $items), 'price' => $price, 'original_price' => $real,
+            'terms' => "Order it from {$cafe['name']}'s QR menu on PomCaff.", 'discount_type' => '', 'discount_value' => null, 'min_bill' => null];
+    }
+    $type = in_array($b['discountType'] ?? '', ['percent', 'flat'], true) ? $b['discountType'] : '';
+    $value = int_or_null($b['discountValue'] ?? null);
+    $min = int_or_null($b['minBill'] ?? null) ?: null;
+    if ($type === '') throw new HttpError(400, 'Choose % off or ₹ off.');
+    if ($type === 'percent' && (!$value || $value > 90)) throw new HttpError(400, 'Percent off must be between 1 and 90.');
+    if ($type === 'flat' && !$value) throw new HttpError(400, 'Add the ₹ amount off.');
+    if ($type === 'flat' && $min !== null && $value >= $min) throw new HttpError(400, 'The minimum bill must be more than the ₹ off.');
+    $label = $type === 'percent' ? "$value% off" : "₹$value off";
+    return $f + ['title' => ucfirst($label) . ' your order', 'description' => "A PomCaff coupon for {$cafe['name']}. Use it on your QR order" . ($min ? " of ₹$min or more" : '') . '.',
+        'badge' => $type === 'percent' ? "$value%" : "₹$value", 'unit' => 'OFF', 'items' => '', 'price' => null, 'original_price' => null,
+        'terms' => 'Only on QR orders on PomCaff' . ($min ? " · Minimum bill ₹$min" : '') . ' · One use',
+        'discount_type' => $type, 'discount_value' => $value, 'min_bill' => $min];
 }
 function offer_by_id(int $id): array { return public_offer(one(OFFER_SELECT . ' WHERE o.id = ?', [$id])); }
 
@@ -171,6 +178,7 @@ try {
             $u = require_role('customer');
             $o = one(OFFER_SELECT . ' WHERE o.id = ? AND ' . LIVE, [int_or_null(body()['offerId'] ?? null), today()]);
             if (!$o) throw new HttpError(404, 'This offer is no longer available.');
+            if ($o['kind'] !== 'coupon') throw new HttpError(400, 'Combos need no code: order them from the café\'s QR menu.');
             $claim = one('SELECT * FROM claims WHERE user_id = ? AND offer_id = ?', [$u['id'], $o['id']]);
             if (!$claim) {
                 $hex = strtoupper(bin2hex(random_bytes(4)));
@@ -206,8 +214,7 @@ try {
             $u = require_role('owner'); $c = my_cafe($u); $b = body();
             $kind = ($b['kind'] ?? '') === 'combo' ? 'combo' : 'coupon';
             if (one('SELECT COUNT(*) n FROM offers WHERE cafe_id = ?', [$c['id']])['n'] >= 50) throw new HttpError(400, 'You can have up to 50 offers. Delete an old one first.');
-            $f = offer_fields($b, $kind);
-            promo_unique($c['id'], $f['promo_code'], 0);
+            $f = offer_fields($b, $kind, $c);
             $newId = run('INSERT INTO offers (cafe_id, kind, title, description, badge, unit, items, price, original_price, terms, valid_until, photo, ai, promo_code, discount_type, discount_value, min_bill, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$c['id'], $kind, $f['title'], $f['description'], $f['badge'], $f['unit'], $f['items'], $f['price'], $f['original_price'], $f['terms'], $f['valid_until'], $f['photo'], $f['ai'], $f['promo_code'], $f['discount_type'], $f['discount_value'], $f['min_bill'], now_ms()]);
             out(['offer' => offer_by_id($newId)]);
@@ -217,8 +224,7 @@ try {
             if (array_keys($b) === ['active'] && is_bool($b['active'])) {
                 run('UPDATE offers SET active = ? WHERE id = ?', [$b['active'] ? 1 : 0, $o['id']]);
             } else {
-                $f = offer_fields($b, $o['kind']);
-                promo_unique((int) $o['cafe_id'], $f['promo_code'], (int) $o['id']);
+                $f = offer_fields($b, $o['kind'], one('SELECT * FROM cafes WHERE id = ?', [$o['cafe_id']]));
                 run('UPDATE offers SET title=?, description=?, badge=?, unit=?, items=?, price=?, original_price=?, terms=?, valid_until=?, photo=?, promo_code=?, discount_type=?, discount_value=?, min_bill=? WHERE id = ?',
                     [$f['title'], $f['description'], $f['badge'], $f['unit'], $f['items'], $f['price'], $f['original_price'], $f['terms'], $f['valid_until'], $f['photo'], $f['promo_code'], $f['discount_type'], $f['discount_value'], $f['min_bill'], $o['id']]);
             }
@@ -251,20 +257,6 @@ try {
             $name = base_convert((string) time(), 10, 36) . '-' . bin2hex(random_bytes(6)) . '.' . ($m[1] === 'jpeg' ? 'jpg' : $m[1]);
             file_put_contents(UPLOAD_DIR . '/' . $name, $buf);
             out(['url' => '/uploads/' . $name]);
-
-        case 'POST partner/ai/write':
-            $u = require_role('owner'); $c = my_cafe($u); $b = body();
-            $kind = ($b['kind'] ?? '') === 'combo' ? 'combo' : 'coupon';
-            out(['draft' => write_offer($kind, str($b['notes'] ?? '', 600), $c, photo_path($b['photo'] ?? ''), int_or_null($b['price'] ?? null), int_or_null($b['originalPrice'] ?? null))]);
-
-        case 'POST partner/redeem':
-            $u = require_role('owner'); $c = my_cafe($u);
-            $code = preg_replace('/\s/', '', strtoupper(str(body()['code'] ?? '', 20)));
-            $cl = one('SELECT cl.*, o.title, u.name FROM claims cl JOIN offers o ON o.id = cl.offer_id JOIN users u ON u.id = cl.user_id WHERE cl.code = ? AND o.cafe_id = ?', [$code, $c['id']]);
-            if (!$cl) throw new HttpError(404, 'No coupon with this code at your café.');
-            if ($cl['status'] === 'redeemed') throw new HttpError(409, 'Already used on ' . gmdate('j M Y, H:i', intdiv((int) $cl['redeemed_at'], 1000) + 19800) . ' IST.');
-            run("UPDATE claims SET status = 'redeemed', redeemed_at = ? WHERE id = ?", [now_ms(), $cl['id']]);
-            out(['ok' => true, 'title' => $cl['title'], 'diner' => $cl['name']]);
 
         case 'GET partner/stats':
             $u = require_role('owner'); $c = my_cafe($u);

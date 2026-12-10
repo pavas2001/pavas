@@ -81,21 +81,20 @@ function price_cart(array $cafe, $linesIn, string $promoIn): array
     if ($code !== '') {
         $promo['code'] = $code;
         $coupon = null; $claim = null;
-        if (preg_match('/^PC-[0-9A-F]{4}-[0-9A-F]{4}$/', $code)) {
+        // Vouchers are claimed on PomCaff (code PC-XXXX-XXXX) and work only on this café's QR order.
+        if (!preg_match('/^PC-[0-9A-F]{4}-[0-9A-F]{4}$/', $code)) $promo['message'] = 'Enter your PomCaff coupon code. It looks like PC-1A2B-3C4D.';
+        else {
             $claim = one('SELECT * FROM claims WHERE code = ?', [$code]);
             if ($claim) $coupon = one(OFFER_SELECT . ' WHERE o.id = ?', [$claim['offer_id']]);
-            if (!$claim || !$coupon || (int) $coupon['cafe_id'] !== (int) $cafe['id']) $promo['message'] = "This code isn't for {$cafe['name']}.";
-            elseif ($claim['status'] === 'redeemed') $promo['message'] = 'This code has already been used.';
+            if (!$claim || !$coupon || (int) $coupon['cafe_id'] !== (int) $cafe['id']) { $promo['message'] = "This coupon isn't for {$cafe['name']}."; $coupon = null; }
+            elseif ($claim['status'] === 'redeemed') $promo['message'] = 'This coupon has already been used.';
             elseif ($coupon['kind'] !== 'coupon') $promo['message'] = 'This code is for a combo. Add the combo to your order instead.';
-            elseif (!$coupon['active'] || ($coupon['valid_until'] && $coupon['valid_until'] < today())) $promo['message'] = 'This offer has ended.';
-        } else {
-            $coupon = one(OFFER_SELECT . " WHERE o.cafe_id = ? AND o.kind = 'coupon' AND UPPER(o.promo_code) = ? AND " . LIVE, [$cafe['id'], $code, today()]);
-            if (!$coupon) $promo['message'] = "That promo code isn't valid here. Check the spelling.";
+            elseif (!$coupon['active'] || ($coupon['valid_until'] && $coupon['valid_until'] < today())) $promo['message'] = 'This coupon has ended.';
         }
         if ($coupon && $promo['message'] === '') {
             $d = coupon_discount($coupon);
             $min = min_bill($coupon);
-            if (!$d) $promo['message'] = "“{$coupon['title']}” is used at the counter, not on menu orders.";
+            if (!$d) $promo['message'] = 'This coupon has no discount set. Please ask the café.';
             elseif ($subtotal < $min) $promo['message'] = "Add ₹" . ($min - $subtotal) . " more to use this code (minimum bill ₹$min).";
             else {
                 $discount = $d['type'] === 'percent' ? intdiv($subtotal * $d['value'], 100) : min($d['value'], $subtotal);
@@ -134,8 +133,8 @@ function menu_route(string $method, string $path): void
             $items = all('SELECT * FROM menu_items WHERE cafe_id = ? AND active = 1 ORDER BY created_at DESC', [$c['id']]);
             $combos = all(OFFER_SELECT . " WHERE o.cafe_id = ? AND o.kind = 'combo' AND o.price IS NOT NULL AND " . LIVE . ' ORDER BY o.created_at DESC', [$c['id'], today()]);
             $promos = [];
-            foreach (all(OFFER_SELECT . " WHERE o.cafe_id = ? AND o.kind = 'coupon' AND o.promo_code != '' AND " . LIVE . ' ORDER BY o.created_at DESC', [$c['id'], today()]) as $cp) {
-                if ($d = coupon_discount($cp)) $promos[] = ['code' => $cp['promo_code'], 'title' => $cp['title'], 'label' => discount_label($d), 'minBill' => min_bill($cp)];
+            foreach (all(OFFER_SELECT . " WHERE o.cafe_id = ? AND o.kind = 'coupon' AND " . LIVE . ' ORDER BY o.created_at DESC', [$c['id'], today()]) as $cp) {
+                if ($d = coupon_discount($cp)) $promos[] = ['id' => (int) $cp['id'], 'title' => $cp['title'], 'label' => discount_label($d), 'minBill' => min_bill($cp)];
             }
             out(['cafe' => public_cafe($c), 'items' => array_map('public_item', $items), 'combos' => array_map('public_offer', $combos), 'promos' => $promos]);
 
@@ -190,8 +189,9 @@ function menu_route(string $method, string $path): void
             $price = int_or_null($b['price'] ?? null);
             $orig = int_or_null($b['originalPrice'] ?? null);
             if ($name === '') throw new HttpError(400, 'Give the item a name.');
-            if (!$price) throw new HttpError(400, 'Add the offer price in ₹.');
-            if ($orig !== null && $orig <= $price) $orig = null;
+            if (!$orig) throw new HttpError(400, 'Add the real rate in ₹.');
+            if (!$price) throw new HttpError(400, 'Add the offer rate in ₹.');
+            if ($price >= $orig) throw new HttpError(400, 'The offer rate must be lower than the real rate.');
             $f = [$name, str($b['description'] ?? '', 200), $price, $orig, photo_path($b['photo'] ?? '')];
             if ($method === 'PATCH') {
                 run('UPDATE menu_items SET name=?, description=?, price=?, original_price=?, photo=? WHERE id = ?', [...$f, $id]);
@@ -237,4 +237,15 @@ function menu_route(string $method, string $path): void
             echo $png;
             exit;
     }
+}
+
+/** One-time update for vouchers made before discounts were required: read the discount from the
+ *  badge ("20%", "₹150") and the minimum bill from the terms; public promo codes are retired. */
+function migrate_vouchers(PDO $pdo): void
+{
+    foreach ($pdo->query("SELECT * FROM offers WHERE kind = 'coupon' AND discount_type = ''")->fetchAll() as $o) {
+        $d = coupon_discount($o);
+        if ($d) $pdo->prepare('UPDATE offers SET discount_type = ?, discount_value = ?, min_bill = ? WHERE id = ?')->execute([$d['type'], $d['value'], min_bill($o) ?: null, $o['id']]);
+    }
+    $pdo->exec("UPDATE offers SET promo_code = ''");
 }

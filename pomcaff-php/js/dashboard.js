@@ -7,17 +7,32 @@
   header('');
   footer();
 
-  let kind = 'coupon', photo = '', editing = null, cafePhoto = '';
+  const rupee = n => '₹' + Number(n).toLocaleString('en-IN');
   const say = (el, text, cls = 'err') => { el.hidden = !text; el.className = 'msg ' + cls; el.textContent = text; };
+  const num = id => $(id).value.trim();
 
+  // ----- Add form: offer item / combo / voucher -----
+  const HINT = {
+    item: 'A single dish at an offer price. It shows on your QR menu.',
+    combo: 'Two or more items together at one price. It shows on the PomCaff front page and your QR menu.',
+    coupon: 'A discount on the whole QR order. Diners claim it on PomCaff and type the code when they order from your QR menu. It cannot be used any other way.',
+  };
+  let kind = 'item', photo = '', editing = null, cafePhoto = '';
   function setKind(k) {
     kind = k;
     $$('.kind-switch button').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
-    $$('[data-combo]').forEach(el => el.hidden = k !== 'combo');
-    $$('[data-coupon]').forEach(el => el.hidden = k !== 'coupon');
-    $('#notes').placeholder = k === 'combo' ? 'e.g. cappuccino + brownie for 149, usually 220, weekdays only' : 'e.g. 20% off on weekends, minimum bill 400';
+    $$('[data-for]').forEach(el => el.hidden = !el.dataset.for.split(' ').includes(k));
+    $('#kind-hint').textContent = HINT[k];
+    if (!editing) $('#publish').textContent = k === 'item' ? 'Add to QR menu' : k === 'combo' ? 'Publish combo' : 'Publish coupon';
+    drawSave();
   }
   $$('.kind-switch button').forEach(b => b.onclick = () => { if (!editing) setKind(b.dataset.kind); });
+
+  function drawSave() {
+    const real = +num('#a-real'), offer = +num('#a-offer');
+    $('#save-line').textContent = real > offer && offer > 0 ? `Customers save ${rupee(real - offer)} (${Math.round((real - offer) * 100 / real)}% off)` : '';
+  }
+  $('#a-real').oninput = $('#a-offer').oninput = drawSave;
 
   function showPhoto(drop, url) {
     $('img', drop)?.remove();
@@ -40,82 +55,94 @@
     e.target.value = '';
   };
 
-  function fill(d) {
-    $('#f-title').value = d.title || ''; $('#f-desc').value = d.description || ''; $('#f-badge').value = d.badge || '';
-    $('#f-unit').value = d.unit || ''; $('#f-items').value = d.items || ''; $('#f-terms').value = d.terms || '';
-    $('#f-price').value = d.price || ''; $('#f-orig').value = d.originalPrice ?? d.original_price ?? '';
-    $('#f-until').value = d.validUntil || '';
-    $('#f-promo').value = d.promoCode || ''; $('#f-dtype').value = d.discountType || ''; $('#f-dval').value = d.discountValue || ''; $('#f-minbill').value = d.minBill || '';
+  function fill(d = {}) {
+    $('#a-name').value = d.name || ''; $('#a-items').value = (d.items || '').replace(/ \+ /g, ' + '); $('#a-title').value = d.title || '';
+    $('#a-real').value = d.real || ''; $('#a-offer').value = d.offer || ''; $('#a-until').value = d.validUntil || '';
+    $('#v-type').value = d.discountType || 'percent'; $('#v-val').value = d.discountValue || ''; $('#v-min').value = d.minBill || '';
+    drawSave();
   }
-  let aiDraft = false;
-  $('#ai-write').onclick = async () => {
-    const btn = $('#ai-write');
-    if (!$('#notes').value.trim() && !photo) { toast('Type a few words or add a photo first.'); return; }
-    btn.disabled = true; $('#ai-state').textContent = 'Drafting…';
+  function resetForm() {
+    editing = null; photo = ''; fill(); showPhoto($('#drop'), '');
+    $('#form-title').textContent = 'Add to PomCaff'; $('#cancel-edit').hidden = true; say($('#form-msg'), '');
+    $$('.kind-switch button').forEach(b => b.disabled = false);
+    setKind(kind);
+  }
+  $('#cancel-edit').onclick = resetForm;
+  function startEdit(k, id, data, pic) {
+    editing = { kind: k, id }; setKind(k); fill(data); photo = pic || ''; showPhoto($('#drop'), pic);
+    $$('.kind-switch button').forEach(b => b.disabled = b.dataset.kind !== k);
+    $('#form-title').textContent = 'Edit ' + (k === 'item' ? 'offer item' : k === 'combo' ? 'combo' : 'coupon');
+    $('#publish').textContent = 'Save changes'; $('#cancel-edit').hidden = false; say($('#form-msg'), '');
+    $('#add-form').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  $('#add-form').onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('#publish'); btn.disabled = true; say($('#form-msg'), '');
     try {
-      const { draft } = await api('/partner/ai/write', { body: { kind, notes: $('#notes').value, photo, price: $('#f-price').value, originalPrice: $('#f-orig').value } });
-      fill(draft); aiDraft = true;
-      $('#ai-state').textContent = 'Draft ready. Check it and change anything you like before publishing.';
-    } catch (e) { $('#ai-state').textContent = e.message; }
+      if (kind === 'item') {
+        const body = { name: $('#a-name').value, originalPrice: num('#a-real'), price: num('#a-offer'), photo };
+        if (!body.originalPrice) throw new Error('Add the real rate.');
+        if (+body.price >= +body.originalPrice) throw new Error('The offer rate must be lower than the real rate.');
+        if (editing) await api('/partner/items/' + editing.id, { method: 'PATCH', body }); else await api('/partner/items', { body });
+        toast(editing ? 'Item updated' : 'Added to your QR menu'); loadItems();
+      } else {
+        const body = kind === 'combo'
+          ? { kind, items: $('#a-items').value, title: $('#a-title').value, originalPrice: num('#a-real'), price: num('#a-offer'), validUntil: $('#a-until').value, photo }
+          : { kind, discountType: $('#v-type').value, discountValue: num('#v-val'), minBill: num('#v-min'), validUntil: $('#a-until').value, photo };
+        if (editing) await api('/partner/offers/' + editing.id, { method: 'PATCH', body }); else await api('/partner/offers', { body });
+        toast(editing ? 'Saved' : kind === 'combo' ? 'Combo is live on PomCaff' : 'Coupon is live on PomCaff'); load();
+      }
+      resetForm();
+    } catch (err) { say($('#form-msg'), err.message); }
     finally { btn.disabled = false; }
   };
 
-  function resetForm() {
-    editing = null; photo = ''; aiDraft = false; fill({}); $('#notes').value = ''; $('#ai-state').textContent = '';
-    showPhoto($('#drop'), ''); $('#form-title').textContent = 'New offer'; $('#publish').firstChild.textContent = 'Publish offer ';
-    $('#cancel-edit').hidden = true; say($('#form-msg'), '');
+  // ----- Lists -----
+  let items = [], offers = [];
+  async function loadItems() {
+    items = (await api('/partner/items')).items;
+    $('#items').innerHTML = items.length ? items.map(i => `<div class="my-offer ${i.active ? '' : 'off'}"><img src="${safeImg(i.photo || session.cafe?.photo)}" alt="">
+      <div><h3>${esc(i.name)}</h3><div class="meta"><span><b>${rupee(i.price)}</b>${i.originalPrice ? ` <s>${rupee(i.originalPrice)}</s>` : ''}</span>${i.active ? '' : '<span><b>Hidden</b></span>'}</div></div>
+      <div class="acts"><button type="button" class="btn btn-ghost btn-sm" data-iedit="${i.id}">Edit</button><button type="button" class="btn btn-ghost btn-sm" data-itoggle="${i.id}">${i.active ? 'Hide' : 'Show'}</button><button type="button" class="btn btn-ghost btn-sm" data-idel="${i.id}">Delete</button></div></div>`).join('')
+      : '<p class="hint">No offer items yet. Add your first dish with the form.</p>';
   }
-  $('#cancel-edit').onclick = resetForm;
-
-  $('#offer-form').onsubmit = async e => {
-    e.preventDefault();
-    const body = { kind, title: $('#f-title').value, description: $('#f-desc').value, badge: $('#f-badge').value, unit: $('#f-unit').value,
-      items: $('#f-items').value, price: $('#f-price').value, originalPrice: $('#f-orig').value, terms: $('#f-terms').value,
-      validUntil: $('#f-until').value, photo, ai: aiDraft,
-      promoCode: $('#f-promo').value, discountType: $('#f-dtype').value, discountValue: $('#f-dval').value, minBill: $('#f-minbill').value };
-    $('#publish').disabled = true;
+  $('#items').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const id = +(b.dataset.iedit || b.dataset.itoggle || b.dataset.idel); const it = items.find(x => x.id === id);
     try {
-      if (editing) { await api('/partner/offers/' + editing, { method: 'PATCH', body }); toast('Offer updated'); }
-      else { await api('/partner/offers', { body }); toast('Published! It is now on the PomCaff front page.'); }
-      resetForm(); load();
-    } catch (err) { say($('#form-msg'), err.message); }
-    finally { $('#publish').disabled = false; }
+      if (b.dataset.iedit) startEdit('item', id, { name: it.name, real: it.originalPrice, offer: it.price }, it.photo);
+      else if (b.dataset.itoggle) { await api('/partner/items/' + id, { method: 'PATCH', body: { active: !it.active } }); loadItems(); }
+      else if (b.dataset.idel && confirm(`Delete “${it.name}” from your QR menu?`)) { await api('/partner/items/' + id, { method: 'DELETE' }); loadItems(); }
+    } catch (err) { toast(err.message); }
   };
 
-  let offers = [];
   async function load() {
     const [o, s] = await Promise.all([api('/partner/offers'), api('/partner/stats')]);
     offers = o.offers;
     $('#s-live').textContent = s.live; $('#s-claims').textContent = s.claims; $('#s-red').textContent = s.redeemed;
-    $('#my-offers').innerHTML = offers.length ? offers.map(x => `<div class="my-offer ${x.active ? '' : 'off'}">
-      <img src="${safeImg(x.photo)}" alt="">
-      <div><h3>${esc(x.title)}</h3><div class="meta"><span>${x.kind === 'combo' ? 'Combo' : 'Coupon'} · ${esc(x.badge)} ${esc(x.unit)}</span><span>${x.claims} claimed · ${x.redeemed} used</span>${x.promoCode ? `<span>Code <b>${esc(x.promoCode)}</b></span>` : ''}${x.active ? '' : '<span><b>Paused</b></span>'}${x.ai ? '<span class="pill pill-ai">AI</span>' : ''}</div></div>
-      <div class="acts"><button class="btn btn-ghost btn-sm" data-edit="${x.id}">Edit</button><button class="btn btn-ghost btn-sm" data-toggle="${x.id}">${x.active ? 'Pause' : 'Resume'}</button><button class="btn btn-ghost btn-sm" data-del="${x.id}" aria-label="Delete">Delete</button></div></div>`).join('')
-      : '<p class="hint">No offers yet. Make your first one on the left: it shows up on the front page right away.</p>';
+    $('#my-offers').innerHTML = offers.length ? offers.map(x => {
+      const meta = x.kind === 'combo'
+        ? `<span>Combo · <b>${rupee(x.price)}</b>${x.originalPrice ? ` <s>${rupee(x.originalPrice)}</s>` : ''}</span><span>${esc(x.items)}</span>`
+        : `<span>Coupon · <b>${esc(x.badge)} off</b>${x.minBill ? ` · min ₹${x.minBill}` : ''}</span><span>${x.claims} claimed · ${x.redeemed} used</span>${x.discountType ? '' : '<span><b>Needs a discount: edit it</b></span>'}`;
+      return `<div class="my-offer ${x.active ? '' : 'off'}"><img src="${safeImg(x.photo)}" alt="">
+      <div><h3>${esc(x.title)}</h3><div class="meta">${meta}${x.validUntil ? `<span>Until ${esc(x.validUntil)}</span>` : ''}${x.active ? '' : '<span><b>Paused</b></span>'}</div></div>
+      <div class="acts"><button class="btn btn-ghost btn-sm" data-edit="${x.id}">Edit</button><button class="btn btn-ghost btn-sm" data-toggle="${x.id}">${x.active ? 'Pause' : 'Resume'}</button><button class="btn btn-ghost btn-sm" data-del="${x.id}">Delete</button></div></div>`;
+    }).join('') : '<p class="hint">No combos or coupons yet. Add one with the form: it shows up on PomCaff right away.</p>';
   }
   $('#my-offers').onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const id = Number(b.dataset.edit || b.dataset.toggle || b.dataset.del);
     const o = offers.find(x => x.id === id);
     try {
-      if (b.dataset.edit) {
-        editing = id; setKind(o.kind); fill(o); photo = o.photo || '';
-        showPhoto($('#drop'), o.photo); $('#form-title').textContent = 'Edit offer'; $('#publish').firstChild.textContent = 'Save changes ';
-        $('#cancel-edit').hidden = false; $('#offer-form').scrollIntoView({ behavior: 'smooth' });
-      } else if (b.dataset.toggle) {
-        await api('/partner/offers/' + id, { method: 'PATCH', body: { active: !o.active } }); load();
-      } else if (b.dataset.del && confirm(`Delete “${o.title}”? Diners who claimed it can no longer use it.`)) {
+      if (b.dataset.edit) startEdit(o.kind, id, o.kind === 'combo'
+        ? { items: o.items, title: o.title, real: o.originalPrice, offer: o.price, validUntil: o.validUntil }
+        : { discountType: o.discountType, discountValue: o.discountValue, minBill: o.minBill, validUntil: o.validUntil }, o.photo);
+      else if (b.dataset.toggle) { await api('/partner/offers/' + id, { method: 'PATCH', body: { active: !o.active } }); load(); }
+      else if (b.dataset.del && confirm(`Delete “${o.title}”?${o.kind === 'coupon' ? ' Diners who claimed it can no longer use it.' : ''}`)) {
         await api('/partner/offers/' + id, { method: 'DELETE' }); toast('Deleted'); load();
       }
     } catch (err) { toast(err.message); }
-  };
-
-  $('#redeem').onsubmit = async e => {
-    e.preventDefault();
-    try {
-      const r = await api('/partner/redeem', { body: { code: $('#r-code').value } });
-      say($('#r-msg'), `✓ Valid: “${r.title}” for ${r.diner}. Marked as used.`, 'ok'); $('#r-code').value = ''; load();
-    } catch (err) { say($('#r-msg'), err.message); }
   };
 
   function drawCafe(c) {
@@ -146,105 +173,6 @@
   }
   let qt; $('#qr-table').oninput = () => { clearTimeout(qt); qt = setTimeout(drawQr, 400); };
 
-  // ----- Offer ideas -----
-  let ideas = [], ideaRound = 0;
-  async function loadIdeas(refresh) {
-    const btn = $('#ideas-refresh'); btn.disabled = true;
-        try {
-      if (refresh) ideaRound++;
-      const r = await api('/partner/ai/ideas?round=' + ideaRound);
-      ideas = r.ideas;
-      $('#ideas-summary').textContent = r.summary;
-      $('#ideas').innerHTML = ideas.map((i, n) => `<div class="idea"><span class="pill ${i.kind === 'combo' ? 'pill-gold' : 'pill-dark'}">${i.kind === 'combo' ? 'Combo' : 'Coupon'}</span>
-        <h3>${esc(i.title)}</h3><p>${esc(i.why)}</p><button type="button" class="btn btn-red btn-sm" data-idea="${n}">Use this idea</button></div>`).join('');
-      $('#ideas-note').textContent = 'Based on your offers, saves and QR orders. Tap “New ideas” for more.';
-    } catch (e) { $('#ideas-summary').textContent = e.message; }
-    finally { btn.disabled = false; }
-  }
-  $('#ideas-refresh').onclick = () => loadIdeas(true);
-  $('#ideas').onclick = e => {
-    const b = e.target.closest('[data-idea]'); if (!b) return;
-    const i = ideas[+b.dataset.idea];
-    resetForm(); setKind(i.kind); $('#notes').value = i.notes;
-    $('#offer-form').scrollIntoView({ behavior: 'smooth' });
-    $('#ai-write').click();
-  };
-  loadIdeas(false);
-
-  // ----- Offer items -----
-  let items = [], itemPhoto = '', editingItem = null;
-  const rupee = n => '₹' + Number(n).toLocaleString('en-IN');
-  async function loadItems() {
-    items = (await api('/partner/items')).items;
-    $('#items').innerHTML = items.length ? items.map(i => `<div class="my-offer ${i.active ? '' : 'off'}"><img src="${safeImg(i.photo || session.cafe?.photo)}" alt="">
-      <div><h3>${esc(i.name)}</h3><div class="meta"><span><b>${rupee(i.price)}</b>${i.originalPrice ? ` <s>${rupee(i.originalPrice)}</s>` : ''}</span>${i.active ? '' : '<span><b>Hidden</b></span>'}</div></div>
-      <div class="acts"><button type="button" class="btn btn-ghost btn-sm" data-iedit="${i.id}">Edit</button><button type="button" class="btn btn-ghost btn-sm" data-itoggle="${i.id}">${i.active ? 'Hide' : 'Show'}</button><button type="button" class="btn btn-ghost btn-sm" data-idel="${i.id}">Delete</button></div></div>`).join('')
-      : '<p class="hint">No offer items yet. Add your first dish above.</p>';
-  }
-  function resetItem() {
-    editingItem = null; itemPhoto = ''; showPhoto($('#item-drop'), '');
-    for (const f of ['#i-name', '#i-desc', '#i-price', '#i-orig']) $(f).value = '';
-    $('#i-save').textContent = 'Add item'; $('#i-cancel').hidden = true;
-  }
-  $('#i-cancel').onclick = resetItem;
-
-  // Import dishes from menu text
-  let scanned = [];
-  $('#scan-go').onclick = async () => {
-    const st = $('#scan-state'); $('#scan-list').hidden = true;
-    if (!$('#scan-text').value.trim()) { st.textContent = 'Paste or type your menu first.'; return; }
-    try {
-      scanned = (await api('/partner/menu-import', { body: { text: $('#scan-text').value, discount: $('#scan-pct').value } })).items;
-      st.textContent = `Found ${scanned.length} dishes. Untick any you don't want, check the prices, then add them.`;
-      $('#scan-list').hidden = false;
-      $('#scan-list').innerHTML = `<div class="scan-rows">${scanned.map((it, n) => `<label class="scan-row"><input type="checkbox" data-n="${n}" checked>
-        <span><b>${esc(it.name)}</b>${it.category ? `<small>${esc(it.category)}</small>` : ''}</span>
-        <span class="muted">was <s>${rupee(it.price)}</s></span>
-        <input type="number" min="1" value="${it.offerPrice}" data-p="${n}" aria-label="Offer price for ${esc(it.name)}"></label>`).join('')}</div>
-        <button type="button" class="btn btn-gold btn-sm" id="scan-add">Add selected dishes</button>`;
-    } catch (err) { st.textContent = err.message; }
-  };
-  $('#scan-list').onclick = async e => {
-    if (e.target.id !== 'scan-add') return;
-    const picked = $$('#scan-list input[type=checkbox]').filter(c => c.checked).map(c => {
-      const it = scanned[+c.dataset.n];
-      return { name: it.name, description: it.description, price: $(`#scan-list [data-p="${c.dataset.n}"]`).value, originalPrice: it.price };
-    });
-    if (!picked.length) { toast('Tick at least one dish.'); return; }
-    e.target.disabled = true;
-    try {
-      const { added } = await api('/partner/items/bulk', { body: { items: picked } });
-      toast(`Added ${added} dishes to your QR menu`);
-      $('#scan-list').hidden = true; $('#scan-text').value = ''; $('#scan-state').textContent = `Added ${added} dishes. Add photos to them with Edit below.`;
-      loadItems();
-    } catch (err) { toast(err.message); e.target.disabled = false; }
-  };
-  $('#item-file').onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    try { toast('Uploading photo…'); itemPhoto = await upload(f); showPhoto($('#item-drop'), itemPhoto); toast('Photo added'); } catch (err) { toast(err.message); }
-    e.target.value = '';
-  };
-  $('#item-form').onsubmit = async e => {
-    e.preventDefault();
-    const body = { name: $('#i-name').value, description: $('#i-desc').value, price: $('#i-price').value, originalPrice: $('#i-orig').value, photo: itemPhoto };
-    try {
-      if (editingItem) await api('/partner/items/' + editingItem, { method: 'PATCH', body }); else await api('/partner/items', { body });
-      toast(editingItem ? 'Item updated' : 'Added to your QR menu'); resetItem(); loadItems();
-    } catch (err) { toast(err.message); }
-  };
-  $('#items').onclick = async e => {
-    const b = e.target.closest('button'); if (!b) return;
-    const id = +(b.dataset.iedit || b.dataset.itoggle || b.dataset.idel); const it = items.find(x => x.id === id);
-    try {
-      if (b.dataset.iedit) {
-        editingItem = id; itemPhoto = it.photo; showPhoto($('#item-drop'), it.photo);
-        $('#i-name').value = it.name; $('#i-desc').value = it.description; $('#i-price').value = it.price; $('#i-orig').value = it.originalPrice || '';
-        $('#i-save').textContent = 'Save item'; $('#i-cancel').hidden = false; $('#item-form').scrollIntoView({ behavior: 'smooth' });
-      } else if (b.dataset.itoggle) { await api('/partner/items/' + id, { method: 'PATCH', body: { active: !it.active } }); loadItems(); }
-      else if (b.dataset.idel && confirm(`Delete “${it.name}” from your QR menu?`)) { await api('/partner/items/' + id, { method: 'DELETE' }); loadItems(); }
-    } catch (err) { toast(err.message); }
-  };
-
   // ----- Orders (refresh every 15 s) -----
   const NEXT = { new: ['accepted', 'Accept'], accepted: ['ready', 'Mark ready'], ready: ['done', 'Served'] };
   const LABEL = { new: 'New', accepted: 'Accepted', ready: 'Ready', done: 'Served', cancelled: 'Cancelled' };
@@ -253,7 +181,7 @@
     const { orders, today } = await api('/partner/orders');
     const fresh = orders.filter(o => o.status === 'new');
     $('#new-count').hidden = !fresh.length; $('#new-count').textContent = fresh.length + ' new';
-    $('#today').textContent = `Today: ${today.orders} order${today.orders === 1 ? '' : 's'} · ${rupee(today.sales)} sales · ${rupee(today.saved)} saved by customers with promo codes`;
+    $('#today').textContent = `Today: ${today.orders} order${today.orders === 1 ? '' : 's'} · ${rupee(today.sales)} sales · ${rupee(today.saved)} saved by customers with coupons`;
     if (seen && fresh.some(o => !seen.has(o.id))) { toast('New order!'); try { navigator.vibrate?.(200); } catch {} }
     seen = new Set(orders.map(o => o.id));
     document.title = (fresh.length ? `(${fresh.length}) ` : '') + 'Café dashboard · PomCaff';
@@ -274,7 +202,7 @@
   setInterval(() => { if (!document.hidden) loadOrders().catch(() => {}); }, 15000);
 
   if (session.cafe) drawCafe(session.cafe);
+  setKind('item');
   drawQr(); loadItems().catch(e => toast(e.message)); loadOrders().catch(e => toast(e.message));
-  setKind('coupon');
   load().catch(e => toast(e.message));
 })();

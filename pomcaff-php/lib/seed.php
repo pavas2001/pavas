@@ -55,8 +55,6 @@ const SAMPLE_ITEMS = [
     ['palms', 'Mocktail', 'Ask for today’s flavour.', 149, 220, '/img/mocktails.jpg'],
     ['lumen', 'Hot fudge sundae', 'Vanilla, fudge, nuts.', 199, 260, '/img/sundae.jpg'],
 ];
-// Promo codes for the sample coupons, by title.
-const SAMPLE_PROMOS = ['20% off your bill' => 'BREW20', '₹150 off dinner' => 'TANDOOR150', 'Student 10% off' => 'STUDY10', '25% off Sunday brunch' => 'PALMS25', '15% off family dinner' => 'SAFFRON15', '₹500 off fine dining' => 'LUMEN500'];
 
 function seed_samples(): void
 {
@@ -75,9 +73,9 @@ function seed_samples(): void
             run('INSERT INTO offers (cafe_id, kind, title, description, badge, unit, items, price, original_price, terms, photo, sample, ai, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,1,?)',
                 [$ids[$cafe], $kind, $title, $desc, $badge, $unit, $items, $price, $orig, $terms, $photo, $t]);
         }
-        foreach (SAMPLE_PROMOS as $title => $code) run('UPDATE offers SET promo_code = ? WHERE sample = 1 AND title = ?', [$code, $title]);
         foreach (SAMPLE_ITEMS as [$cafe, $name, $desc, $price, $orig, $photo]) {
             run('INSERT INTO menu_items (cafe_id, name, description, price, original_price, photo, sample, created_at) VALUES (?,?,?,?,?,?,1,?)', [$ids[$cafe], $name, $desc, $price, $orig, $photo, $t]);
         }
+        migrate_vouchers(db()); // fill in the voucher discounts from the badges
     });
 }
