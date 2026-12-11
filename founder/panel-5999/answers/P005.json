@@ -1,0 +1,13 @@
+{
+  "id": "P005",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "₹5,999 is not bad for the first year, but my boys at the counter can barely handle the billing we have now, and I'm not switching everything over in the middle of my first year to then get hit with ₹9,999 next year. I might take the free trial, but I won't pay until I see my staff use it through a full evening rush without calling me.",
+  "objection": "My staff are not tech-savvy. KOTs, QR ordering, stock, attendance - they will mess it up during the rush and I will end up doing the billing myself. Plus the price jumps from 5,999 to 9,999 after the first year.",
+  "would_change_my_mind": "If the ₹5,999 price was locked for 2-3 years and their team trained my staff in person, so I saw them billing smoothly during a real evening rush in the trial.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 7000,
+  "price_too_expensive": 10000
+}

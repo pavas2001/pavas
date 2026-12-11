@@ -1,0 +1,13 @@
+{
+  "id": "P007",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "I am opening a second outlet, so this is not ₹5,999, it is ₹12,000 now and ₹20,000 every year after for two places, just for billing. Most of my orders already come through Swiggy and Zomato, so I will try the free trial maybe, but I am not paying that for a company from Kerala I have never heard of.",
+  "objection": "The price jumps to ₹9,999 after one year and I have to pay it again for the second outlet. Once my menu, stock and staff are inside their system I am stuck paying whatever they ask.",
+  "would_change_my_mind": "One price for both outlets, around ₹8,000 a year, with the renewal fixed in writing so it does not go up after the first year.",
+  "price_too_cheap": 1500,
+  "price_cheap": 3000,
+  "price_expensive": 6000,
+  "price_too_expensive": 10000
+}

@@ -1,0 +1,13 @@
+{
+  "id": "P001",
+  "buys": true,
+  "purchases_first_month": 1,
+  "reason_code": "convenience",
+  "reason": "I'd run the 14-day trial for sure, and if QR ordering with UPI, the kitchen screen and Swiggy/Zomato in one place actually work during a busy weekend, ₹5,999 with them setting up my menu and printers is worth it for one year. My staff keep changing, so a simple system with logins that a new boy can learn in a day matters more to me than the price.",
+  "objection": "₹9,999 every year after the first is too much for billing software, and I don't know this small Kerala startup — if their WhatsApp support goes slow on a Saturday night when billing is stuck, I'm the one losing money.",
+  "would_change_my_mind": "If during the trial the offline billing failed or support took hours to reply, I'd drop it; if they locked the renewal at ₹5,999 I'd sign without thinking.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 8000,
+  "price_too_expensive": 12000
+}

@@ -1,0 +1,13 @@
+{
+  "id": "P002",
+  "buys": true,
+  "purchases_first_month": 1,
+  "reason_code": "price",
+  "reason": "QR ordering with UPI, Swiggy/Zomato in one screen and GST reports my accountant can just take, for ₹5,999 with setup done for me, is cheaper than what the big POS names charge. I'd run the 14-day trial through a couple of weekend rushes, and if it holds up I'd pay.",
+  "objection": "They say it keeps billing when the internet drops, but I need to see it myself. If the Wi-Fi dies on a Saturday rush and KOTs stop printing or orders don't sync back properly, I lose money and my GST numbers get messed up. A small Kerala startup also has to prove the WhatsApp support actually answers at 9 pm.",
+  "would_change_my_mind": "If during the trial billing or KOT printing failed even once when the internet was down, or support took hours to reply, I would not pay.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 12000,
+  "price_too_expensive": 20000
+}

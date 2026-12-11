@@ -1,0 +1,13 @@
+{
+  "id": "P018",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Nobody in my owners' WhatsApp group has used this Pixberry, and I don't switch the system my billing and Swiggy/Zomato orders run on because of an ad. Money is tight too, so ₹6,000 now and ₹10,000 later is a real decision for me.",
+  "objection": "Who can see my sales data? An unknown startup with an AI assistant reading my sales, and nothing here tells me where the data is kept or whether it gets shared.",
+  "would_change_my_mind": "Another café or restaurant owner I know telling me they've used it for a few months, their data is safe and the support actually picks up.",
+  "price_too_cheap": 1000,
+  "price_cheap": 3000,
+  "price_expensive": 6000,
+  "price_too_expensive": 10000
+}

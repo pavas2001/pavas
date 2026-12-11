@@ -1,0 +1,13 @@
+{
+  "id": "P015",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "My billing machine and Excel already work and I have never paid for software. Six thousand the first year and ten thousand every year after that is real money from a small family restaurant, and most of these features I would not use.",
+  "objection": "After the first year it jumps to ₹9,999 every year, forever. With my staff changing all the time, who is going to learn and run all this, and what happens if this small startup shuts down?",
+  "would_change_my_mind": "A simple billing-and-GST plan for around ₹2,000 a year with no price jump after the first year, recommended by another restaurant owner I know.",
+  "price_too_cheap": 500,
+  "price_cheap": 1500,
+  "price_expensive": 3500,
+  "price_too_expensive": 6000
+}

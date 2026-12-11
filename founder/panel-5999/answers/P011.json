@@ -1,0 +1,13 @@
+{
+  "id": "P011",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "My kitchen runs on Petpooja and the Swiggy/Zomato orders come through fine, so I'm not switching my billing to a small Kerala startup nobody in my WhatsApp groups uses. If billing or aggregator sync breaks during dinner rush, I lose orders and ratings.",
+  "objection": "Pixberry is small. Will they still be around in two years, and will someone actually pick up the phone at 9pm on a Saturday when the Zomato integration stops?",
+  "would_change_my_mind": "Two or three owners from my local groups running it on Swiggy/Zomato for a few months without problems, plus help moving my menu and data off Petpooja for free.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 14000
+}

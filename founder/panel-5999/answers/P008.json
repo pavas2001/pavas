@@ -1,0 +1,13 @@
+{
+  "id": "P008",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "I have never paid for software and my billing machine plus Excel is doing the job for now. The café is less than a year old, every rupee is going into rent and stock, and I am not paying ₹5,999 and then ₹9,999 a year on a promise from a startup I have never heard of.",
+  "objection": "Most of my orders come from Swiggy and Zomato. If those orders do not come straight into the bill and print on my old thermal printer without my staff typing them again, this is just one more screen to manage, and next year the price jumps to ₹9,999.",
+  "would_change_my_mind": "If in the free trial their team comes and sets it up, and I see Swiggy and Zomato orders landing automatically and printing KOTs on my existing printer for two busy weekends, I would think about paying.",
+  "price_too_cheap": 1000,
+  "price_cheap": 2500,
+  "price_expensive": 5000,
+  "price_too_expensive": 8000
+}

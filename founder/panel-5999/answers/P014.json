@@ -1,0 +1,13 @@
+{
+  "id": "P014",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "Petpooja already runs my counter and my Swiggy/Zomato orders without trouble, and saving a few thousand rupees is not worth the risk of orders getting stuck during a dinner rush while I switch. My billing is my business, I won't gamble with it to try a new name.",
+  "objection": "Pixberry is a small Kerala startup I have never heard of. If they shut down or their support stops picking up the phone in a year, my billing, stock and reports are stuck and I have to migrate all over again.",
+  "would_change_my_mind": "Two or three owners from my WhatsApp groups, running cloud kitchens like mine, telling me they have used it for a year with no aggregator order problems and that support actually answers fast.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 10000,
+  "price_too_expensive": 15000
+}

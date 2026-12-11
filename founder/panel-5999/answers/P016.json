@@ -1,0 +1,13 @@
+{
+  "id": "P016",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "My billing machine and Excel sheet work fine, and most of my orders already come through Swiggy and Zomato on their own tablets. I've never paid for software, and I'm not going to start paying every year in a normal week just because the setup is free.",
+  "objection": "Even if they set up the menu, printers and QR codes for me, my staff and I have to learn a new system in the middle of service, and if it hangs during a rush I lose orders. After that it's ₹9,999 every year for something I've managed without.",
+  "would_change_my_mind": "A café owner I know nearby running it smoothly, with Swiggy/Zomato orders coming into one screen, so I could see it actually saves me time before I touch my own counter.",
+  "price_too_cheap": 1000,
+  "price_cheap": 3000,
+  "price_expensive": 6000,
+  "price_too_expensive": 10000
+}

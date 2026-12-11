@@ -1,0 +1,13 @@
+{
+  "id": "P012",
+  "buys": true,
+  "purchases_first_month": 1,
+  "reason_code": "need",
+  "reason": "I'm opening a second outlet and need billing, stock and staff logins I can check from my phone, plus GST reports my accountant can use. ₹5,999 with free setup costs less than what the big names charge, so I'd do the 14-day trial and pay if it handles the Swiggy/Zomato orders and my printer properly.",
+  "objection": "It doesn't clearly say it handles two outlets under one login with separate stock. It's also a small Kerala startup, so I worry whether support will still answer on a busy Saturday night when billing hangs, and whether they'll still be around in two years.",
+  "would_change_my_mind": "If in the trial it can't show both outlets' sales and stock on my phone, or Swiggy/Zomato orders don't come into the POS by themselves, I won't pay.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 10000,
+  "price_too_expensive": 15000
+}

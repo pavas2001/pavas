@@ -1,0 +1,13 @@
+{
+  "id": "P019",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "Most of my orders already come through Swiggy and Zomato and they take their cut, so paying ₹5,999 and then ₹9,999 every year just for billing feels like too much for a small family place like mine. Nobody in my owners' group has told me about Pixberry either, so I won't move on an ad.",
+  "objection": "The first year looks cheap but then it jumps to ₹9,999 a year, and once my menu and khata are inside it I am stuck paying whatever they ask.",
+  "would_change_my_mind": "If two or three restaurant owners I know say they use it and it really saves them time on Swiggy/Zomato orders, and the renewal stays around ₹5,000.",
+  "price_too_cheap": 1000,
+  "price_cheap": 2500,
+  "price_expensive": 5000,
+  "price_too_expensive": 8000
+}
