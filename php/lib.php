@@ -30,6 +30,8 @@ const PB_DEFAULTS = [
     'gst' => 5, 'gst_mode' => 'exclusive', 'gst_on' => true, 'late_min' => 15, 'currency' => '₹',
     'upi_id' => '', 'address' => '', 'phone' => '', 'gstin' => '', 'bill_footer' => 'Thank you! Visit again 💜',
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'license_pub' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
+    // café printers every staff device can use: the print station's printers, shared by the admin (null = each device prints on its own)
+    'print_shared' => null, 'station_seen' => 0,
     'inv_prefix' => 'INV', 'fy_start' => 4,   // invoice numbers run in a financial year (April–March in India): INV/26-27/00001
     'disc_limits' => ['cashier' => 10, 'waiter' => 0],
     'owner_wa' => '',   // owner's WhatsApp number for the daily summary
@@ -45,7 +47,7 @@ const PB_DEFAULTS = [
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true, 'online_orders' => true, 'khata' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
 const PB_PRODUCT = 'PIXBN Plus';   // product name shown on screens
-const PB_VERSION = '4.8.1';  // shown in the back office sidebar
+const PB_VERSION = '4.8.2';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'index.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -175,7 +177,7 @@ function save_settings(array $patch): void {
     $st = db()->prepare('INSERT INTO pb_settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)');
     foreach ($patch as $k => $v) if (array_key_exists($k, PB_DEFAULTS)) $st->execute([$k, json_encode($v, JSON_UNESCAPED_UNICODE)]);
     // a real settings change: stamp it so every open screen reloads its settings within seconds (busy counters are not changes)
-    if (array_diff(array_keys($patch), ['hub_seen', 'print_seen', 'cfg_v', 'menu_v', 'schema_v', 'license_ended', 'trial_start']))
+    if (array_diff(array_keys($patch), ['hub_seen', 'print_seen', 'station_seen', 'cfg_v', 'menu_v', 'schema_v', 'license_ended', 'trial_start']))
         $st->execute(['cfg_v', json_encode((int)round(microtime(true) * 1000))]);
 }
 /** The menu changed (dish, price, stock, sold out): every POS screen refreshes its dishes. */
@@ -662,4 +664,12 @@ function ai_call(array $messages, int $maxTokens = 1800): string {
     $text = trim(preg_replace('/^.*?<\/think>/s', '', preg_replace('/<think>.*?<\/think>/s', '', $text)));   // hide the model's private reasoning
     if ($text === '') fail(($d['choices'][0]['finish_reason'] ?? '') === 'length' ? 'The AI ran out of room before answering. Ask a shorter question.' : 'The AI gave an empty answer. Try asking again.', 502);
     return $text;
+}
+
+/** The café printers as a staff device sees them: only an admin's device learns the station's id (it is how the station proves itself). */
+function shared_printers(array $u): ?array {
+    $sh = settings()['print_shared'];
+    if (!is_array($sh) || empty($sh['station'])) return null;
+    if (!in_array('setup', PB_ROLES[$u['role']] ?? [], true)) unset($sh['station']);
+    return $sh;
 }

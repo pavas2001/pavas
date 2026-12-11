@@ -354,7 +354,7 @@ case 'print_done':   // agent: report a job printed / failed
     q("UPDATE pb_print_jobs SET status = 'pending' WHERE status = 'sending' AND picked_at < ?", [$now - 60]);       // agent died mid-job: try again
     q('DELETE FROM pb_print_jobs WHERE created_at < ?', [$now - 86400]);
     $max = max(1, min(5, (int)($_GET['max'] ?? 5)));   // small agents (ESP8266 hub) take one ticket at a time
-    $jobs = q("SELECT id, printer, label, data FROM pb_print_jobs WHERE status = 'pending' ORDER BY id LIMIT $max")->fetchAll();
+    $jobs = q("SELECT id, printer, label, data FROM pb_print_jobs WHERE status = 'pending' AND printer NOT LIKE 'station:%' ORDER BY id LIMIT $max")->fetchAll();
     foreach ($jobs as $j) q("UPDATE pb_print_jobs SET status = 'sending', picked_at = ? WHERE id = ?", [$now, $j['id']]);
     out(['jobs' => array_map(fn($j) => ['id' => (int)$j['id'], 'printer' => $j['printer'], 'label' => $j['label'], 'data' => $j['data']], $jobs), 'poll' => 2]);
 
@@ -371,12 +371,68 @@ case 'print_job':   // staff device: queue a ticket for a Wi-Fi printer
     q('INSERT INTO pb_print_jobs (printer, label, data, created_at) VALUES (?, ?, ?, ?)', [$pr, mb_substr(trim((string)($b['label'] ?? '')), 0, 60), $data, time()]);
     out(['id' => (int)db()->lastInsertId()]);
 
+// ---- café print station: a counter PC / tablet with the printers plugged in prints tickets sent from every staff device ----
+case 'station_job':   // any staff device: send a bill / KOT to the café's print station
+    require_staff('kitchen');
+    if ($method !== 'POST') fail('POST only', 405);
+    $sh = settings()['print_shared'];
+    if (!is_array($sh) || empty($sh['station'])) fail('No café print station is set up. Ask the admin to open Printer setup on the counter computer.');
+    $role = (string)($b['role'] ?? '');
+    if (!preg_match('/^(bill|kot|x\d{1,2})$/', $role)) fail('Unknown printer.');
+    $job = json_encode(['t' => $role === 'bill' ? 'bill' : 'kot', 'role' => $role, 'o' => $b['order'] ?? null, 'k' => isset($b['kot']) && $b['kot'] !== null ? (int)$b['kot'] : null,
+        'drawer' => !empty($b['drawer']), 'from' => staff()['name'] ?? ''], JSON_UNESCAPED_UNICODE);
+    if (!is_array($b['order'] ?? null) || strlen($job) > 200000) fail('Nothing to print.');
+    q('INSERT INTO pb_print_jobs (printer, label, data, created_at) VALUES (?, ?, ?, ?)', ['station:' . $role, mb_substr(trim((string)($b['label'] ?? '')), 0, 60), $job, time()]);
+    out(['id' => (int)db()->lastInsertId()]);
+
+case 'station_jobs':   // the print station: collect tickets waiting for it (and say it is alive)
+case 'station_done':
+    require_staff('kitchen');
+    if ($method !== 'POST') fail('POST only', 405);
+    $sh = settings()['print_shared'];
+    if (!is_array($sh) || empty($sh['station']) || !hash_equals((string)$sh['station'], (string)($b['station'] ?? ''))) fail('This device is not the café print station.', 409);
+    $now = time();
+    if ($a === 'station_done') {
+        $good = !empty($b['ok']);
+        q("UPDATE pb_print_jobs SET status = ?, error = ?, done_at = ? WHERE id = ? AND status = 'sending' AND printer LIKE 'station:%'", [$good ? 'done' : 'failed', $good ? '' : mb_substr((string)($b['error'] ?? 'Printer did not answer'), 0, 160), $now, (int)($b['id'] ?? 0)]);
+        out(['ok' => true]);
+    }
+    save_settings(['station_seen' => $now]);
+    q("UPDATE pb_print_jobs SET status = 'expired' WHERE status = 'pending' AND printer LIKE 'station:%' AND created_at < ?", [$now - 600]);
+    q("UPDATE pb_print_jobs SET status = 'pending' WHERE status = 'sending' AND printer LIKE 'station:%' AND picked_at < ?", [$now - 90]);
+    $jobs = q("SELECT id, printer, data FROM pb_print_jobs WHERE status = 'pending' AND printer LIKE 'station:%' ORDER BY id LIMIT 5")->fetchAll();
+    foreach ($jobs as $j) q("UPDATE pb_print_jobs SET status = 'sending', picked_at = ? WHERE id = ?", [$now, $j['id']]);
+    out(['jobs' => array_map(fn($j) => ['id' => (int)$j['id']] + (json_decode($j['data'], true) ?: []), $jobs)]);
+
+case 'print_shared_save':   // admin: share this device's printers with every staff device (or stop sharing)
+    require_staff('setup');
+    if ($method !== 'POST') fail('POST only', 405);
+    if (empty($b['on'])) { save_settings(['print_shared' => null]); audit('Café printers', 'Stopped sharing printers'); out(['print_shared' => null]); }
+    $clean = function ($c, bool $kot) {
+        $c = is_array($c) ? $c : [];
+        $mode = in_array($c['mode'] ?? '', ['browser', 'usb', 'wifi', 'serial'], true) ? $c['mode'] : 'browser';
+        $ip = trim((string)($c['ip'] ?? ''));
+        if ($mode === 'wifi' && !preg_match('/^(10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d{1,5})?$/', $ip)) fail('Enter the Wi-Fi printer\'s local address (e.g. 192.168.1.50:9100) before sharing.');
+        return ['mode' => $mode, 'ip' => $mode === 'wifi' ? $ip : '', 'cols' => in_array((int)($c['cols'] ?? 48), [32, 42, 48], true) ? (int)$c['cols'] : 48, 'cut' => !empty($c['cut']),
+            'copies' => max(1, min(3, (int)($c['copies'] ?? 1))), 'rupee' => in_array($c['rupee'] ?? 'Rs.', ['Rs.', 'Rs', 'INR', ''], true) ? $c['rupee'] : 'Rs.']
+            + ($kot ? ['big' => !empty($c['big'])] : ['drawer' => !empty($c['drawer']), 'qr' => !empty($c['qr'])]);
+    };
+    $extra = [];
+    foreach (array_slice(is_array($b['extra'] ?? null) ? $b['extra'] : [], 0, 8) as $e)
+        $extra[] = ['name' => mb_substr(trim((string)($e['name'] ?? 'KOT printer')), 0, 30) ?: 'KOT printer', 'cats' => array_values(array_slice(array_map(fn($x) => mb_substr((string)$x, 0, 40), is_array($e['cats'] ?? null) ? $e['cats'] : []), 0, 40))] + $clean($e, true);
+    $prev = settings()['print_shared'];
+    $station = !empty($b['keep_station']) && is_array($prev) && !empty($prev['station']) ? $prev['station'] : bin2hex(random_bytes(8));
+    $sh = ['station' => $station, 'station_name' => mb_substr(trim((string)($b['station_name'] ?? '')), 0, 40) ?: 'Counter', 'bill' => $clean($b['bill'] ?? null, false), 'kot' => $clean($b['kot'] ?? null, true), 'extra' => $extra, 'at' => time()];
+    save_settings(['print_shared' => $sh]);
+    audit('Café printers', 'Shared the printers of ' . $sh['station_name'] . ' with all staff devices');
+    out(['print_shared' => $sh]);
+
 case 'print_status':
     require_staff('kitchen');
     $ids = array_slice(array_map('intval', array_filter(explode(',', (string)($_GET['ids'] ?? '')))), 0, 20);
     $st = settings(); $now = time();
     $rows = $ids ? q('SELECT id, status, error FROM pb_print_jobs WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', $ids)->fetchAll() : [];
-    out(['agent_seen' => $st['print_seen'] ? $now - (int)$st['print_seen'] : null, 'has_key' => $st['print_key'] !== '' || $st['hub_key'] !== '',
+    out(['agent_seen' => $st['print_seen'] ? $now - (int)$st['print_seen'] : null, 'station_seen' => $st['station_seen'] ? $now - (int)$st['station_seen'] : null, 'has_key' => $st['print_key'] !== '' || $st['hub_key'] !== '',
          'jobs' => array_map(fn($r) => ['id' => (int)$r['id'], 'status' => $r['status'], 'error' => $r['error']], $rows),
          'recent' => array_map(fn($r) => ['label' => $r['label'], 'printer' => $r['printer'], 'status' => $r['status'], 'error' => $r['error'], 'ago' => $now - (int)$r['created_at']],
              q('SELECT label, printer, status, error, created_at FROM pb_print_jobs ORDER BY id DESC LIMIT 8')->fetchAll())]);
@@ -452,7 +508,7 @@ case 'me':
     $s = settings();
     out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(), 'disc_limit' => disc_limit($u['role']), 'fy' => fy_label(), 'aggregators' => aggregators(),
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'), 'parcel' => parcel_cfg(), 'quick' => can_quick($u), 'quick_cfg' => quick_cfg(),
-         'license' => license_state(), 'ui' => ui_public(), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
+         'license' => license_state(), 'ui' => ui_public(), 'print_shared' => shared_printers($u), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
 
 // ================= Subscription =================

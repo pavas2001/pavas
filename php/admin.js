@@ -207,7 +207,7 @@
     if (ME.license?.locked) { window.pbBootDone && window.pbBootDone(); return showLicense(); }
     const land = LAND[ME.user.role];   // opening the app: straight to this login's own screen
     if (land) { if (ME.user.role === 'waiter') Object.assign(posState, { kind: 'dine_in', order: null }); history.replaceState(null, '', '#' + homeView()); }
-    licBanner(); applyMode(); renderNav(); route(); dropOldDay(); watchOrders(); navAuto(); window.pbBootDone && window.pbBootDone(); syncOffline(); setInterval(syncOffline, 20000);
+    licBanner(); applyMode(); renderNav(); route(); dropOldDay(); watchOrders(); navAuto(); window.pbBootDone && window.pbBootDone(); syncOffline(); setInterval(syncOffline, 20000); if (!window.__pbStation) window.__pbStation = setInterval(stationTick, 2500);
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
@@ -540,7 +540,12 @@
     extra: [],   // more KOT printers, each for some menu categories (e.g. cold drinks → bar printer)
     auto: { kot: store.get('pb.autoKot', false), kot_confirm: store.get('pb.autoKot', false), kot_incoming: false, bill: false },
   };
-  const prn = () => { const v = store.get('pb.printers', {}); return { bill: { ...PRN_DEFAULT.bill, ...(v.bill || {}) }, kot: { ...PRN_DEFAULT.kot, ...(v.kot || {}) }, extra: (v.extra || []).map(e => ({ ...PRN_DEFAULT.kot, name: 'KOT printer', cats: [], ...e })), auto: { ...PRN_DEFAULT.auto, ...(v.auto || {}) } }; };
+  // café printers shared by the admin: one device (the print station) prints for every staff phone / tablet / PC
+  const isStation = () => { const sh = ME && ME.print_shared, sid = store.get('pb.station', ''); return !!(sh && sid && (!sh.station || sh.station === sid)); };
+  const prn = () => { const v = store.get('pb.printers', {}), r = { bill: { ...PRN_DEFAULT.bill, ...(v.bill || {}) }, kot: { ...PRN_DEFAULT.kot, ...(v.kot || {}) }, extra: (v.extra || []).map(e => ({ ...PRN_DEFAULT.kot, name: 'KOT printer', cats: [], ...e })), auto: { ...PRN_DEFAULT.auto, ...(v.auto || {}) } };
+    const sh = ME && ME.print_shared, st = isStation();
+    for (const k of ['bill', 'kot']) { if (sh && !st && !(v[k] && v[k].mode)) r[k].mode = 'shared'; if (r[k].mode === 'shared' && (!sh || st)) r[k].mode = 'browser'; }
+    return r; };
   const prnSave = v => store.set('pb.printers', v);
   const ESC = {
     init: [0x1b, 0x40], left: [0x1b, 0x61, 0], center: [0x1b, 0x61, 1], right: [0x1b, 0x61, 2], bold: on => [0x1b, 0x45, on ? 1 : 0], invert: on => [0x1d, 0x42, on ? 1 : 0],
@@ -671,9 +676,34 @@
     throw new Error('The Wi-Fi printer is slow to answer. The ticket is still queued.');
   }
   async function sendTo(c, bytes, label = '') { if (c.mode === 'usb') return sendUsb(cdev(c), bytes); if (c.mode === 'serial') return sendSerial(cdev(c), c.baud, bytes); if (c.mode === 'wifi') return sendWifi(c, bytes, label); }
+  // send a ticket to the café printer: Wi-Fi printers straight away, USB / browser printers through the print station
+  const stationName = () => (ME.print_shared && ME.print_shared.station_name) || 'the counter';
+  async function pollJob(id, station) {
+    for (let i = 0; i < 15; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      let st; try { st = await api('print_status', null, { query: '&ids=' + id }); } catch (e) { if (e.stale) continue; throw e; }
+      const j = st.jobs[0];
+      if (j?.status === 'done') return;
+      if (j?.status === 'failed') throw new Error(`Printer at ${stationName()}: ${j.error || 'did not print'}`);
+      if (i === 4 && station && (st.station_seen === null || st.station_seen > 20)) throw new Error(`The print station (${stationName()}) is off. Open PIXBN on it: the ticket prints when it comes back within 10 minutes.`);
+    }
+    throw new Error(`The print station (${stationName()}) is slow to answer. The ticket is still queued.`);
+  }
+  async function sendShared(role, o, kotNo, label, paid) {
+    const sh = ME.print_shared; if (!sh) throw new Error('The admin has stopped sharing the café printers. Choose a printer in Printer setup.');
+    const c = role === 'bill' ? sh.bill : role === 'kot' ? sh.kot : sh.extra[Number(role.slice(1))] || sh.kot;
+    if (c.mode === 'wifi') return sendWifi(c, role === 'bill' ? finish(escBill(o, c), c, c.drawer && paid) : finish(escKot(o, kotNo, c), c, false), label);
+    const { id } = await api('station_job', { role, order: o, kot: kotNo || null, label, drawer: !!paid });
+    return pollJob(id, true);
+  }
   async function printBill(o, { auto } = {}) {
     const c = prn().bill;
     if (c.mode === 'browser') return printHtml(billHtml(o));
+    if (c.mode === 'shared') {
+      try { await sendShared('bill', o, null, `Bill #${o.number}`, o.paid); if (!auto) toast(`Bill printed at ${stationName()}`, 'ok'); }
+      catch (e) { toast(e.message, 'bad'); if (!auto) printHtml(billHtml(o)); }
+      return;
+    }
     try { await sendTo(c, finish(escBill(o, c), c, c.drawer && o.paid), `Bill #${o.number}`); if (!auto) toast('Bill printed', 'ok'); }
     catch (e) { toast(e.message, 'bad'); if (!auto) printHtml(billHtml(o)); }
   }
@@ -689,11 +719,17 @@
   }
   async function printKotTo(c, o, kotNo, auto, name) {
     if (c.mode === 'browser') return printHtml(kotHtml(o, kotNo));
+    if (c.mode === 'shared') {
+      try { await sendShared(c.role || 'kot', o, kotNo, `KOT ${kotNo || ''} · ${name ? name + ' · ' : ''}${o.kind === 'dine_in' ? o.table : kindLabel(o.kind)}`, false); if (!auto) toast(`KOT printed${name ? ' · ' + name : ''} at ${stationName()}`, 'ok'); }
+      catch (e) { toast((name || 'KOT') + ': ' + e.message, 'bad'); if (!auto) printHtml(kotHtml(o, kotNo)); }
+      return;
+    }
     try { await sendTo(c, finish(escKot(o, kotNo, c), c, false), `KOT ${kotNo || ''} · ${name ? name + ' · ' : ''}${o.kind === 'dine_in' ? o.table : kindLabel(o.kind)}`); if (!auto) toast(`KOT printed${name ? ' · ' + name : ''}`, 'ok'); }
     catch (e) { toast((name || 'KOT') + ' printer: ' + e.message, 'bad'); if (!auto) printHtml(kotHtml(o, kotNo)); }
   }
   async function printKot(o, kotNo, { auto } = {}) {
-    const jobs = await kotJobs(o, kotNo, prn());
+    const P = prn(), sh = ME.print_shared;
+    const jobs = await kotJobs(o, kotNo, P.kot.mode === 'shared' && sh ? { kot: { mode: 'shared', role: 'kot' }, extra: sh.extra.map((e, i) => ({ ...e, mode: 'shared', role: 'x' + i })) } : P);
     for (let i = 0; i < jobs.length; i++) { const [c, part, name] = jobs[i]; if (i && c.mode === 'browser') await new Promise(res => setTimeout(res, 1500)); await printKotTo(c, part, kotNo, auto, name); }
   }
   // items taken off a bill after the KOT went: tell each kitchen printer that had them (same split by section as the KOT)
@@ -702,6 +738,28 @@
     const P = prn();
     if (!(P.auto.kot || P.kot.mode !== 'browser' || P.extra.some(e => e.mode !== 'browser'))) { toast('Kitchen screen shows the cancellation', 'ok'); return; }
     printKot({ ...o, items: voided.map(l => ({ ...l, kot: 0 })), void: true, voidAll: all }, 0, { auto: true });
+  }
+  // the print station: print the tickets other staff devices send, on this device's own printers
+  async function stationPrint(j) {
+    const P = prn(), o = j.o, label = j.t === 'bill' ? `Bill #${o.number}` : `KOT ${j.k || ''}`;
+    if (j.t === 'bill') { const c = P.bill; if (c.mode === 'browser') return printHtml(billHtml(o)); return sendTo(c, finish(escBill(o, c), c, c.drawer && j.drawer), label); }
+    const c = j.role === 'kot' ? P.kot : P.extra[Number(j.role.slice(1))] || P.kot;
+    if (c.mode === 'browser') return printHtml(kotHtml(o, j.k));
+    return sendTo(c, finish(escKot(o, j.k, c), c, false), label);
+  }
+  let stationBusy = false;
+  async function stationTick() {
+    const sid = store.get('pb.station', ''); if (!sid || !ME || !ME.print_shared || stationBusy) return;
+    stationBusy = true;
+    try {
+      const { jobs } = await api('station_jobs', { station: sid });
+      for (let i = 0; i < jobs.length; i++) { const j = jobs[i]; let ok = true, error = '';
+        if (i) await new Promise(r => setTimeout(r, 1500));   // the print dialog needs a moment between tickets
+        try { await stationPrint(j); } catch (e) { ok = false; error = e.message; toast('Print station: ' + e.message, 'bad'); }
+        if (ok && j.from) toast(`Printed for ${j.from}`, 'ok');
+        await api('station_done', { station: sid, id: j.id, ok, error }).catch(() => {}); }
+    } catch (e) { if (e.status === 409) { store.set('pb.station', ''); toast('This device is no longer the café print station.', 'bad'); } }
+    finally { stationBusy = false; }
   }
   // kitchen computer: print each new KOT that arrives on its screen once (remembered across reloads)
   const kotDone = () => new Set(store.get('pb.kotPrinted', []));
@@ -2385,7 +2443,8 @@
 
   // =========================================================== PRINTER SETUP (this device)
   function printers() {
-    const v = prn(), canUsb = !!navigator.usb || appUsb(), canSerial = !!navigator.serial;
+    const v = prn(), canUsb = !!navigator.usb || appUsb(), canSerial = !!navigator.serial, admin = ME.areas.includes('setup');
+    let canShare = !!ME.print_shared && !isStation();
     const sample = { number: 128, created_at: new Date().toISOString(), kind: 'dine_in', table: 'T4', customer: 'Test print', phone: '', paid: false, kot: 1, discount: 0, note: 'Printer test',
       items: [{ name: 'Cappuccino', qty: 2, price: 160, kot: 1, note: 'less sugar' }, { name: 'Paneer tikka wrap', qty: 1, price: 199, kot: 1 }], payments: [] };
     { const c = calcLines(sample.items, 0); Object.assign(sample, { sub: c.sub, tax: c.tax, total: c.total, gst_info: c.by }); }
@@ -2397,8 +2456,8 @@
       return `<div class="card" data-pk="${kind}"><div class="card-h"><h2>${title}</h2><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-ptest="${kind}">${icon('print')} Print test</button>${x ? '<button class="btn sm danger" data-pxdel="1">Remove</button>' : ''}</span></div>
         ${x ? `<label>Section name<input data-pf="name" maxlength="30" value="${esc(c.name)}" placeholder="e.g. Bar, Cold drinks, Hot drinks"></label>
           <div><div class="hint" style="margin-bottom:6px">Menu categories printed here</div><div class="row" style="gap:6px">${CATS.map(ct => `<label class="chipck"><input type="checkbox" data-pcat="${esc(ct)}" ${(c.cats || []).includes(ct) ? 'checked' : ''}> ${esc(ct)}</label>`).join('') || '<span class="faint">Add dishes with categories in Menu first.</span>'}</div></div>` : ''}
-        <div class="seg" role="group" aria-label="How to print">${[['browser', 'Browser print'], ['usb', 'USB direct'], ['wifi', 'Network (LAN / Wi-Fi)'], ['serial', 'USB serial']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        ${c.mode === 'browser' ? `<p class="hint" style="margin:0">Uses the computer's print dialog with the installed printer driver. The bill layout comes from Customize. Works on every browser and printer.</p>` : `
+        <div class="seg" role="group" aria-label="How to print">${[...(canShare && !x ? [['shared', 'Café printer']] : []), ['browser', 'Browser print'], ['usb', 'USB direct'], ['wifi', 'Network (LAN / Wi-Fi)'], ['serial', 'USB serial']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        ${c.mode === 'shared' ? `<p class="hint" style="margin:0">Prints on the café's ${kind === 'bill' ? 'bill' : 'kitchen'} printer${ME.print_shared[kind].mode === 'wifi' ? ' (Wi-Fi)' : ` connected to <b>${esc(stationName())}</b>. Keep PIXBN open on ${esc(stationName())}`}. Nothing to set up on this device.${kind === 'kot' && ME.print_shared.extra.length ? ` Items for ${ME.print_shared.extra.map(e => esc(e.name)).join(', ')} go to their own printers.` : ''}</p>` : c.mode === 'browser' ? `<p class="hint" style="margin:0">Uses the computer's print dialog with the installed printer driver. The bill layout comes from Customize. Works on every browser and printer.</p>` : `
           ${c.mode === 'wifi' ? `<label>Printer's network address<input data-pf="ip" value="${esc(c.ip || '')}" placeholder="192.168.1.50:9100" inputmode="decimal" autocomplete="off"></label>
             <p class="hint" style="margin:0">Hold the printer's FEED button while switching it on to print its self-test page: it shows the IP address. Port is usually 9100. Works for printers on a LAN cable or Wi-Fi. ${window.PixberryApp && window.PixberryApp.netPrint ? '<b>In this Android app, tickets go straight to the printer: no print agent needed.</b>' : 'From a browser, a print agent in the café sends the tickets (see below). In the PIXBN Android app, no agent is needed.'}</p>`
           : (c.mode === 'usb' ? canUsb : canSerial) ? `<div class="row"><span class="grow"><b>${cdev(c) ? esc(devName(c.dev)) : 'No printer chosen'}</b>${cdev(c) ? (devs.some(d => devKey(d) === devKey(c.dev)) ? ' <span class="chip ok">Allowed</span>' : ' <span class="chip alert">Not plugged in / not allowed</span>') : ''}</span>
@@ -2412,10 +2471,20 @@
             <label class="check"><input type="checkbox" data-pc2="qr" ${c.qr ? 'checked' : ''}> Print the UPI pay QR on unpaid bills</label>` : `<label class="check"><input type="checkbox" data-pc2="big" ${c.big ? 'checked' : ''}> Big item text (easy to read in the kitchen)</label>`}`}
       </div>`; };
     const draw = () => {
+      canShare = !!ME.print_shared && !isStation();
+      const sh = ME.print_shared, here = isStation();
       $('#view').innerHTML = `<div class="grid"><p class="banner info">These settings are saved on <b>this computer or tablet only</b>, so each counter and the kitchen can use its own printer.</p>
+        <div class="card" id="shareCard"><div class="card-h"><div><h2>Café printers for all staff</h2><p class="hint" style="margin:0">Let every waiter's phone, tablet and PC print KOTs and bills on the café printers, without setting up a printer on each device.</p></div>${sh ? '<span class="chip" id="stSt">Checking…</span>' : ''}</div>
+          ${!sh ? (admin ? `<p class="hint" style="margin:0">Set up the printers on this counter computer first (below) and press <b>Print test</b>. Then share them: all staff devices print here. Keep PIXBN open on this computer during service.</p>
+              <div class="row"><label class="grow">Name of this device<input id="stName" maxlength="40" placeholder="e.g. Counter PC" value="Counter PC"></label><button class="btn violet" id="shOn">${icon('print')} Share this device's printers with all staff</button></div>`
+            : '<p class="hint" style="margin:0">Not set up yet. Ask the admin to share the counter printers from Printer setup on the counter computer.</p>')
+          : here ? `<p class="banner ok" style="margin:0"><b>This device is the café print station (${esc(sh.station_name)}).</b> Tickets from all staff devices print on the printers set below. Keep PIXBN open here (any screen).</p>
+              ${admin ? `<div class="row"><button class="btn violet" id="shUpd">Share my printer changes</button><button class="btn danger" id="shOff">Stop sharing</button></div><p class="hint" style="margin:0">After changing a printer below, press <b>Share my printer changes</b> so other devices know about new Wi-Fi addresses or food sections.</p>` : ''}`
+          : `<p class="hint" style="margin:0">The café printers are on <b>${esc(sh.station_name)}</b>. Choose <b>Café printer</b> for the bill and KOT below to print there from this device.</p>
+              ${admin ? `<div class="row"><button class="btn" id="shMove">Make this device the print station</button><button class="btn danger" id="shOff">Stop sharing</button></div>` : ''}`}</div>
         <div class="g2">${box('bill')}${box('kot')}</div>
-        <div class="card"><div class="card-h"><div><h2>More KOT printers by food section</h2><p class="hint" style="margin:0">e.g. food to the kitchen printer, cold drinks to printer B, hot drinks to printer C. Each section gets only its own items; everything else goes to the main KOT printer.</p></div><button class="btn violet" id="pxadd">${icon('plus')} Add KOT printer</button></div></div>
-        ${v.extra.length ? `<div class="g2">${v.extra.map((_, i) => box('x' + i)).join('')}</div>` : ''}
+        ${v.kot.mode === 'shared' ? '' : `<div class="card"><div class="card-h"><div><h2>More KOT printers by food section</h2><p class="hint" style="margin:0">e.g. food to the kitchen printer, cold drinks to printer B, hot drinks to printer C. Each section gets only its own items; everything else goes to the main KOT printer.</p></div><button class="btn violet" id="pxadd">${icon('plus')} Add KOT printer</button></div></div>
+        ${v.extra.length ? `<div class="g2">${v.extra.map((_, i) => box('x' + i)).join('')}</div>` : ''}`}
         <div class="card"><h2>Automatic printing on this device</h2>
           <label class="check"><input type="checkbox" data-pa="kot" ${v.auto.kot ? 'checked' : ''}> Print the KOT when staff send items to the kitchen from POS here</label>
           <label class="check"><input type="checkbox" data-pa="kot_confirm" ${v.auto.kot_confirm ? 'checked' : ''}> Print the KOT when a QR order is confirmed here</label>
@@ -2436,12 +2505,21 @@
           <div><b>Wi-Fi printer:</b> works from any phone, tablet or PC. A browser can't reach a network printer by itself, so one small helper in the café sends the tickets: the <b>PIXBN hub</b> (if you use table cubes) or the free <b>Windows print bridge</b> on the counter PC. Both need your PIXBN site on normal paid hosting.</div>
           <div><b>Bluetooth printers:</b> use Browser print with the printer's driver or app.</div></div></div></div>`;
       if ($('#agentCard')) drawAgent();
+      if ($('#stSt')) drawStation();
       $('#scBaud').onchange = $('#scAsk').onchange = () => store.set('pb.scale', { ...scaleCfg(), baud: Number($('#scBaud').value), ask: $('#scAsk').value });
       $('#scConn').onclick = guard(async () => { if (await scaleConnect(true)) { $('#scSt').textContent = 'Connected'; $('#scSt').className = 'chip ok'; toast('Scale connected', 'ok'); } });
       const scLive = kg => { if (!$('#scKg')) return SCALE.subs.delete(scLive); $('#scKg').textContent = kg.toFixed(3); }; SCALE.subs.add(scLive);
     };
+    const drawStation = guard(async () => {
+      const st = await api('print_status'), el = $('#stSt'); if (!el) return;
+      const on = isStation() || (st.station_seen !== null && st.station_seen < 20);
+      el.className = 'chip ' + (on ? 'ok' : 'alert'); el.textContent = on ? 'Print station online' : 'Print station offline';
+    });
+    const share = async body => { const r = await api('print_shared_save', body); ME.print_shared = r.print_shared;
+      store.set('pb.station', r.print_shared ? r.print_shared.station : ''); return r; };
+    const shareBody = extra => ({ on: true, bill: v.bill, kot: v.kot, extra: v.extra, station_name: ($('#stName') && $('#stName').value.trim()) || (ME.print_shared && ME.print_shared.station_name) || 'Counter PC', ...extra });
     const drawAgent = guard(async () => {
-      const st = await api('print_status'), admin = ME.areas.includes('setup');
+      const st = await api('print_status');
       const key = admin ? await api('print_key') : null, el = $('#agentCard'); if (!el) return;
       const on = st.agent_seen !== null && st.agent_seen < 30;
       el.innerHTML = `<div class="card-h"><h2>Wi-Fi print agent</h2>${on ? '<span class="chip ok">Agent online</span>' : `<span class="chip alert">${st.agent_seen === null ? 'No agent yet' : 'Agent offline'}</span>`}</div>
@@ -2459,7 +2537,7 @@
       draw(); };
     const save = () => { prnSave(v); };
     refresh();
-    every(() => { if ($('#agentCard')) drawAgent(); }, 10000);
+    every(() => { if ($('#agentCard')) drawAgent(); if ($('#stSt')) drawStation(); }, 10000);
     cleanup.push(() => { $('#view').onclick = null; $('#view').onchange = null; });
     $('#view').onchange = e => {
       const box = e.target.closest('[data-pk]'), f = e.target;
@@ -2475,6 +2553,9 @@
     $('#view').onclick = guard(async e => {
       const ck = e.target.closest('[data-copykey]'); if (ck) { try { await navigator.clipboard.writeText(ck.dataset.copykey); toast('Print key copied', 'ok'); } catch { toast('Select the key and copy it'); } return; }
       if (e.target.closest('#pkNew')) { const b2 = e.target.closest('#pkNew'); if (b2.textContent.includes('New') && !kArm) { kArm = true; b2.textContent = 'Tap again: the old key stops'; return; } kArm = false; await api('print_key', {}); toast('Print key ready. Enter it in the print bridge.', 'ok'); drawAgent(); return; }
+      if (e.target.closest('#shOn') || e.target.closest('#shMove')) { await share(shareBody({})); for (const k of ['bill', 'kot']) if (v[k].mode === 'shared') v[k].mode = 'browser'; save(); toast(`Shared. All staff devices now print on ${stationName()}.`, 'ok'); draw(); return; }
+      if (e.target.closest('#shUpd')) { await share(shareBody({ keep_station: true })); toast('Printer changes shared with all staff devices', 'ok'); draw(); return; }
+      if (e.target.closest('#shOff')) { if (!confirm('Stop sharing the café printers? Staff devices go back to their own printer settings (browser print).')) return; await share({ on: false }); for (const k of ['bill', 'kot']) if (v[k].mode === 'shared') v[k].mode = 'browser'; save(); toast('Stopped sharing', 'ok'); draw(); return; }
       if (e.target.closest('#pxadd')) { v.extra.push({ ...PRN_DEFAULT.kot, name: `KOT printer ${String.fromCharCode(66 + v.extra.length)}`, cats: [] }); save(); draw(); return; }
       const box = e.target.closest('[data-pk]'); if (!box) return; const kind = box.dataset.pk, c = cfgOf(kind);
       if (e.target.closest('[data-pxdel]')) { if (!confirm(`Remove ${c.name}? Its items will print on the main KOT printer.`)) return; v.extra.splice(Number(kind.slice(1)), 1); save(); draw(); return; }
@@ -2493,7 +2574,7 @@
         } catch (err) { if (!/No device selected|No port selected|cancel/i.test(err.message)) toast(err.message, 'bad'); }
         refresh(); return;
       }
-      if (e.target.closest('[data-ptest]')) { kind === 'bill' ? await printBill(sample) : kind === 'kot' ? await printKotTo(c, sample, 1, false, '') : await printKotTo(c, { ...sample, section: c.name }, 1, false, c.name); }
+      if (e.target.closest('[data-ptest]')) { kind === 'bill' ? await printBill(sample) : kind === 'kot' ? await printKotTo(c.mode === 'shared' ? { mode: 'shared', role: 'kot' } : c, sample, 1, false, '') : await printKotTo(c, { ...sample, section: c.name }, 1, false, c.name); }
     });
   }
 
