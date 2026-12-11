@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0C0908">
+<title>PomCaff preview</title>
+<meta name="claude:search" content="A clickable preview of the PomCaff website, a dark, gold-accented deals site for cafés, resto-cafés, bakeries and hotels. Visitors browse coupons and combo offers, claim a coupon code, order from a café's QR menu with the code applied, then spin a prize wheel and join a lucky draw. Works like a food deals or restaurant coupon app, running on sample cafés.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>
+:root, :root[data-theme=light], :root[data-theme=dark] { color-scheme: dark; }
+html { scroll-padding-top: 130px; }
+.pv-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(90deg, #8A1734, #5c0f23); color: #F4ECDF; font-size: 13.5px; text-align: center; padding: 8px 16px; }
+.pv-bar b { color: #F0D9A4; }
+body > .nav { top: 46px; }
+.qr-sec { border-top: 1px solid var(--line); }
+.qr-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 26px; align-items: start; }
+.qr-pick { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.qr-pick button { flex: none; scroll-snap-align: start; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--text-2); font-weight: 600; font-size: 14px; }
+.qr-pick button.on { background: linear-gradient(180deg, var(--gold-hi), var(--gold)); color: #1A1208; border-color: transparent; }
+.qr-head { display: flex; align-items: center; gap: 14px; margin: 18px 0 6px; }
+.qr-head img { width: 64px; height: 64px; border-radius: 16px; object-fit: cover; border: 1px solid var(--line-2); }
+.qr-head h3 { font-family: var(--cond); font-weight: 600; font-size: 34px; line-height: 1; }
+.qr-head p { color: var(--muted); font-size: 14px; }
+.qr-side { position: sticky; top: 130px; display: grid; gap: 14px; }
+.qr-side .panel { display: grid; gap: 12px; }
+.qr-side h3 { font-family: var(--cond); font-weight: 600; font-size: 30px; line-height: 1; }
+.cline { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; color: var(--text-2); }
+.qr-empty { color: var(--muted); font-size: 14px; }
+.row2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+.wallet-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.wcard { border: 1px solid var(--line-2); border-radius: 18px; padding: 16px 18px; display: grid; gap: 6px; justify-items: start; background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
+.wcard h3 { font-family: var(--cond); font-weight: 600; font-size: 24px; line-height: 1.05; }
+.wcard .at { color: var(--gold); font-weight: 700; font-size: 14px; }
+.wcard .code { font-family: ui-monospace, Menlo, monospace; font-weight: 700; color: var(--gold-hi); letter-spacing: .12em; font-size: 18px; border: 1px dashed var(--gold); border-radius: 10px; padding: 5px 11px; }
+.wcard.used { opacity: .55; } .wcard.used .code { text-decoration: line-through; }
+.login-box { padding: 26px; display: grid; gap: 14px; }
+.login-box h3 { font-family: var(--cond); font-weight: 600; font-size: 34px; line-height: 1; }
+.demo-note { color: var(--muted); font-size: 13px; }
+.qr-sec .m-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+.qr-sec .m-card .row { flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .qr-wrap { grid-template-columns: minmax(0, 1fr); }
+  .qr-side { position: static; }
+  body > .nav { top: 42px; }
+  .pv-bar { font-size: 12px; }
+}
+</style>
+</head>
+<body>
+<div class="pv-bar">Preview with <b>sample cafés</b> · nothing here is saved</div>
+<header class="nav" id="nav"></header>
+
+<section class="hero" id="hero" aria-roledescription="carousel" aria-label="Newest offers">
+  <div class="slide on"></div>
+  <div class="hero-ctrl">
+    <button class="round-btn" data-prev aria-label="Previous offer">←</button>
+    <button class="round-btn" data-next aria-label="Next offer">→</button>
+    <div class="dots" role="tablist"></div>
+    <span class="count"></span>
+  </div>
+</section>
+
+<section class="sec ask-sec" id="ask">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Not sure what to get?</span><h2 class="big-title">Ask <em>PomCaff</em></h2><p>Tell us what you feel like and we will find today's matching deals.</p></div>
+    <form class="ask-bar" id="ask-form"><input id="ask-q" maxlength="200" placeholder="e.g. cold coffee under 300, or dinner in Bandra" aria-label="What do you feel like?"><button class="btn btn-gold" type="submit">Ask ✦</button></form>
+    <div class="ask-chips" id="ask-chips"><button type="button">Coffee and dessert under 300</button><button type="button">Spicy dinner for two</button><button type="button">Quiet place to study</button><button type="button">Breakfast deals</button></div>
+    <p class="ai-note" id="ask-note" hidden></p>
+    <div class="grid" id="ask-results"></div>
+  </div>
+</section>
+
+<section class="sec band-paper" id="wallet" hidden>
+  <div class="wrap">
+    <div class="sec-head"><span class="eyebrow lines">Your wallet</span><h2 class="big-title">My <em>coupons</em></h2><p>Use a code in the café's QR menu below. Each code works once.</p></div>
+    <div class="wallet-list" id="wallet-list"></div>
+  </div>
+</section>
+
+<section class="sec band-paper" id="coupons">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Save on every visit</span><h2 class="big-title">Coupons</h2><p>Discount coupons from places near you. Tap “Get coupon”, then type the code when you order from the café’s QR menu.</p></div>
+    <div class="filters">
+      <div class="tabs" id="type-tabs" role="tablist">
+        <button class="tab on" data-type="">All</button><button class="tab" data-type="cafe">Cafés</button><button class="tab" data-type="resto">Resto-cafés</button><button class="tab" data-type="bakery">Bakeries</button><button class="tab" data-type="hotel">Hotels</button>
+      </div>
+      <input class="search" id="q" type="search" placeholder="Search a dish, café or area" aria-label="Search offers">
+    </div>
+    <div class="grid" id="coupon-grid"></div>
+  </div>
+</section>
+
+<section class="sec" id="offers">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">More on the plate</span><h2 class="big-title">Combo <em>offers</em></h2><p>Set combos at one price, and you can see exactly which café serves each one.</p></div>
+    <div class="grid" id="combo-grid"></div>
+  </div>
+</section>
+
+<section class="sec band-paper">
+  <div class="wrap">
+    <div class="sec-head"><span class="eyebrow lines">Explore</span><h2 class="big-title">Where to <em>next?</em></h2></div>
+    <div class="types">
+      <a class="type-panel" href="#coupons" data-pick="cafe"><img loading="lazy" src="img/cafe-window.jpg" alt=""><div><h3>Cafés</h3><p>Coffee, bakes and long chats</p></div></a>
+      <a class="type-panel" href="#coupons" data-pick="resto"><img loading="lazy" src="img/resto-hall.jpg" alt=""><div><h3>Resto-cafés</h3><p>Full meals, big plates</p></div></a>
+      <a class="type-panel" href="#coupons" data-pick="bakery"><img loading="lazy" src="img/croissant.jpg" alt=""><div><h3>Bakeries</h3><p>Cakes, croissants, donuts</p></div></a>
+      <a class="type-panel" href="#coupons" data-pick="hotel"><img loading="lazy" src="img/hotel-resort.jpg" alt=""><div><h3>Hotels</h3><p>Brunch, poolside, fine dining</p></div></a>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="cafes">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Who's serving</span><h2 class="big-title">Cafés</h2><p>Every place on PomCaff. Tap one to open its QR menu.</p></div>
+    <div class="grid" id="cafe-grid"></div>
+  </div>
+</section>
+
+<section class="sec qr-sec menu-page" id="menu" style="padding-bottom:90px">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Scan · Pick · Save</span><h2 class="big-title">QR <em>menu</em></h2><p>This is what diners see after scanning the QR code on a café table. Add items, apply a coupon code and place the order.</p></div>
+    <div class="qr-pick" id="qr-pick"></div>
+    <div class="qr-wrap">
+      <div>
+        <div class="qr-head" id="qr-head"></div>
+        <div class="m-note">Only <b>offer items</b> and <b>combo offers</b> can be ordered here. Prices already include the offer.</div>
+        <div id="m-promos" class="m-promos"></div>
+        <h3 class="m-h">Offer items</h3><div class="m-grid" id="g-items"></div>
+        <div id="combos-wrap"><h3 class="m-h">Combo offers</h3><div class="m-grid" id="g-combos"></div></div>
+      </div>
+      <aside class="qr-side" id="qr-side"></aside>
+    </div>
+  </div>
+</section>
+
+<section class="spin-hero" id="spin" style="padding-top:90px">
+  <div class="wrap spin-grid">
+    <div class="spin-copy">
+      <span class="script" style="color:var(--gold);font-size:26px">Order · Spin · Win</span>
+      <h2 class="big-title" style="font-size:clamp(48px,6vw,84px);line-height:.95">Spin <em>&amp; win</em></h2>
+      <p class="lead">Every QR order earns a spin once the café accepts it. Win coupons for your next visit, and every spin is a ticket in the lucky draw.</p>
+      <div id="spin-state" class="spin-state"></div>
+      <ol class="spin-how">
+        <li><b>01</b><span>Order from a café's QR menu.</span></li>
+        <li><b>02</b><span>When the café accepts it, the spin unlocks.</span></li>
+        <li><b>03</b><span>Won a coupon? It goes to My coupons for that café's QR order.</span></li>
+      </ol>
+    </div>
+    <div class="wheel-box">
+      <div class="wheel-pointer" aria-hidden="true"></div>
+      <div class="wheel-ring">
+        <svg id="wheel" viewBox="-110 -110 220 220" role="img" aria-label="Prize wheel"></svg>
+        <button class="wheel-hub" id="spin-btn" disabled>Spin</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec band-paper" id="draw">
+  <div class="wrap">
+    <div class="sec-head"><span class="eyebrow lines">Lucky draw</span><h2 class="big-title">Win <em>big</em></h2><p>Each order you spin is one ticket in every open draw. The winner is picked at random on the draw date.</p></div>
+    <div class="draws" id="draws"></div>
+  </div>
+</section>
+
+<section class="sec" id="contact">
+  <div class="wrap">
+    <div class="owner-cta">
+      <img loading="lazy" src="img/cafe-busy.jpg" alt="">
+      <div>
+        <span class="eyebrow" style="color:var(--gold)">For café owners</span>
+        <h2>Fill your tables with <em>your own offers</em></h2>
+        <ul><li>Contact us and we list your café for you</li><li>Add offer items and combos: name, photo, real rate and offer rate</li><li>Create coupons diners claim on PomCaff</li><li>Customers order from your table QR code and use their coupon there</li></ul>
+        <p class="contact-lead">Want your café on PomCaff? Contact us.</p>
+        <p class="demo-note">On the live site, your WhatsApp, call and email buttons show here once you add them in config.php.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec band-paper">
+  <div class="wrap">
+    <div class="sec-head"><span class="eyebrow lines">How it works</span><h2 class="big-title">Three <em>steps</em></h2></div>
+    <div class="steps">
+      <div class="step"><img loading="lazy" src="img/cafe-sign.jpg" alt=""><div><b>01</b><h3>Log in with your mobile</h3><p>Enter your number, type the 6-digit code. No password to remember.</p></div></div>
+      <div class="step"><img loading="lazy" src="img/coffee-cheers.jpg" alt=""><div><b>02</b><h3>Pick a coupon or combo</h3><p>Browse deals from cafés, resto-cafés, bakeries and hotels.</p></div></div>
+      <div class="step"><img loading="lazy" src="img/barista.jpg" alt=""><div><b>03</b><h3>Order and save</h3><p>Scan the QR code on your table, add your items and type your code. The discount comes off straight away.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<footer class="footer"><div class="wrap"><div class="cols">
+  <div><img class="logo" src="logo-badge.svg" alt="PomCaff"><p style="margin-top:12px;max-width:34ch">Coupons and combo offers from cafés, resto-cafés, bakeries and hotels near you.</p></div>
+  <div><h4>Diners</h4><a href="#coupons">Coupons</a><a href="#offers">Combo offers</a><a href="#cafes">Cafés</a><a href="#spin">Spin &amp; win</a></div>
+  <div><h4>Try it</h4><a href="#menu">QR menu</a><a href="#draw">Lucky draw</a><a href="#ask">Ask PomCaff</a></div>
+  <div><h4>Café owners</h4><a href="#contact">List your café</a></div>
+</div><div class="fine"><span>PomCaff preview</span><span>Food photos from Unsplash. All cafés here are samples, not real places.</span></div></div></footer>
+<div class="ticker" id="ticker" aria-hidden="true"></div>
+
+<script>
+{
+const D = {"offers":[{"id":18,"kind":"combo","title":"Burger & soda","description":"Our smash burger with fries and a fresh lime soda.","badge":"₹259","unit":"COMBO","items":"Burger + Fries + Lime soda","price":259,"originalPrice":370,"terms":"Lunch hours.","photo":"/img/burger.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":2,"name":"Tandoor Terrace","type":"resto","area":"Connaught Place","city":"New Delhi","rating":4.4}},{"id":17,"kind":"combo","title":"Berry brunch box","description":"French toast, berry cake slice and a latte.","badge":"₹329","unit":"COMBO","items":"French toast + Berry cake + Latte","price":329,"originalPrice":470,"terms":"Weekends 9 am – 1 pm.","photo":"/img/french-toast.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":3,"name":"Crumb Theory","type":"bakery","area":"Bandra West","city":"Mumbai","rating":4.7}},{"id":16,"kind":"coupon","title":"₹500 off fine dining","description":"Flat ₹500 off the tasting menu at our signature restaurant.","badge":"₹500","unit":"OFF","items":"","price":null,"originalPrice":null,"terms":"Bill above ₹3,000. Book ahead.","photo":"/img/plates.jpg","sample":true,"discountType":"flat","discountValue":500,"minBill":3000,"cafe":{"id":8,"name":"Lumen Grand","type":"hotel","area":"MG Road","city":"Bengaluru","rating":4.8}},{"id":15,"kind":"combo","title":"Date-night dessert","description":"Two sundaes and two coffees at our late-night dessert bar.","badge":"₹549","unit":"FOR 2","items":"Two sundaes + Two coffees","price":549,"originalPrice":800,"terms":"9 pm – midnight.","photo":"/img/sundae.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":8,"name":"Lumen Grand","type":"hotel","area":"MG Road","city":"Bengaluru","rating":4.8}},{"id":14,"kind":"coupon","title":"Student 10% off","description":"Show any student ID for ten percent off, every visit.","badge":"10%","unit":"OFF","items":"","price":null,"originalPrice":null,"terms":"Valid student ID needed.","photo":"/img/barista.jpg","sample":true,"discountType":"percent","discountValue":10,"minBill":null,"cafe":{"id":7,"name":"Chapter One Café","type":"cafe","area":"FC Road","city":"Pune","rating":4.4}},{"id":13,"kind":"combo","title":"Study fuel","description":"A big iced latte and a grilled sandwich to keep you going.","badge":"₹179","unit":"COMBO","items":"Iced latte + Grilled sandwich","price":179,"originalPrice":260,"terms":"Weekdays. Wi-Fi included.","photo":"/img/sandwich.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":7,"name":"Chapter One Café","type":"cafe","area":"FC Road","city":"Pune","rating":4.4}},{"id":12,"kind":"coupon","title":"15% off family dinner","description":"Fifteen percent off when four or more of you dine together.","badge":"15%","unit":"OFF","items":"","price":null,"originalPrice":null,"terms":"Groups of 4+. Not on festival days.","photo":"/img/fine-dining.jpg","sample":true,"discountType":"percent","discountValue":15,"minBill":null,"cafe":{"id":6,"name":"Saffron Table","type":"resto","area":"Jubilee Hills","city":"Hyderabad","rating":4.6}},{"id":11,"kind":"combo","title":"Curry for two","description":"Two curries, biryani, samosas and dessert, made for sharing.","badge":"₹799","unit":"FOR 2","items":"Two curries + Biryani + Samosas + Dessert","price":799,"originalPrice":1150,"terms":"Dine-in. Lunch and dinner.","photo":"/img/curry.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":6,"name":"Saffron Table","type":"resto","area":"Jubilee Hills","city":"Hyderabad","rating":4.6}},{"id":9,"kind":"combo","title":"All-day breakfast","description":"Fluffy pancakes, a cold brew and fresh fruit.","badge":"₹229","unit":"COMBO","items":"Pancakes + Cold brew + Fruit","price":229,"originalPrice":330,"terms":"All day, every day.","photo":"/img/pancakes.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":5,"name":"Bean Street","type":"cafe","area":"Park Street","city":"Kolkata","rating":4.3}},{"id":8,"kind":"coupon","title":"25% off Sunday brunch","description":"A quarter off our big Sunday brunch spread.","badge":"25%","unit":"OFF","items":"","price":null,"originalPrice":null,"terms":"Sundays 10 am – 2 pm. Book ahead.","photo":"/img/breakfast.jpg","sample":true,"discountType":"percent","discountValue":25,"minBill":null,"cafe":{"id":4,"name":"The Palms Hotel","type":"hotel","area":"Candolim","city":"Goa","rating":4.5}},{"id":7,"kind":"combo","title":"Poolside sundowner","description":"Two mocktails and a big sharing platter by the pool at sunset.","badge":"₹699","unit":"FOR 2","items":"Two mocktails + Sharing platter","price":699,"originalPrice":1100,"terms":"5–8 pm daily. Pool access for diners.","photo":"/img/mocktails.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":4,"name":"The Palms Hotel","type":"hotel","area":"Candolim","city":"Goa","rating":4.5}},{"id":5,"kind":"combo","title":"Cake & cold brew","description":"A slice of chocolate cake with our 18-hour cold brew.","badge":"₹249","unit":"COMBO","items":"Chocolate cake slice + Cold brew","price":249,"originalPrice":360,"terms":"While stocks last each day.","photo":"/img/chocolate-cake.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":3,"name":"Crumb Theory","type":"bakery","area":"Bandra West","city":"Mumbai","rating":4.7}},{"id":4,"kind":"coupon","title":"₹150 off dinner","description":"Flat ₹150 off when dinner for two goes over ₹1,000.","badge":"₹150","unit":"OFF","items":"","price":null,"originalPrice":null,"terms":"After 7 pm. Bill above ₹1,000.","photo":"/img/paneer-tikka.jpg","sample":true,"discountType":"flat","discountValue":150,"minBill":1000,"cafe":{"id":2,"name":"Tandoor Terrace","type":"resto","area":"Connaught Place","city":"New Delhi","rating":4.4}},{"id":3,"kind":"combo","title":"Tikka & biryani feast","description":"Paneer tikka, a full plate of biryani and a cooling lime soda.","badge":"₹449","unit":"COMBO","items":"Paneer tikka + Veg biryani + Lime soda","price":449,"originalPrice":640,"terms":"Serves one hungry person. Dine-in only.","photo":"/img/biryani.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":2,"name":"Tandoor Terrace","type":"resto","area":"Connaught Place","city":"New Delhi","rating":4.4}},{"id":2,"kind":"coupon","title":"20% off your bill","description":"Twenty percent off anything on the menu, any time of day.","badge":"20%","unit":"OFF","items":"","price":null,"originalPrice":null,"terms":"Minimum bill ₹400. One use per person.","photo":"/img/coffee-cheers.jpg","sample":true,"discountType":"percent","discountValue":20,"minBill":400,"cafe":{"id":1,"name":"Brew & Bloom","type":"cafe","area":"Koramangala","city":"Bengaluru","rating":4.6}},{"id":1,"kind":"combo","title":"Morning ritual","description":"A creamy latte with a flaky butter croissant, warm from the oven.","badge":"₹199","unit":"COMBO","items":"Latte + Butter croissant","price":199,"originalPrice":290,"terms":"Till 11 am. Dine-in or takeaway.","photo":"/img/latte.jpg","sample":true,"discountType":"","discountValue":null,"minBill":null,"cafe":{"id":1,"name":"Brew & Bloom","type":"cafe","area":"Koramangala","city":"Bengaluru","rating":4.6}}],"featured":[18,17,16,15,14,13,12,11],"cafes":[{"id":2,"name":"Tandoor Terrace","type":"resto","area":"Connaught Place","city":"New Delhi","about":"Rooftop resto-café with smoky tikkas, biryani and city views.","photo":"/img/resto-terrace.jpg","rating":4.4,"sample":true,"offers":3},{"id":1,"name":"Brew & Bloom","type":"cafe","area":"Koramangala","city":"Bengaluru","about":"Slow coffee, sunny window seats and fresh bakes every morning.","photo":"/img/cafe-interior.jpg","rating":4.6,"sample":true,"offers":2},{"id":3,"name":"Crumb Theory","type":"bakery","area":"Bandra West","city":"Mumbai","about":"Butter croissants, celebration cakes and a very good cold brew.","photo":"/img/cafe-counter.jpg","rating":4.7,"sample":true,"offers":2},{"id":4,"name":"The Palms Hotel","type":"hotel","area":"Candolim","city":"Goa","about":"Poolside dining, sundowner mocktails and weekend brunch.","photo":"/img/hotel-pool.jpg","rating":4.5,"sample":true,"offers":2},{"id":6,"name":"Saffron Table","type":"resto","area":"Jubilee Hills","city":"Hyderabad","about":"Family dining with dum biryani, curries and a dessert counter.","photo":"/img/resto-interior.jpg","rating":4.6,"sample":true,"offers":2},{"id":7,"name":"Chapter One Café","type":"cafe","area":"FC Road","city":"Pune","about":"Quiet corners, fast Wi-Fi and bottomless coffee for long study days.","photo":"/img/cafe-study.jpg","rating":4.4,"sample":true,"offers":2},{"id":8,"name":"Lumen Grand","type":"hotel","area":"MG Road","city":"Bengaluru","about":"City hotel with a fine-dining restaurant and late-night dessert bar.","photo":"/img/hotel-night.jpg","rating":4.8,"sample":true,"offers":2},{"id":5,"name":"Bean Street","type":"cafe","area":"Park Street","city":"Kolkata","about":"Pavement tables, strong filter coffee and all-day breakfast.","photo":"/img/street-cafe.jpg","rating":4.3,"sample":true,"offers":1}],"menus":{"1":{"items":[{"id":1,"name":"Cappuccino","description":"Double shot, silky milk foam.","price":129,"originalPrice":160,"photo":"/img/latte.jpg"},{"id":2,"name":"Butter croissant","description":"Baked every morning.","price":89,"originalPrice":120,"photo":"/img/croissant.jpg"},{"id":3,"name":"Iced latte","description":"Cold milk, espresso, lots of ice.","price":149,"originalPrice":190,"photo":"/img/iced-latte.jpg"}],"combos":[1],"promos":[{"id":2,"title":"20% off your bill","label":"20% off","minBill":400}]},"2":{"items":[{"id":4,"name":"Paneer tikka","description":"Smoky, from the tandoor.","price":229,"originalPrice":290,"photo":"/img/paneer-tikka.jpg"},{"id":5,"name":"Veg biryani","description":"Dum-cooked, with raita.","price":249,"originalPrice":320,"photo":"/img/biryani.jpg"},{"id":6,"name":"Fresh lime soda","description":"Sweet, salted or mixed.","price":69,"originalPrice":90,"photo":"/img/lime-soda.jpg"}],"combos":[18,3],"promos":[{"id":4,"title":"₹150 off dinner","label":"₹150 off","minBill":1000}]},"3":{"items":[{"id":7,"name":"Chocolate cake slice","description":"Dark chocolate, ganache.","price":159,"originalPrice":199,"photo":"/img/chocolate-cake.jpg"},{"id":8,"name":"Glazed donut","description":"Soft and fresh.","price":69,"originalPrice":89,"photo":"/img/donuts.jpg"},{"id":9,"name":"Cold brew","description":"Steeped for 18 hours.","price":139,"originalPrice":180,"photo":"/img/cold-brew.jpg"}],"combos":[17,5],"promos":[]},"4":{"items":[{"id":15,"name":"Mocktail","description":"Ask for today’s flavour.","price":149,"originalPrice":220,"photo":"/img/mocktails.jpg"}],"combos":[7],"promos":[{"id":8,"title":"25% off Sunday brunch","label":"25% off","minBill":0}]},"5":{"items":[{"id":10,"name":"Pancake stack","description":"Maple syrup and butter.","price":179,"originalPrice":230,"photo":"/img/pancakes.jpg"},{"id":11,"name":"Iced tea","description":"Lemon or peach.","price":79,"originalPrice":110,"photo":"/img/iced-tea.jpg"}],"combos":[9],"promos":[]},"6":{"items":[{"id":12,"name":"Samosa (2 pcs)","description":"With mint chutney.","price":49,"originalPrice":70,"photo":"/img/samosa.jpg"},{"id":13,"name":"Paneer butter masala","description":"Rich tomato gravy.","price":269,"originalPrice":330,"photo":"/img/curry.jpg"}],"combos":[11],"promos":[{"id":12,"title":"15% off family dinner","label":"15% off","minBill":0}]},"7":{"items":[{"id":14,"name":"Grilled sandwich","description":"Veg and cheese.","price":119,"originalPrice":150,"photo":"/img/sandwich.jpg"}],"combos":[13],"promos":[{"id":14,"title":"Student 10% off","label":"10% off","minBill":0}]},"8":{"items":[{"id":16,"name":"Hot fudge sundae","description":"Vanilla, fudge, nuts.","price":199,"originalPrice":260,"photo":"/img/sundae.jpg"}],"combos":[15],"promos":[{"id":16,"title":"₹500 off fine dining","label":"₹500 off","minBill":3000}]}},"wheel":[{"id":1,"win":true,"label":"10% off","cafe":"Brew & Bloom","cafeId":1,"minBill":0,"validDays":14,"weight":30},{"id":2,"win":true,"label":"₹50 off","cafe":"Crumb Theory","cafeId":3,"minBill":300,"validDays":14,"weight":20},{"id":3,"win":true,"label":"20% off","cafe":"Tandoor Terrace","cafeId":2,"minBill":500,"validDays":14,"weight":10},{"id":4,"win":true,"label":"₹200 off","cafe":"Lumen Grand","cafeId":8,"minBill":1200,"validDays":14,"weight":4},{"id":5,"win":false,"label":"Better luck next time","cafe":"","cafeId":null,"minBill":0,"validDays":14,"weight":36}],"draws":[{"id":1,"title":"Dinner for two","prize":"A four-course dinner for two at Lumen Grand","endsOn":"2027-01-01","status":"open","photo":"/img/fine-dining.jpg","cafe":{"id":8,"name":"Lumen Grand"},"tickets":0,"winner":null,"drawnAt":null,"sample":true}]};
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const img = p => esc(String(p || '/img/cafe-interior.jpg').replace(/^\//, ''));
+const rupee = n => '₹' + Number(n).toLocaleString('en-IN');
+const TYPE = { cafe: 'Café', resto: 'Resto-café', hotel: 'Hotel', bakery: 'Bakery' };
+const byId = id => D.offers.find(o => o.id === id);
+const cafeOf = id => D.cafes.find(c => c.id === id);
+const hex = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+const newCode = () => { const h = hex(); return `PC-${h.slice(0, 4)}-${h.slice(4)}`; };
+const label = d => d.type === 'percent' ? `${d.value}% off` : `₹${d.value} off`;
+
+const S = { user: null, claims: [], cart: {}, cafe: D.cafes[0].id, view: 'menu', promo: '', order: null, spin: null, tickets: 0, orderNo: 100 };
+
+function toast(t) {
+  let el = $('.toast'); if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.append(el); }
+  el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function modal(html) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`;
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) m.remove(); });
+  document.body.append(m); m.querySelector('input, button, a')?.focus(); return m;
+}
+const go = id => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
+// ---------- header ----------
+function header() {
+  const cta = S.user ? `<span class="who">Hi, ${esc(S.user.name.split(' ')[0])}</span><a class="btn btn-gold" href="#wallet">My coupons</a><button class="btn btn-line btn-sm" data-logout>Logout</button>`
+    : `<button class="btn btn-gold" data-login>Login</button>`;
+  $('#nav').innerHTML = `<a class="logo" href="#hero" aria-label="PomCaff home"><img src="logo-badge.svg" alt="PomCaff"></a>
+    <nav class="nav-links" aria-label="Main"><a href="#coupons">Coupons</a><a href="#offers">Offers</a><a href="#menu">QR menu</a><a href="#spin">Spin &amp; win</a></nav>
+    <div class="nav-cta">${cta}</div>`;
+}
+
+// ---------- login (codes shown on screen, as in the site's test mode) ----------
+function login(then) {
+  const m = modal(`<form class="login-box" id="lf"><span class="script" style="color:var(--gold);font-size:22px">Welcome</span><h3>Log in</h3>
+    <p class="demo-note">New here? Your account is created as you log in. No password.</p>
+    <label class="field"><span>Your name</span><input id="l-name" maxlength="60" value="Riya Shah" required></label>
+    <label class="field"><span>Mobile number</span><div class="phone"><b>+91</b><input id="l-phone" type="tel" inputmode="tel" value="98111 00001" maxlength="16"></div></label>
+    <div id="l-step2" hidden><div class="msg test"><span>Test mode: here is your code</span> <b id="l-code"></b></div>
+      <label class="field" style="margin-top:12px"><span>Code</span><input id="l-otp" class="otp-input" inputmode="numeric" maxlength="6"></label></div>
+    <div id="l-msg" class="msg err" hidden></div>
+    <button class="btn btn-gold" type="submit" id="l-btn">Send code <span class="arr">→</span></button></form>`);
+  let code = '';
+  $('#lf', m).onsubmit = e => {
+    e.preventDefault();
+    const name = $('#l-name', m).value.trim(), phone = $('#l-phone', m).value.replace(/\D/g, '');
+    const msg = $('#l-msg', m); msg.hidden = true;
+    if (!name) { msg.textContent = 'Please tell us your name.'; msg.hidden = false; return; }
+    if (phone.length !== 10) { msg.textContent = 'Enter a 10-digit mobile number.'; msg.hidden = false; return; }
+    if (!code) {
+      code = String(Math.floor(100000 + Math.random() * 900000));
+      $('#l-code', m).textContent = code; $('#l-step2', m).hidden = false; $('#l-btn', m).innerHTML = 'Verify &amp; log in <span class="arr">→</span>'; $('#l-otp', m).focus(); return;
+    }
+    if ($('#l-otp', m).value.trim() !== code) { msg.textContent = 'That code is not right. Check it and try again.'; msg.hidden = false; return; }
+    S.user = { name, phone: '+91' + phone }; m.remove(); header(); toast(`Logged in as ${name.split(' ')[0]}`); drawSpin(); then && then();
+  };
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-login]')) login();
+  if (e.target.closest('[data-logout]')) { S.user = null; header(); drawSpin(); toast('Logged out'); }
+});
+
+// ---------- cards ----------
+const tags = o => `<span class="pill pill-sample">Sample</span><span class="pill pill-dark">${esc(TYPE[o.cafe.type] || 'Café')}</span>`;
+function offerCard(o, extra = '') {
+  const at = `<a class="at" href="#menu" data-menu="${o.cafe.id}">${esc(o.cafe.name)} <small>· ${esc(o.cafe.area || o.cafe.city)}</small></a>`;
+  if (o.kind === 'combo') {
+    const items = (o.items || '').split('+').map(s => s.trim()).filter(Boolean).map(s => `<span>${esc(s)}</span>`).join('');
+    const save = o.originalPrice > o.price ? `<span class="save">SAVE ₹${o.originalPrice - o.price}</span>` : '';
+    return `<article class="card combo"><div class="pic"><img loading="lazy" src="${img(o.photo)}" alt="${esc(o.title)}"><div class="tl">${tags(o)}</div></div>
+      <div class="body">${extra}<h3>${esc(o.title)}</h3>${at}<div class="items">${items}</div><p class="desc">${esc(o.description)}</p>
+      <div class="foot"><div class="price"><b>₹${o.price}</b>${o.originalPrice > o.price ? `<s>₹${o.originalPrice}</s>` : ''} ${save}</div><button class="btn btn-red btn-sm" data-order="${o.id}">Order now</button></div>
+      ${o.terms ? `<p class="terms">${esc(o.terms)}</p>` : ''}</div></article>`;
+  }
+  return `<article class="card coupon"><div class="pic"><img loading="lazy" src="${img(o.photo)}" alt="${esc(o.title)}"><div class="tl">${tags(o)}</div>
+    <div class="stamp"><b>${esc(o.badge)}</b><small>${esc(o.unit)}</small></div></div>
+    <div class="body">${extra}<h3>${esc(o.title)}</h3>${at}<p class="desc">${esc(o.description)}</p>
+    <div class="foot"><span class="terms">${esc(o.terms)}</span><button class="btn btn-red btn-sm" data-claim="${o.id}">Get coupon</button></div></div></article>`;
+}
+const cafeCard = c => `<a class="card cafe-card" href="#menu" data-menu="${c.id}"><div class="pic"><img loading="lazy" src="${img(c.photo)}" alt="${esc(c.name)}">
+  ${c.rating ? `<span class="pill pill-white rate">★ ${Number(c.rating).toFixed(1)}</span>` : ''}
+  <div class="over"><div style="display:flex;gap:6px;margin-bottom:6px"><span class="pill pill-sample">Sample</span><span class="pill pill-gold">${esc(TYPE[c.type])}</span></div>
+  <h3>${esc(c.name)}</h3><p>${esc([c.area, c.city].filter(Boolean).join(', '))}${c.offers ? ` · ${c.offers} offer${c.offers > 1 ? 's' : ''}` : ''}</p></div></div></a>`;
+
+// ---------- claim a coupon ----------
+function claim(id) {
+  const o = byId(id);
+  if (!S.user) { login(() => claim(id)); return; }
+  let c = S.claims.find(x => x.offerId === id);
+  if (!c) { c = { code: newCode(), offerId: id, cafeId: o.cafe.id, title: o.title, d: { type: o.discountType, value: o.discountValue }, minBill: o.minBill || 0, used: false, until: null }; S.claims.unshift(c); drawWallet(); }
+  modal(`<img src="${img(o.photo)}" alt=""><div class="in"><span class="script" style="color:var(--gold);font-size:22px">Your coupon</span><h3>${esc(o.title)}</h3>
+    <p class="muted">${esc(o.cafe.name)} · ${esc(o.cafe.area)}</p><div class="code">${esc(c.code)}</div>
+    <p class="muted" style="font-size:14px">Use it only on ${esc(o.cafe.name)}'s QR order on PomCaff. ${esc(o.terms)}</p>
+    <button class="btn btn-gold" data-use="${esc(c.code)}">Order with this code <span class="arr">→</span></button></div>`);
+}
+
+// ---------- hero ----------
+function hero() {
+  const offers = D.featured.map(byId).filter(Boolean);
+  const h = $('#hero'), ctrl = $('.hero-ctrl', h);
+  const slides = offers.map((o, i) => {
+    const w = o.title.split(' '), cut = Math.ceil(w.length / 2);
+    const price = o.kind === 'combo' ? `<span class="now">₹${o.price}</span><s>₹${o.originalPrice}</s>` : `<span class="now">${esc(o.badge)} <small style="font-size:22px">${esc(o.unit)}</small></span>`;
+    const el = document.createElement('div'); el.className = 'slide'; el.setAttribute('aria-label', `${i + 1} of ${offers.length}`);
+    const H = i ? 'h2' : 'h1';
+    el.innerHTML = `<div class="bg" style="background-image:url('${img(o.cafe.photo || cafeOf(o.cafe.id)?.photo || o.photo)}')"></div>
+      <div class="slide-in"><div>
+        <div class="tag"><span class="script">${o.kind === 'combo' ? 'Combo of the day' : 'Hot coupon'}</span><span class="pill pill-sample">Sample</span><span class="pill pill-dark">${esc(TYPE[o.cafe.type])}</span></div>
+        <${H}>${esc(w.slice(0, cut).join(' '))}<span class="l2">${esc(w.slice(cut).join(' '))}</span></${H}>
+        <p class="desc">${esc(o.description)}</p>
+        <a class="venue" href="#menu" data-menu="${o.cafe.id}"><img src="${img(cafeOf(o.cafe.id)?.photo)}" alt="">Served at <em>${esc(o.cafe.name)}</em> · ${esc(o.cafe.area || o.cafe.city)}</a>
+        <div class="price-row">${price}${o.kind === 'combo' ? `<button class="btn btn-gold" data-order="${o.id}">Order this combo <span class="arr">→</span></button>` : `<button class="btn btn-gold" data-claim="${o.id}">Get coupon <span class="arr">→</span></button>`}</div>
+      </div><div class="photo"><img src="${img(o.photo)}" alt="${esc(o.title)}"><div class="stamp"><b>${esc(o.badge)}</b><small>${esc(o.unit)}</small></div></div></div>`;
+    return el;
+  });
+  $('.slide', h).replaceWith(...slides);
+  const dots = $('.dots', ctrl);
+  dots.innerHTML = offers.map((_, i) => `<button role="tab" aria-label="Offer ${i + 1}"></button>`).join('');
+  dots.style.setProperty('--dur', '5500ms');
+  let cur = 0, timer;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const show = i => {
+    cur = (i + slides.length) % slides.length;
+    slides.forEach((s, j) => { s.classList.toggle('on', j === cur); s.inert = j !== cur; });
+    const b = $$('button', dots); b.forEach((d, j) => d.classList.toggle('on', j === cur));
+    b[cur].classList.remove('on'); void b[cur].offsetWidth; b[cur].classList.add('on');
+    $('.count', ctrl).textContent = `${String(cur + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+  };
+  const play = () => { clearInterval(timer); if (!reduce) timer = setInterval(() => show(cur + 1), 5500); };
+  $('[data-prev]', ctrl).onclick = () => { show(cur - 1); play(); };
+  $('[data-next]', ctrl).onclick = () => { show(cur + 1); play(); };
+  $$('button', dots).forEach((d, i) => d.onclick = () => { show(i); play(); });
+  h.addEventListener('mouseenter', () => { clearInterval(timer); h.classList.add('paused'); });
+  h.addEventListener('mouseleave', () => { h.classList.remove('paused'); play(); });
+  let sx = null;
+  h.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+  h.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) { show(cur + (dx < 0 ? 1 : -1)); play(); } sx = null; });
+  show(0); play();
+}
+
+// ---------- lists ----------
+let ftype = '', fq = '';
+const text = o => [o.title, o.description, o.items, o.cafe.name, o.cafe.area, o.cafe.city, TYPE[o.cafe.type]].join(' ').toLowerCase();
+function drawCoupons() {
+  const list = D.offers.filter(o => o.kind === 'coupon' && (!ftype || o.cafe.type === ftype) && (!fq || text(o).includes(fq.toLowerCase())));
+  $('#coupon-grid').innerHTML = list.length ? list.map(o => offerCard(o)).join('') : '<p class="empty">No coupons here yet. Try another filter.</p>';
+}
+$$('#type-tabs .tab').forEach(t => t.onclick = () => { $$('#type-tabs .tab').forEach(x => x.classList.toggle('on', x === t)); ftype = t.dataset.type; drawCoupons(); });
+$('#q').oninput = e => { fq = e.target.value.trim(); drawCoupons(); };
+$$('[data-pick]').forEach(a => a.addEventListener('click', () => $(`#type-tabs [data-type="${a.dataset.pick}"]`).click()));
+
+// Ask PomCaff: the same free keyword and budget search the site uses.
+const STOP = new Set('a an and the for of in on at to with some me i want feel like something under below within budget near deals deal two'.split(' '));
+const SYN = { coffee: ['latte', 'cappuccino', 'brew', 'coffee', 'espresso'], dessert: ['cake', 'sundae', 'donut', 'dessert', 'sweet'], spicy: ['tikka', 'biryani', 'curry', 'spicy', 'tandoor'], dinner: ['dinner', 'dining', 'biryani', 'curry', 'feast'], breakfast: ['breakfast', 'pancakes', 'toast', 'brunch', 'croissant', 'morning'], study: ['study', 'quiet', 'wi-fi', 'chapter'], quiet: ['quiet', 'study'] };
+function ask(qs) {
+  const q = qs.toLowerCase(), max = +(q.match(/(?:under|below|upto|up to|within|₹)\s*₹?\s*(\d{2,5})/) || [])[1] || 0;
+  const words = q.replace(/[^a-z\s-]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w));
+  const scored = D.offers.map(o => {
+    const t = text(o) + ' ' + (cafeOf(o.cafe.id)?.about || '').toLowerCase();
+    let s = 0; for (const w of words) for (const k of (SYN[w] || [w])) if (t.includes(k)) { s += 2; break; }
+    if (max && o.kind === 'combo') s += o.price <= max ? 1 : -9;
+    return { o, s };
+  }).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 6);
+  $('#ask-note').hidden = false;
+  $('#ask-note').textContent = scored.length ? `✦ ${scored.length} deal${scored.length > 1 ? 's' : ''} for “${qs}”${max ? ` within ₹${max}` : ''}` : `No deals match “${qs}” yet. Try other words.`;
+  $('#ask-results').innerHTML = scored.map(x => offerCard(x.o)).join('');
+}
+$('#ask-form').onsubmit = e => { e.preventDefault(); const v = $('#ask-q').value.trim(); if (v) ask(v); };
+$$('#ask-chips button').forEach(b => b.onclick = () => { $('#ask-q').value = b.textContent; ask(b.textContent); });
+
+// ---------- wallet ----------
+function drawWallet() {
+  $('#wallet').hidden = !S.claims.length;
+  $('#wallet-list').innerHTML = S.claims.map(c => { const cf = cafeOf(c.cafeId);
+    return `<div class="wcard ${c.used ? 'used' : ''}"><span class="pill ${c.used ? 'pill-white' : 'pill-green'}">${c.used ? 'Used' : 'Ready to use'}</span><h3>${esc(c.title)}</h3>
+    <span class="at">${esc(cf.name)} · ${esc(cf.area)}</span><span class="code">${esc(c.code)}</span>
+    <small class="muted">${c.minBill ? `Minimum bill ₹${c.minBill} · ` : ''}${c.until ? `Valid until ${esc(c.until)} · ` : ''}One use, on the QR order</small>
+    ${c.used ? '' : `<button class="btn btn-red btn-sm" data-use="${esc(c.code)}">Use on QR order</button>`}</div>`; }).join('');
+}
+
+// ---------- QR menu ----------
+const menuOf = id => D.menus[id] || { items: [], combos: [], promos: [] };
+const findLine = (t, id) => t === 'combo' ? byId(id) : menuOf(S.cafe).items.find(i => i.id === id);
+const lines = () => Object.entries(S.cart).filter(([, q]) => q > 0).map(([k, qty]) => { const [type, id] = k.split(':'); const x = findLine(type, +id); return { key: k, type, id: +id, qty, name: type === 'combo' ? x.title : x.name, price: x.price }; });
+const stepper = (key, q) => q > 0 ? `<span class="step"><button type="button" data-dec="${key}" aria-label="Less">−</button><span>${q}</span><button type="button" data-inc="${key}" aria-label="More">+</button></span>` : `<button type="button" class="add-btn" data-inc="${key}">Add</button>`;
+function openMenu(cafeId, code) {
+  if (S.cafe !== cafeId) { S.cafe = cafeId; S.cart = {}; S.view = 'menu'; S.order = null; }
+  if (code) S.promo = code;
+  if (S.view === 'done' && code) S.view = 'menu';
+  drawMenu(); go('menu');
+}
+function drawMenu() {
+  const c = cafeOf(S.cafe), m = menuOf(S.cafe);
+  $('#qr-pick').innerHTML = D.cafes.map(x => `<button class="${x.id === S.cafe ? 'on' : ''}" data-menu="${x.id}">${esc(x.name)}</button>`).join('');
+  $('#qr-head').innerHTML = `<img src="${img(c.photo)}" alt=""><div><h3>${esc(c.name)}</h3><p>${esc(c.area)}, ${esc(c.city)} · Table 4</p></div>`;
+  $('#m-promos').innerHTML = m.promos.map(p => `<div class="m-promo"><b>${esc(p.label)}</b>${p.minBill ? ` on ₹${p.minBill}+` : ''} · <button type="button" class="link-btn" data-claim="${p.id}">Get free code</button></div>`).join('');
+  $('#g-items').innerHTML = m.items.map(i => `<div class="m-card"><img loading="lazy" src="${img(i.photo || c.photo)}" alt=""><div><h3>${esc(i.name)}</h3><p class="d">${esc(i.description)}</p>
+    <div class="row"><span class="pr"><b>${rupee(i.price)}</b>${i.originalPrice ? `<s>${rupee(i.originalPrice)}</s>` : ''}</span><span>${stepper('item:' + i.id, S.cart['item:' + i.id] || 0)}</span></div></div></div>`).join('') || '<p class="qr-empty">No offer items today.</p>';
+  const combos = m.combos.map(byId).filter(Boolean);
+  $('#combos-wrap').hidden = !combos.length;
+  $('#g-combos').innerHTML = combos.map(o => `<div class="m-card"><img loading="lazy" src="${img(o.photo)}" alt=""><div><h3>${esc(o.title)}</h3><p class="d">${esc(o.items)}</p>
+    <div class="row"><span class="pr"><b>${rupee(o.price)}</b><s>${rupee(o.originalPrice)}</s></span><span>${stepper('combo:' + o.id, S.cart['combo:' + o.id] || 0)}</span></div></div></div>`).join('');
+  drawSide();
+}
+function quote() {
+  const ls = lines(), sub = ls.reduce((a, l) => a + l.price * l.qty, 0);
+  const r = { ls, sub, disc: 0, msg: '', ok: false, claim: null };
+  const code = S.promo.toUpperCase().replace(/\s+/g, '');
+  if (!code) return r;
+  const c = S.claims.find(x => x.code === code);
+  if (!/^PC-[0-9A-F]{4}-[0-9A-F]{4}$/.test(code)) r.msg = 'Enter your PomCaff coupon code. It looks like PC-1A2B-3C4D.';
+  else if (!c || c.cafeId !== S.cafe) r.msg = `This coupon isn't for ${cafeOf(S.cafe).name}.`;
+  else if (c.used) r.msg = 'This coupon has already been used.';
+  else if (sub < c.minBill) r.msg = `Add ₹${c.minBill - sub} more to use this code (minimum bill ₹${c.minBill}).`;
+  else { r.ok = true; r.claim = c; r.disc = c.d.type === 'percent' ? Math.floor(sub * c.d.value / 100) : Math.min(c.d.value, sub); r.msg = `${label(c.d)} applied: ${c.title}`; }
+  return r;
+}
+const billHtml = q => `<div><span>Subtotal</span><span>${rupee(q.sub)}</span></div>${q.disc ? `<div class="disc"><span>Coupon ${esc(S.promo)}</span><span>−${rupee(q.disc)}</span></div>` : ''}
+  <div class="tot"><span>To pay</span><span>${q.disc ? `<span class="was">${rupee(q.sub)}</span>` : ''}<b>${rupee(q.sub - q.disc)}</b></span></div>`;
+function drawSide() {
+  const side = $('#qr-side');
+  if (S.view === 'done' && S.order) {
+    const o = S.order, steps = ['Placed', 'Accepted', 'Ready', 'Served'];
+    side.innerHTML = `<div class="panel" style="text-align:center;justify-items:center"><span class="script" style="color:var(--gold);font-size:24px">Thank you!</span>
+      <h3>Order #${o.no}</h3><p class="muted">${esc(cafeOf(o.cafe).name)} · Table 4</p>
+      <ol class="track">${steps.map((s, i) => `<li class="${o.step >= i ? 'on' : ''}">${s}</li>`).join('')}</ol>
+      <div class="spin-card">${o.step >= 1 ? `<p><b>You earned a spin!</b>Spin the PomCaff wheel to win a coupon. It also enters you in the lucky draw.</p><a class="btn btn-gold btn-sm" href="#spin">Spin &amp; win <span class="arr">→</span></a>`
+        : `<p><b>Spin &amp; win</b>Your spin unlocks when the café accepts this order. (In this preview the café accepts in a few seconds.)</p>`}</div>
+      <div class="bill" style="width:100%">${o.lines.map(l => `<div><span>${l.qty} × ${esc(l.name)}</span><span>${rupee(l.price * l.qty)}</span></div>`).join('')}${billHtml(o.q)}</div>
+      <button class="btn btn-ghost" data-neworder>Order something else</button></div>`;
+    return;
+  }
+  const q = quote();
+  if (!q.ls.length) { side.innerHTML = `<div class="panel"><h3>Your order</h3><p class="qr-empty">Tap <b>Add</b> on an item or combo to start.</p>${S.promo ? `<p class="demo-note">Coupon ready: <b class="mono">${esc(S.promo)}</b></p>` : ''}</div>`; return; }
+  side.innerHTML = `<form class="panel" id="qform" novalidate><h3>Confirm order</h3>
+    <div>${q.ls.map(l => `<div class="cline"><span>${l.qty} × ${esc(l.name)}</span><span>${rupee(l.price * l.qty)}</span></div>`).join('')}</div>
+    <div class="redeem"><input class="input" id="promo" placeholder="Coupon code (PC-…)" maxlength="20" autocomplete="off" aria-label="PomCaff coupon code" value="${esc(S.promo)}"><button class="btn btn-red" type="button" id="apply">Apply</button></div>
+    ${S.promo ? `<div class="msg ${q.ok ? 'ok' : 'err'}">${esc(q.msg)}</div>` : ''}
+    <div class="bill">${billHtml(q)}</div>
+    <div class="row2"><label class="field"><span>Your name</span><input id="o-name" maxlength="60" value="${esc(S.user ? S.user.name.split(' ')[0] : '')}" required></label>
+    <label class="field"><span>Table</span><input id="o-table" maxlength="12" value="4"></label></div>
+    <div id="o-msg" class="msg err" hidden></div>
+    <button class="btn btn-gold" type="submit">Place order <span class="arr">→</span></button>
+    <p class="demo-note" style="text-align:center">Pay at the counter. The café confirms your order on their screen.</p></form>`;
+  $('#apply').onclick = () => { S.promo = $('#promo').value.trim().toUpperCase(); drawSide(); };
+  $('#qform').onsubmit = e => {
+    e.preventDefault();
+    const q2 = quote();
+    if (!$('#o-name').value.trim()) { $('#o-msg').textContent = 'Please add your name so the café can call you.'; $('#o-msg').hidden = false; return; }
+    if (S.promo && !q2.ok) { $('#o-msg').textContent = q2.msg; $('#o-msg').hidden = false; return; }
+    if (q2.claim) { q2.claim.used = true; drawWallet(); }
+    S.order = { no: ++S.orderNo, cafe: S.cafe, lines: q2.ls, q: q2, step: 0 };
+    S.cart = {}; S.promo = ''; S.view = 'done'; drawMenu();
+    S.spin = { order: S.order, state: 'waiting' }; drawSpin();
+    const o = S.order;
+    [[3500, 1], [9000, 2], [15000, 3]].forEach(([t, st]) => setTimeout(() => {
+      if (S.order !== o) return;
+      o.step = st;
+      if (st === 1 && S.spin && S.spin.order === o) { S.spin.state = 'ready'; drawSpin(); toast(`${cafeOf(o.cafe).name} accepted your order. You earned a spin!`); }
+      if (S.view === 'done') drawSide();
+    }, t));
+  };
+}
+function change(key, d) {
+  S.cart[key] = Math.max(0, Math.min(20, (S.cart[key] || 0) + d)); if (!S.cart[key]) delete S.cart[key];
+  if (S.view === 'done') S.view = 'menu';
+  drawMenu();
+}
+document.addEventListener('click', e => {
+  const t = e.target;
+  const inc = t.closest('[data-inc]'), dec = t.closest('[data-dec]');
+  if (inc) change(inc.dataset.inc, 1); else if (dec) change(dec.dataset.dec, -1);
+  const cl = t.closest('[data-claim]'); if (cl) { e.preventDefault(); claim(+cl.dataset.claim); }
+  const mn = t.closest('[data-menu]'); if (mn) { e.preventDefault(); openMenu(+mn.dataset.menu); }
+  const od = t.closest('[data-order]'); if (od) { const o = byId(+od.dataset.order); S.cafe !== o.cafe.id && openMenu(o.cafe.id); S.cart['combo:' + o.id] = (S.cart['combo:' + o.id] || 0) + 1; S.view = 'menu'; drawMenu(); go('menu'); toast(`${o.title} added to your order`); }
+  const us = t.closest('[data-use]'); if (us) { const c = S.claims.find(x => x.code === us.dataset.use); $$('.modal').forEach(m => m.remove()); openMenu(c.cafeId, c.code); toast('Your coupon will be applied when you confirm the order'); }
+  if (t.closest('[data-neworder]')) { S.view = 'menu'; drawMenu(); }
+});
+
+// ---------- spin & win ----------
+const prizes = [];
+while (prizes.length < 8 || prizes.length % D.wheel.length) { prizes.push(...D.wheel); if (prizes.length >= 12) break; }
+const seg = 360 / prizes.length;
+let turned = 0;
+(function drawWheel() {
+  const pt = (a, r) => [Math.sin(a * Math.PI / 180) * r, -Math.cos(a * Math.PI / 180) * r];
+  $('#wheel').innerHTML = prizes.map((p, i) => {
+    const a0 = i * seg, [x0, y0] = pt(a0, 100), [x1, y1] = pt(a0 + seg, 100), mid = a0 + seg / 2;
+    const fill = p.win ? (i % 2 ? '#B5294C' : '#8A1734') : (i % 4 === 1 ? '#2A201A' : '#1F1814');
+    const small = p.win ? p.cafe : 'Next time';
+    return `<path d="M0 0 L${x0.toFixed(2)} ${y0.toFixed(2)} A100 100 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z" fill="${fill}" stroke="rgba(217,182,114,.55)" stroke-width=".8"/>
+      <g transform="rotate(${(mid - 90).toFixed(2)})"><text class="w-big" x="93" y="-1.5" text-anchor="end">${esc(p.win ? p.label.toUpperCase() : 'TRY AGAIN')}</text><text class="w-small" x="93" y="7.5" text-anchor="end">${esc(small.length > 15 ? small.slice(0, 14) + '…' : small)}</text></g>`;
+  }).join('') + '<circle r="100" fill="none" stroke="#D9B672" stroke-width="2.5"/>' +
+    prizes.map((_, i) => { const [x, y] = pt(i * seg, 104); return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="2.4" fill="#F0D9A4"/>`; }).join('');
+})();
+function pick() {
+  const total = D.wheel.reduce((a, p) => a + (p.weight || (p.win ? 16 : 36)), 0);
+  let n = Math.random() * total;
+  for (const p of D.wheel) { n -= p.weight || (p.win ? 16 : 36); if (n <= 0) return p; }
+  return D.wheel[0];
+}
+function drawSpin() {
+  const box = $('#spin-state'), btn = $('#spin-btn'), s = S.spin;
+  btn.disabled = true;
+  if (!s) box.innerHTML = `<div class="msg">No spin yet. Place an order in the <a href="#menu" style="color:var(--gold-hi);font-weight:700">QR menu</a> above to earn one.</div>`;
+  else if (s.state === 'waiting') box.innerHTML = `<div class="msg">Your spin for order #${s.order.no} at <b>${esc(cafeOf(s.order.cafe).name)}</b> unlocks when the café accepts it.</div>`;
+  else if (s.state === 'spun') box.innerHTML = `<div class="msg ok">You spun order #${s.order.no}: <b>${esc(s.result)}</b>. Order again for another spin.</div>`;
+  else if (!S.user) box.innerHTML = `<div class="msg ok">You have a spin for order #${s.order.no}! Log in so we can save your prize.</div><button class="btn btn-gold" data-login>Log in to spin <span class="arr">→</span></button>`;
+  else { box.innerHTML = `<div class="msg ok">You have a spin for order #${s.order.no} at <b>${esc(cafeOf(s.order.cafe).name)}</b>! Tap <b>Spin</b> in the middle of the wheel.</div>`; btn.disabled = false; }
+}
+$('#spin-btn').onclick = async () => {
+  const btn = $('#spin-btn'); btn.disabled = true; btn.classList.add('going');
+  const p = pick();
+  const spots = prizes.map((x, i) => x.id === p.id ? i : -1).filter(i => i >= 0);
+  const idx = spots[Math.floor(Math.random() * spots.length)];
+  const target = 360 - (idx + .5) * seg + (Math.random() - .5) * seg * .6;
+  turned += 360 * 6 + ((target - turned % 360) + 360) % 360;
+  $('#wheel').style.transform = `rotate(${turned}deg)`;
+  await new Promise(r => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 50 : 5600));
+  btn.classList.remove('going');
+  S.tickets++; drawDraws();
+  const draw = D.draws[0];
+  const tk = draw ? `<p class="muted">You also got a ticket in the lucky draw: ${esc(draw.title)}.</p>` : '';
+  if (p.win) {
+    const until = new Date(Date.now() + 864e5 * (p.validDays || 14)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const c = { code: newCode(), offerId: null, cafeId: p.cafeId, title: 'Spin & win: ' + p.label, d: { type: p.label.includes('%') ? 'percent' : 'flat', value: parseInt(p.label.replace(/\D/g, ''), 10) }, minBill: p.minBill || 0, used: false, until };
+    S.claims.unshift(c); drawWallet();
+    S.spin.state = 'spun'; S.spin.result = `${p.label} at ${p.cafe}`;
+    modal(`<div class="win-card"><span class="script" style="color:var(--gold);font-size:26px">You won!</span><h2>${esc(p.label)} <em>at ${esc(p.cafe)}</em></h2>
+      <div class="code">${esc(c.code)}</div><p class="muted">Use it on your next QR order at ${esc(p.cafe)}${c.minBill ? ` (minimum bill ₹${c.minBill})` : ''}. Valid until ${esc(until)}. Saved in My coupons.</p>${tk}
+      <div class="win-acts"><button class="btn btn-gold" data-use="${esc(c.code)}">Order at ${esc(p.cafe)} <span class="arr">→</span></button><button class="btn btn-line" data-close>Close</button></div></div>`);
+  } else {
+    S.spin.state = 'spun'; S.spin.result = 'Better luck next time';
+    modal(`<div class="win-card"><span class="script" style="color:var(--gold);font-size:26px">So close!</span><h2>Better luck <em>next time</em></h2><p class="muted">Every QR order gives you another spin.</p>${tk}<div class="win-acts"><button class="btn btn-gold" data-close>OK</button></div></div>`);
+  }
+  drawSpin();
+};
+function drawDraws() {
+  const date = s => new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  $('#draws').innerHTML = D.draws.map(d => `<article class="draw"><img src="${img(d.photo)}" alt="" loading="lazy"><div class="draw-body"><span class="pill pill-sample">Sample</span>
+    <span class="eyebrow" style="color:var(--gold)">Draw on ${esc(date(d.endsOn))}</span><h3>${esc(d.title)}</h3><p>${esc(d.prize)}</p>
+    <div class="draw-meta"><span><b>${d.tickets + S.tickets}</b> ${d.tickets + S.tickets === 1 ? 'ticket' : 'tickets'} in</span><span>Yours: <b>${S.tickets}</b></span></div></div></article>`).join('');
+}
+
+// ---------- ticker + start ----------
+const words = D.offers.slice(0, 12).map(o => `<span>${esc(o.badge)} ${esc(o.unit)} · ${esc(o.title)} @ ${esc(o.cafe.name)}</span>`).join('');
+$('#ticker').innerHTML = `<div class="track">${words}${words}</div>`;
+header(); hero(); drawCoupons();
+$('#combo-grid').innerHTML = D.offers.filter(o => o.kind === 'combo').map(o => offerCard(o)).join('');
+$('#cafe-grid').innerHTML = D.cafes.map(cafeCard).join('');
+drawWallet(); drawMenu(); drawSpin(); drawDraws();
+}
+</script>
+</body>
+</html>
