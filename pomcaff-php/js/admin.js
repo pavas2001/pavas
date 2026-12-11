@@ -83,6 +83,17 @@
       <tr><td class="mono">${esc(c.code)}</td><td>${esc(c.diner)}<br><small class="mono">${esc(c.phone)}</small></td><td>${esc(c.offer)}</td><td>${esc(c.cafe)}</td>
       <td>${c.status === 'redeemed' ? `<span class="pill pill-white">Used</span><br><small>${date(c.redeemedAt)}</small>` : '<span class="pill pill-green">Ready</span>'}</td><td><small>${date(c.createdAt)}</small></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No claims yet.</td></tr>');
   }
+  $('#add-cafe').onsubmit = async e => {
+    e.preventDefault();
+    const m = $('#nc-msg'); m.hidden = true;
+    const v = id => $(id).value.trim();
+    try {
+      const out = await api('/admin/cafes', { body: { ownerName: v('#nc-owner'), phone: v('#nc-phone'), name: v('#nc-name'), type: $('#nc-type').value, area: v('#nc-area'), city: v('#nc-city') } });
+      e.target.reset();
+      m.className = 'msg ok'; m.innerHTML = `Café added. The owner can now log in at <b>/partner/login</b> with <b>${esc(out.phone)}</b>.`; m.hidden = false;
+      loaders.cafes();
+    } catch (err) { if (err.status === 401) return location.reload(); m.className = 'msg err'; m.textContent = err.message; m.hidden = false; }
+  };
   $('#f-offers').oninput = drawOffers; $('#f-cafes').oninput = drawCafes; $('#f-users').oninput = drawUsers; $('#f-claims').oninput = drawClaims;
 
   document.addEventListener('click', async e => {

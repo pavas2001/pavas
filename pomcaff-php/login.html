@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/site.css">
 <title>Login · PomCaff</title>
 </head>
-<body data-role="customer" data-mode="login" data-banner="off" style="padding-bottom:0">
+<body data-role="customer" data-banner="off" style="padding-bottom:0">
 <main class="auth">
   <aside class="auth-photo">
     <img src="/img/cafe-window.jpg" alt="">
@@ -23,7 +23,7 @@
   <section class="auth-main">
     <div class="auth-card">
       <div class="switch"><a class="on" href="/login">I'm a diner</a><a href="/partner/login">Café owner</a></div>
-      <div><h1>Log in</h1><p class="sub">We will send a 6-digit code to your WhatsApp.</p></div>
+      <div><h1>Log in</h1><p class="sub">We will send a 6-digit code to your WhatsApp. New here? Your account is created as you log in.</p></div>
       <div id="msg" class="msg" role="alert" hidden></div>
       <form id="step1" class="form" novalidate>
       
@@ -33,11 +33,12 @@
       </form>
       <form id="step2" class="form" hidden>
         <p class="sub">Enter the 6-digit code sent to <b id="sent-to"></b> · <button type="button" class="link-btn" id="change">Change</button></p>
+        <label class="field" id="name-field" hidden><span>Your name</span><input id="name" autocomplete="name" maxlength="60"></label>
         <label class="field"><span>Code</span><input id="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
-        <button class="btn btn-gold" type="submit">Verify & log in <span class="arr">→</span></button>
+        <button class="btn btn-gold" type="submit"><span id="verify-label">Verify & log in</span> <span class="arr">→</span></button>
         <button type="button" class="link-btn" id="resend" disabled>Resend code</button>
       </form>
-      <p class="alt">New to PomCaff? <a href="/signup">Create an account</a></p>
+      <p class="alt">Own a café? <a href="/#contact">Contact us to get listed</a></p>
     </div>
   </section>
 </main>

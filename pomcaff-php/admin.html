@@ -16,6 +16,9 @@
   .adm-bar img { height: 50px; width: auto; }
   .adm-bar .t { font-family: var(--cond); font-style: italic; font-weight: 500; color: var(--gold); font-size: 30px; }
   .adm-bar .sp { margin-left: auto; }
+  .add-cafe { margin-bottom: 22px; display: grid; gap: 14px; }
+  .add-cafe .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; }
+  .add-cafe .btn { justify-self: start; }
   .adm-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 28px 0 20px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
   .kpi { background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; box-shadow: var(--shadow); }
@@ -56,7 +59,22 @@
     </div>
     <div data-pane="overview"><div class="kpis" id="kpis"></div><div class="status" id="status"></div></div>
     <div data-pane="offers" hidden><div class="tools"><input class="search" id="f-offers" placeholder="Search offers or cafés"></div><div class="tbl-wrap"><table id="t-offers"></table></div></div>
-    <div data-pane="cafes" hidden><div class="tools"><input class="search" id="f-cafes" placeholder="Search cafés"><button class="btn btn-ghost btn-sm" id="rm-samples">Remove sample cafés</button><button class="btn btn-ghost btn-sm" id="add-samples">Bring samples back</button></div><div class="tbl-wrap"><table id="t-cafes"></table></div></div>
+    <div data-pane="cafes" hidden>
+      <form class="panel add-cafe" id="add-cafe" novalidate>
+        <h3>List a café</h3>
+        <p class="hint">Cafés cannot sign up on the site. Add the café and its owner here, then tell the owner to log in at <b>/partner/login</b> with this mobile number.</p>
+        <div class="grid2">
+          <label class="field"><span>Owner name</span><input id="nc-owner" maxlength="60" required></label>
+          <label class="field"><span>Owner mobile</span><div class="phone"><b>+91</b><input id="nc-phone" type="tel" inputmode="tel" placeholder="98765 43210" maxlength="16" required></div></label>
+          <label class="field"><span>Café name</span><input id="nc-name" maxlength="80" required></label>
+          <label class="field"><span>Type</span><select id="nc-type" required><option value="">Choose…</option><option value="cafe">Café</option><option value="resto">Resto-café</option><option value="bakery">Bakery</option><option value="hotel">Hotel</option></select></label>
+          <label class="field"><span>Area</span><input id="nc-area" maxlength="60"></label>
+          <label class="field"><span>City</span><input id="nc-city" maxlength="60"></label>
+        </div>
+        <div id="nc-msg" class="msg" hidden></div>
+        <button class="btn btn-gold" type="submit">Add café <span class="arr">→</span></button>
+      </form>
+      <div class="tools"><input class="search" id="f-cafes" placeholder="Search cafés"><button class="btn btn-ghost btn-sm" id="rm-samples">Remove sample cafés</button><button class="btn btn-ghost btn-sm" id="add-samples">Bring samples back</button></div><div class="tbl-wrap"><table id="t-cafes"></table></div></div>
     <div data-pane="users" hidden><div class="tools"><input class="search" id="f-users" placeholder="Search name or number"></div><div class="tbl-wrap"><table id="t-users"></table></div></div>
     <div data-pane="claims" hidden><div class="tools"><input class="search" id="f-claims" placeholder="Search code, diner or café"></div><div class="tbl-wrap"><table id="t-claims"></table></div></div>
   </section>

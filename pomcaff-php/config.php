@@ -17,6 +17,13 @@ return [
     'twilio_auth_token' => '',
     'twilio_from' => '',
 
+    // How cafés contact you to get listed (shown in "Contact us" on the home page).
+    // Café owners cannot sign up on the site: you add each café in the admin page (Cafés tab).
+    // contact_whatsapp: your WhatsApp number, e.g. '98765 43210'. Leave any of these empty to hide it.
+    'contact_whatsapp' => '',
+    'contact_phone' => '',
+    'contact_email' => '',
+
     // Sample cafés and offers (tagged "Sample"). Set to false to remove them.
     'seed_samples' => true,
 

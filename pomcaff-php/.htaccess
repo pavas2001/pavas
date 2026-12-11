@@ -17,6 +17,10 @@ RewriteRule ^(lib|data|vendor)(/|$) - [F,L]
 RewriteRule ^(config\.php|composer\.(json|lock)|\.htaccess)$ - [F,L]
 RewriteRule ^healthz$ api.php?r=health [L,QSA]
 
+# Sign-up pages were removed: diners just log in, cafés contact PomCaff to be listed
+RewriteRule ^signup(\.html)?/?$ /login [R=301,L,QSA]
+RewriteRule ^partner/signup(\.html)?/?$ /#contact [R=301,NE,L]
+
 # API
 RewriteRule ^api/(.*)$ api.php?r=$1 [L,QSA]
 

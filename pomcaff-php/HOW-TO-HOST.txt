@@ -26,6 +26,14 @@ everything is saved in the "data" folder.
 5. Open https://deals.yourdomain.com  (your subdomain).
    Check: https://deals.yourdomain.com/healthz should show {"ok":true}
 
+Adding cafés (there is no café sign-up page)
+   Cafés contact you through "Contact us" on the home page. Put your details in config.php:
+   contact_whatsapp, contact_phone, contact_email (leave one empty to hide that button).
+   Then open /admin → Cafés → "List a café": owner name, owner mobile, café name, type, area, city.
+   Tell the owner to log in at /partner/login with that mobile number.
+   Diners have no sign-up page either: they log in at /login, and a new number gets an account
+   (we ask their name with the code). Old /signup links go to /login automatically.
+
 QR menu & table orders (café owners)
    In the café dashboard, "Add to PomCaff" has three tabs:
    - Offer item: item name, photo, real rate, offer rate. Shows on the QR menu.
@@ -47,7 +55,7 @@ Website admin login  (https://deals.yourdomain.com/admin)
       You can also change 'admin_username' (default: admin).
    3. Open /admin and log in. Until a password is set, the admin page stays locked.
    The admin can see totals, every offer, café, user and claimed code; hide or delete offers;
-   delete cafés; remove users; and remove (or bring back) the sample cafés.
+   add and delete cafés; remove users; and remove (or bring back) the sample cafés.
    5 wrong passwords lock that device out for 15 minutes.
 
 Settings (edit config.php in File Manager, then Save)
@@ -60,6 +68,9 @@ Settings (edit config.php in File Manager, then Save)
    twilio_from         Optional Twilio SMS, used if WhatsApp is not set up or a WhatsApp send fails.
                        If neither is filled in, the site is in TEST MODE: login codes are shown
                        on screen, so anyone can log in as any number. Fill these in before launch.
+   contact_whatsapp,
+   contact_phone,
+   contact_email       How cafés contact you to get listed ("Contact us" on the home page).
    seed_samples        false = remove the 8 sample cafés and 18 sample offers.
 
 WhatsApp login codes (Meta WhatsApp Cloud API)

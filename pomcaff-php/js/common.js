@@ -33,11 +33,11 @@ const PC = (() => {
     const { user, smsTestMode } = await me();
     const link = (href, key, label) => `<a href="${href}" class="${active === key ? 'on' : ''}">${label}</a>`;
     let cta;
-    if (!user) cta = `<a class="btn btn-line btn-sm" href="/signup">Sign up</a><a class="btn btn-gold" href="/login">Login</a>`;
+    if (!user) cta = `<a class="btn btn-gold" href="/login">Login</a>`;
     else if (user.role === 'owner') cta = `<span class="who">${esc(user.name)}</span><a class="btn btn-gold" href="/partner/dashboard">Dashboard</a><button class="btn btn-line btn-sm" data-logout>Logout</button>`;
     else cta = `<span class="who">Hi, ${esc(user.name.split(' ')[0])}</span><a class="btn btn-gold" href="/wallet">My coupons</a><button class="btn btn-line btn-sm" data-logout>Logout</button>`;
     el.innerHTML = `<a class="logo" href="/" aria-label="PomCaff home"><img src="/assets/logo-badge.svg" alt="PomCaff"></a>
-      <nav class="nav-links" aria-label="Main">${link('/#coupons', 'coupons', 'Coupons')}${link('/#offers', 'offers', 'Offers')}${link('/#cafes', 'cafes', 'Cafés')}${user ? '' : link('/login', 'login', 'Login')}</nav>
+      <nav class="nav-links" aria-label="Main">${link('/#coupons', 'coupons', 'Coupons')}${link('/#offers', 'offers', 'Offers')}${link('/#cafes', 'cafes', 'Cafés')}</nav>
       <div class="nav-cta">${cta}</div>`;
     $('[data-logout]', el)?.addEventListener('click', async () => { await api('/auth/logout', { body: {} }).catch(() => {}); location.href = '/'; });
     if (smsTestMode && !$('.test-banner') && document.body.dataset.banner !== 'off') {
@@ -54,8 +54,8 @@ const PC = (() => {
     el.innerHTML = `<div class="wrap"><div class="cols">
       <div><img class="logo" src="/assets/logo-badge.svg" alt="PomCaff"><p style="margin-top:12px;max-width:34ch">Coupons and combo offers from cafés, resto-cafés, bakeries and hotels near you.</p></div>
       <div><h4>Diners</h4><a href="/#coupons">Coupons</a><a href="/#offers">Combo offers</a><a href="/#cafes">Cafés</a><a href="/wallet">My coupons</a></div>
-      <div><h4>Account</h4><a href="/signup">Sign up</a><a href="/login">Login</a><a href="/admin">Website admin</a></div>
-      <div><h4>Café owners</h4><a href="/partner/signup">List your café</a><a href="/partner/login">Owner login</a><a href="/partner/dashboard">Dashboard</a></div>
+      <div><h4>Account</h4><a href="/login">Login</a><a href="/admin">Website admin</a></div>
+      <div><h4>Café owners</h4><a href="/#contact">List your café</a><a href="/partner/login">Owner login</a><a href="/partner/dashboard">Dashboard</a></div>
     </div><div class="fine"><span>© ${new Date().getFullYear()} PomCaff</span><span>Food photos from Unsplash. Offers marked “Sample” are examples, not real cafés.</span></div></div>`;
   }
 
@@ -106,7 +106,7 @@ const PC = (() => {
 
   async function claim(id, btn) {
     const { user } = await me();
-    if (!user) { location.href = '/signup?next=' + encodeURIComponent(location.pathname + location.search + '#claim-' + id); return; }
+    if (!user) { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search + '#claim-' + id); return; }
     if (user.role !== 'customer') { toast('Café owner accounts cannot claim coupons. Log in as a diner.'); return; }
     if (btn) btn.disabled = true;
     try {

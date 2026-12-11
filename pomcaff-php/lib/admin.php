@@ -108,6 +108,26 @@ function admin_route(string $method, string $path): never
                 FROM cafes c LEFT JOIN users u ON u.id = c.owner_id ORDER BY c.sample ASC, c.created_at DESC", [today()]);
             out(['cafes' => array_map(fn($c) => public_cafe($c) + ['offersTotal' => (int) $c['offers_total'], 'ownerName' => $c['owner_name'], 'ownerPhone' => $c['owner_phone'], 'createdAt' => (int) $c['created_at']], $rows)]);
 
+        case 'POST cafes':
+            // Café owners cannot sign up on the site: the admin lists a café and its owner here,
+            // then the owner logs in at /partner/login with this mobile number.
+            $b = body();
+            $phone = norm_phone($b['phone'] ?? '');
+            $owner = str($b['ownerName'] ?? '', 60);
+            $cname = str($b['name'] ?? '', 80);
+            if ($owner === '') throw new HttpError(400, "Enter the owner's name.");
+            if (!$phone) throw new HttpError(400, "Enter the owner's mobile number.");
+            if ($cname === '') throw new HttpError(400, 'Enter the café name.');
+            if (!in_array($b['type'] ?? '', TYPES, true)) throw new HttpError(400, 'Pick what kind of place it is.');
+            if (one("SELECT id FROM users WHERE phone = ? AND role = 'owner'", [$phone]))
+                throw new HttpError(409, 'This mobile number already owns a café on PomCaff.');
+            $cid = tx(function () use ($phone, $owner, $cname, $b) {
+                $uid = run("INSERT INTO users (phone, role, name, created_at) VALUES (?, 'owner', ?, ?)", [$phone, $owner, now_ms()]);
+                return run('INSERT INTO cafes (owner_id, name, type, area, city, created_at) VALUES (?,?,?,?,?,?)',
+                    [$uid, $cname, $b['type'], str($b['area'] ?? '', 60), str($b['city'] ?? '', 60), now_ms()]);
+            });
+            out(['ok' => true, 'id' => (int) $cid, 'phone' => $phone]);
+
         case 'DELETE cafes/:id':
             run('DELETE FROM cafes WHERE id = ?', [$id]);
             out(['ok' => true]);

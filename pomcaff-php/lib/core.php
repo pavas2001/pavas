@@ -181,14 +181,16 @@ function send_whatsapp(string $to, string $code): bool
     return false;
 }
 
-function request_otp($phoneIn, $role, string $mode): array
+function request_otp($phoneIn, $role): array
 {
     $phone = norm_phone($phoneIn);
     if (!$phone) throw new HttpError(400, 'Enter a valid mobile number.');
     if (!in_array($role, ['customer', 'owner'], true)) throw new HttpError(400, 'Unknown account type.');
     $existing = one('SELECT id FROM users WHERE phone = ? AND role = ?', [$phone, $role]);
-    if ($mode === 'login' && !$existing) throw new HttpError(404, 'No account with this number yet. Please sign up first.');
-    if ($mode === 'signup' && $existing) throw new HttpError(409, 'This number already has an account. Please log in.');
+    // Diners: a new number gets an account when the code is checked. Café owners are added by the
+    // website admin only, so an unknown owner number is refused here.
+    if ($role === 'owner' && !$existing) throw new HttpError(404, 'This number is not listed as a café owner. Contact PomCaff to list your café.');
+    $isNew = !$existing;
 
     $hourAgo = now_ms() - 3600000;
     if (one('SELECT COUNT(*) n FROM otps WHERE phone = ? AND created_at > ?', [$phone, $hourAgo])['n'] >= 5)
@@ -201,13 +203,27 @@ function request_otp($phoneIn, $role, string $mode): array
     run('INSERT INTO otps (phone, role, code_hash, ip, expires_at, created_at) VALUES (?,?,?,?,?,?)',
         [$phone, $role, hmac("$phone|$role|$code"), client_ip(), now_ms() + OTP_TTL_MS, now_ms()]);
 
-    if (test_mode()) return ['phone' => $phone, 'testMode' => true, 'testCode' => $code, 'channel' => 'test'];
+    if (test_mode()) return ['phone' => $phone, 'isNew' => $isNew, 'testMode' => true, 'testCode' => $code, 'channel' => 'test'];
     if (whatsapp_configured()) {
-        if (send_whatsapp($phone, $code)) return ['phone' => $phone, 'testMode' => false, 'channel' => 'whatsapp'];
+        if (send_whatsapp($phone, $code)) return ['phone' => $phone, 'isNew' => $isNew, 'testMode' => false, 'channel' => 'whatsapp'];
         if (!sms_configured()) throw new HttpError(502, 'Could not send the WhatsApp code. Check that this number uses WhatsApp, then try again.');
     }
     send_sms($phone, "$code is your PomCaff code. It expires in 10 minutes. Do not share it.");
-    return ['phone' => $phone, 'testMode' => false, 'channel' => 'sms'];
+    return ['phone' => $phone, 'isNew' => $isNew, 'testMode' => false, 'channel' => 'sms'];
+}
+
+// How cafés reach the PomCaff team to get listed (set in config.php).
+function contact_info(): array
+{
+    $digits = fn($v) => preg_replace('/\D/', '', (string) $v);
+    $wa = $digits(cfg('contact_whatsapp'));
+    if (strlen($wa) === 10) $wa = '91' . $wa;
+    $email = trim((string) cfg('contact_email'));
+    return [
+        'whatsapp' => $wa,
+        'phone' => trim((string) cfg('contact_phone')),
+        'email' => filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : '',
+    ];
 }
 
 function check_otp(string $phone, string $role, $code): void

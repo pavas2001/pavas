@@ -102,36 +102,24 @@ try {
         // ---------- auth ----------
         case 'POST auth/otp':
             $b = body();
-            out(request_otp($b['phone'] ?? '', $b['role'] ?? '', ($b['mode'] ?? '') === 'signup' ? 'signup' : 'login'));
+            out(request_otp($b['phone'] ?? '', $b['role'] ?? ''));
 
         case 'POST auth/verify':
             $b = body();
             $role = ($b['role'] ?? '') === 'owner' ? 'owner' : 'customer';
             $phone = norm_phone($b['phone'] ?? '');
             if (!$phone) throw new HttpError(400, 'Enter a valid mobile number.');
-            $signup = ($b['mode'] ?? '') === 'signup';
             $user = one('SELECT * FROM users WHERE phone = ? AND role = ?', [$phone, $role]);
-            $cafeIn = is_array($b['cafe'] ?? null) ? $b['cafe'] : [];
-            if ($signup && !$user) {
-                if (str($b['name'] ?? '', 60) === '') throw new HttpError(400, 'Please tell us your name.');
-                if ($role === 'owner') {
-                    if (str($cafeIn['name'] ?? '', 80) === '') throw new HttpError(400, 'Please enter your café name.');
-                    if (!in_array($cafeIn['type'] ?? '', TYPES, true)) throw new HttpError(400, 'Pick what kind of place it is.');
-                }
-            }
+            if (!$user && $role === 'owner') throw new HttpError(404, 'This number is not listed as a café owner. Contact PomCaff to list your café.');
+            $name = str($b['name'] ?? '', 60);
+            if (!$user && $name === '') throw new HttpError(400, 'Please tell us your name.');
             check_otp($phone, $role, $b['code'] ?? '');
             if (!$user) {
-                if (!$signup) throw new HttpError(404, 'No account with this number yet. Please sign up first.');
-                $user = tx(function () use ($phone, $role, $b, $cafeIn) {
-                    $uid = run('INSERT INTO users (phone, role, name, created_at) VALUES (?,?,?,?)', [$phone, $role, str($b['name'], 60), now_ms()]);
-                    if ($role === 'owner')
-                        run('INSERT INTO cafes (owner_id, name, type, area, city, created_at) VALUES (?,?,?,?,?,?)',
-                            [$uid, str($cafeIn['name'], 80), $cafeIn['type'], str($cafeIn['area'] ?? '', 60), str($cafeIn['city'] ?? '', 60), now_ms()]);
-                    return one('SELECT * FROM users WHERE id = ?', [$uid]);
-                });
+                $uid = run('INSERT INTO users (phone, role, name, created_at) VALUES (?,?,?,?)', [$phone, 'customer', $name, now_ms()]);
+                $user = one('SELECT * FROM users WHERE id = ?', [$uid]);
             }
             start_session((int) $user['id']);
-            out(['user' => ['id' => (int) $user['id'], 'name' => $user['name'], 'role' => $user['role'], 'phone' => $user['phone']]]);
+            out(['user' => ['id' => (int) $user['id'], 'name' => $user['name'], 'role' => $user['role'], 'phone' => $user['phone']], 'created' => !empty($uid)]);
 
         case 'POST auth/logout':
             end_session();
@@ -141,6 +129,9 @@ try {
             $u = current_user();
             $cafe = $u && $u['role'] === 'owner' ? one('SELECT * FROM cafes WHERE owner_id = ?', [$u['id']]) : null;
             out(['user' => $u, 'cafe' => $cafe ? public_cafe($cafe) : null, 'smsTestMode' => test_mode()]);
+
+        case 'GET contact':
+            out(contact_info());
 
         case 'GET health':
             out(['ok' => true]);

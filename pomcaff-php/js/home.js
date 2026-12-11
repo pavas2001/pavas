@@ -122,3 +122,17 @@
     } catch {}
   }
 })();
+
+// "Contact us" for cafés that want to be listed. Details come from config.php.
+(async () => {
+  const box = document.getElementById('contact-btns');
+  if (!box) return;
+  const c = await PC.api('/contact').catch(() => ({}));
+  const msg = encodeURIComponent('Hi PomCaff, I would like to list my café.');
+  const btns = [];
+  if (c.whatsapp) btns.push(`<a class="btn btn-gold" href="https://wa.me/${c.whatsapp}?text=${msg}" target="_blank" rel="noopener">WhatsApp us <span class="arr">→</span></a>`);
+  if (c.phone) btns.push(`<a class="btn btn-line" href="tel:${PC.esc(c.phone.replace(/[^\d+]/g, ''))}">Call ${PC.esc(c.phone)}</a>`);
+  if (c.email) btns.push(`<a class="btn btn-line" href="mailto:${PC.esc(c.email)}?subject=${encodeURIComponent('List my café on PomCaff')}">Email us</a>`);
+  if (!btns.length) btns.push('<span class="muted">Contact details are coming soon.</span>');
+  box.insertAdjacentHTML('afterbegin', btns.join(''));
+})();

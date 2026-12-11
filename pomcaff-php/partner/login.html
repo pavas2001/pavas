@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/site.css">
 <title>Owner login · PomCaff</title>
 </head>
-<body data-role="owner" data-mode="login" data-banner="off" style="padding-bottom:0">
+<body data-role="owner" data-banner="off" style="padding-bottom:0">
 <main class="auth">
   <aside class="auth-photo">
     <img src="/img/cafe-counter.jpg" alt="">
@@ -23,7 +23,7 @@
   <section class="auth-main">
     <div class="auth-card">
       <div class="switch"><a href="/login">I'm a diner</a><a class="on" href="/partner/login">Café owner</a></div>
-      <div><h1>Owner login</h1><p class="sub">Log in with the mobile number you signed up with.</p></div>
+      <div><h1>Owner login</h1><p class="sub">Log in with the mobile number PomCaff listed for your café.</p></div>
       <div id="msg" class="msg" role="alert" hidden></div>
       <form id="step1" class="form" novalidate>
       
@@ -34,10 +34,10 @@
       <form id="step2" class="form" hidden>
         <p class="sub">Enter the 6-digit code sent to <b id="sent-to"></b> · <button type="button" class="link-btn" id="change">Change</button></p>
         <label class="field"><span>Code</span><input id="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
-        <button class="btn btn-gold" type="submit">Verify & log in <span class="arr">→</span></button>
+        <button class="btn btn-gold" type="submit"><span id="verify-label">Verify & log in</span> <span class="arr">→</span></button>
         <button type="button" class="link-btn" id="resend" disabled>Resend code</button>
       </form>
-      <p class="alt">Not listed yet? <a href="/partner/signup">List your café</a></p>
+      <p class="alt">Not listed yet? <a href="/#contact">Contact us to list your café</a></p>
     </div>
   </section>
 </main>
