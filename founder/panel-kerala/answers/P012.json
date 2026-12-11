@@ -1,0 +1,13 @@
+{
+  "id": "P012",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "The price is fine, but I'm opening a second outlet and I can't bet both on an unknown startup when nothing here says I can run two outlets from one login on my phone. I might start the free trial, but I wouldn't pay this month before I've seen it handle the Swiggy/Zomato orders and my GST reports properly.",
+  "objection": "Does 'Swiggy/Zomato orders' mean they come straight into the POS, or do my staff still punch them in from the tablets? And is ₹9,999 per outlet, with one dashboard for both cafés, or do I pay twice and check two apps?",
+  "would_change_my_mind": "A live demo on my own thermal printer showing a Swiggy/Zomato order coming in automatically and both outlets' sales and stock on one phone dashboard, plus a GST report my accountant accepts.",
+  "price_too_cheap": 2500,
+  "price_cheap": 6000,
+  "price_expensive": 14000,
+  "price_too_expensive": 22000
+}

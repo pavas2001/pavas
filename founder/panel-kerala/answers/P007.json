@@ -1,0 +1,13 @@
+{
+  "id": "P007",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "With the second outlet coming, this is ₹9,999 for each shop every year, so about ₹20,000 just for billing, and my orders mostly come through Swiggy and Zomato anyway. Nothing here says I can watch both outlets' staff and stock from one phone, and that is the only reason I would switch.",
+  "objection": "Twenty thousand a year for two outlets is too much for billing software, and I don't know if this small Kerala company will still be answering my calls in two years.",
+  "would_change_my_mind": "One price for both outlets, around ₹12,000 a year, plus an owner app showing me both shops' sales, staff and stock live on my phone. Then I would try the free trial at the new outlet.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 7000,
+  "price_too_expensive": 12000
+}

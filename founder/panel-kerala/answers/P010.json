@@ -1,0 +1,13 @@
+{
+  "id": "P010",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "Most of my orders come in through Swiggy and Zomato anyway, so I don't need QR tables, khata or an AI assistant. Ten thousand a year is a lot from my margins for a billing system when I already manage with what I have.",
+  "objection": "They say it keeps billing when the internet drops, but I've heard that before. If aggregator orders stop coming into the system during the dinner rush, I lose money, and a small startup from Kerala may not pick up the phone at 9 pm.",
+  "would_change_my_mind": "A cheaper basic plan of around ₹4,000-5,000 a year with just billing, Swiggy/Zomato order sync and KOT, and a trial where I see it survive a real internet cut during a rush.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 7000,
+  "price_too_expensive": 10000
+}

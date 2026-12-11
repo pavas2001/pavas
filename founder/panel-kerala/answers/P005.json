@@ -1,0 +1,13 @@
+{
+  "id": "P005",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "convenience",
+  "reason": "I might run the free trial, but my counter boys can barely handle a simple billing app in the evening rush. With KOTs, QR ordering, stock and attendance all in one, I see bills getting messed up and me fixing it at night. And ₹9,999 a year is a lot for a café that is under a year old.",
+  "objection": "My staff are not tech-savvy and won't use it properly. If billing slows down at the counter during the rush, I lose customers, and all the extra features are just more for them to get wrong.",
+  "would_change_my_mind": "If the Pixberry team came to the café, set it up and trained my staff for free, and then gave me a simple billing-only plan for around ₹5,000 a year that I could upgrade later.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 7500,
+  "price_too_expensive": 12000
+}

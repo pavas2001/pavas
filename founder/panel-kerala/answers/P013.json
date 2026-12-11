@@ -1,0 +1,13 @@
+{
+  "id": "P013",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "I set up billing when I opened and it works, and I don't move my whole café onto a small startup's software just because I saw it once. Nobody in my owners' WhatsApp group has said a word about Pixberry, so I'm not switching.",
+  "objection": "Pixberry is a small company. If they shut down or stop picking up the phone on a Saturday night rush, my billing, GST invoices and Swiggy/Zomato orders are all stuck with them.",
+  "would_change_my_mind": "Two or three café owners I know, or people in my WhatsApp group, telling me they've run it for six months or more and support actually answers fast when something breaks.",
+  "price_too_cheap": 2500,
+  "price_cheap": 5000,
+  "price_expensive": 10000,
+  "price_too_expensive": 15000
+}

@@ -1,0 +1,13 @@
+{
+  "id": "P009",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "I might sign up for the free trial, but I won't pay for it yet. My whole worry is staff deleting or editing bills and stock going missing, and nowhere does it say every bill edit, void and discount is logged against a staff login. On top of that, I'd be putting all my sales data with a small startup I've never heard of, and nothing tells me who can see that data or where it's kept.",
+  "objection": "Is my sales data safe with a small company, and who can see it? And can a cashier still cancel or edit a bill without me finding out?",
+  "would_change_my_mind": "Seeing during the trial a locked audit log of every bill edit, cancellation and discount by staff name, with owner-only access to reports, plus a clear written promise about who holds my data and that I can export it, with GST reports my accountant accepts.",
+  "price_too_cheap": 2500,
+  "price_cheap": 6000,
+  "price_expensive": 12000,
+  "price_too_expensive": 18000
+}

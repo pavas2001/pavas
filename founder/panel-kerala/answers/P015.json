@@ -1,0 +1,13 @@
+{
+  "id": "P015",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "Ten thousand rupees a year for billing is too much for my small place. My billing machine and Excel already do the job, and I have never paid for software.",
+  "objection": "My staff keep changing, so who will learn all these features, and if they don't use it properly I have just thrown ₹10,000 a year away on top of my bills.",
+  "would_change_my_mind": "A much cheaper plan, say ₹3,000 a year for just billing, GST and the printer, and someone actually coming to set it up and train my staff.",
+  "price_too_cheap": 500,
+  "price_cheap": 2000,
+  "price_expensive": 4000,
+  "price_too_expensive": 6000
+}

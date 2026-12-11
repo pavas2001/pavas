@@ -1,0 +1,13 @@
+{
+  "id": "P003",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "My Petpooja setup already takes my Swiggy and Zomato orders and prints KOTs fine, and this costs about the same, so I'd take on all the switching pain and the risk of a lost rush hour for nothing. A trial means re-entering my whole menu and retraining staff just to find out.",
+  "objection": "If the Swiggy/Zomato integration glitches or billing slows down during the dinner rush, I lose orders and ratings. I don't know this small Kerala startup, and I don't know if they'll still be around in two years.",
+  "would_change_my_mind": "If they moved my menu and data across for free, ran it alongside Petpooja for a month, and charged clearly less than I pay now, with a few cloud kitchens near me who already use it without problems.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 14000
+}

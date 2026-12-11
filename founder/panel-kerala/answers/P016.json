@@ -1,0 +1,13 @@
+{
+  "id": "P016",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "My billing machine and Excel work fine, and most of my orders already come in through the Swiggy and Zomato tablets, so I don't see what I'd fix by paying ₹10,000 a year. I've never paid for software and I'm not going to lose days in my busy week setting up menus, printers and QR codes to find out.",
+  "objection": "Setting up the whole menu, linking my printer and getting staff used to it will eat days I don't have, and if it breaks during the lunch rush I'm stuck waiting on a WhatsApp reply.",
+  "would_change_my_mind": "If someone from Pixberry came to the café and set everything up for me in one evening, menu, printer and Swiggy/Zomato orders on one screen, free, and a café owner nearby told me it actually saved them time.",
+  "price_too_cheap": 1500,
+  "price_cheap": 3000,
+  "price_expensive": 6000,
+  "price_too_expensive": 10000
+}

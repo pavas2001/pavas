@@ -1,0 +1,13 @@
+{
+  "id": "P014",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "My Petpooja setup works and my Swiggy/Zomato orders flow through it every day. I won't risk my billing on a small Kerala startup just to save a little money.",
+  "objection": "Pixberry is a small company. If they shut down or their support is slow on a Friday night rush when the aggregator orders stop syncing, my business stops. Petpooja is big and everyone in my WhatsApp groups uses it.",
+  "would_change_my_mind": "Two or three owners from my own WhatsApp groups running it for six months without problems, plus them doing the full migration of my menu and data for free.",
+  "price_too_cheap": 3000,
+  "price_cheap": 6000,
+  "price_expensive": 10000,
+  "price_too_expensive": 15000
+}

@@ -1,0 +1,13 @@
+{
+  "id": "P002",
+  "buys": true,
+  "purchases_first_month": 1,
+  "reason_code": "need",
+  "reason": "I'd start the 14-day trial on a weekday, and if offline billing holds up through a weekend rush and the GST report is something my accountant accepts without redoing it, I'd pay ₹999 for the first month before going annual. QR-to-UPI ordering plus the Swiggy/Zomato orders in one screen is what I want, and ₹9,999 a year is less than what I'm paying now.",
+  "objection": "They say it keeps billing when the internet drops, but I need to see it: do the KOTs still print, does the UPI-paid QR order sync later without double-billing, and does a small Kerala startup actually pick up the phone at 9pm on a Saturday? Moving my menu, recipes and two years of customer khata over is also a pain.",
+  "would_change_my_mind": "If the internet drops during the trial and bills or KOTs are lost, or support takes hours to reply on WhatsApp, I walk away and stay on what I have.",
+  "price_too_cheap": 2500,
+  "price_cheap": 6000,
+  "price_expensive": 15000,
+  "price_too_expensive": 24000
+}

@@ -1,0 +1,13 @@
+{
+  "id": "P006",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "Petpooja already runs my billing, KOTs and Swiggy/Zomato, and my staff finally know it. Switching in the middle of a working café for a few extra features like an AI assistant isn't worth the risk to the evening rush.",
+  "objection": "My staff are not tech-savvy. If they mess up bills or KOTs on a new system during the rush, I lose customers and money, and I'm the one stuck at the counter fixing it.",
+  "would_change_my_mind": "If Petpooja became a real problem, like a big price hike or bad support, and Pixberry came in person to move my menu and data and train my staff for free, with a clear saving of a few thousand rupees a year.",
+  "price_too_cheap": 2500,
+  "price_cheap": 6000,
+  "price_expensive": 11000,
+  "price_too_expensive": 16000
+}

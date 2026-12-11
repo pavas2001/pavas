@@ -1,0 +1,13 @@
+{
+  "id": "P008",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "The café is less than a year old and most orders come on the Swiggy and Zomato tablets anyway, so my billing machine and Excel are enough for now. ₹10,000 a year is real money for something I have never paid for. I might try the free trial, but I would not pay yet.",
+  "objection": "Will it really take Swiggy/Zomato orders without me typing them twice, and work with my old thermal printer? Or will it be one more screen to watch during the rush?",
+  "would_change_my_mind": "Someone from Pixberry sets it up at my counter, shows Swiggy and Zomato orders printing on my own printer, and the price is closer to ₹4,000-5,000 a year.",
+  "price_too_cheap": 1000,
+  "price_cheap": 3000,
+  "price_expensive": 6000,
+  "price_too_expensive": 10000
+}

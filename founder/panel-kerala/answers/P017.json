@@ -1,0 +1,13 @@
+{
+  "id": "P017",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "convenience",
+  "reason": "I'm on the counter every evening myself, so I can't spend days loading the menu, recipes, printers and QR codes while the trial clock runs. And the ad never says it logs every bill edit, cancel and discount by staff name, which is the only reason I'd change systems.",
+  "objection": "Setup will eat my days and break the rush, and I'm not sure it actually shows me who deleted or changed a bill after the KOT went out.",
+  "would_change_my_mind": "If Pixberry comes and loads my menu, printers and QR codes for me in one day, and shows me a per-staff report of every bill edit, void and discount and every stock change.",
+  "price_too_cheap": 2000,
+  "price_cheap": 6000,
+  "price_expensive": 12000,
+  "price_too_expensive": 20000
+}

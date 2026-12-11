@@ -1,0 +1,13 @@
+{
+  "id": "P011",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "My Petpooja setup works and my Swiggy/Zomato orders flow through it every day. Switching to a small Kerala startup I've never heard of could take my billing down on a busy night, and at ₹9,999 a year it isn't cheap enough to be worth that risk.",
+  "objection": "Pixberry is a small company. If it shuts down or support goes quiet in a year, my menu, stock data and aggregator integration are stuck. Nobody in my WhatsApp groups uses it yet.",
+  "would_change_my_mind": "Two or three owners in my local WhatsApp groups running it on Swiggy/Zomato for months with no problems, plus Pixberry doing the full migration from Petpooja for free.",
+  "price_too_cheap": 2500,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 14000
+}
