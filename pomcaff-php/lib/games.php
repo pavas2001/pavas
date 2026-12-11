@@ -64,8 +64,8 @@ function public_draw(array $d, ?array $user = null, bool $admin = false): array
         $r['iWon'] = $d['status'] === 'drawn' && (int) $d['winner_user_id'] === (int) $user['id'];
     }
     if ($admin && $d['winner_user_id']) {
-        $w = one('SELECT name, phone FROM users WHERE id = ?', [$d['winner_user_id']]);
-        $r['winnerFull'] = $w ? ['name' => $w['name'], 'phone' => $w['phone']] : null;
+        $w = one('SELECT name, email, phone FROM users WHERE id = ?', [$d['winner_user_id']]);
+        $r['winnerFull'] = $w ? ['name' => $w['name'], 'email' => $w['email'], 'phone' => $w['phone']] : null;
     }
     return $r;
 }
@@ -302,7 +302,7 @@ function games_admin_route(string $method, string $path): void
             $win = $entries[random_int(0, count($entries) - 1)];   // more tickets = more chances
             $u = one('SELECT * FROM users WHERE id = ?', [$win['user_id']]);
             run("UPDATE draws SET status = 'drawn', winner_user_id = ?, winner_name = ?, drawn_at = ? WHERE id = ? AND status = 'open'", [$u['id'], short_name($u['name']), now_ms(), $id]);
-            out(['ok' => true, 'winner' => ['name' => $u['name'], 'phone' => $u['phone']]]);
+            out(['ok' => true, 'winner' => ['name' => $u['name'], 'email' => $u['email'], 'phone' => $u['phone']]]);
 
         case 'DELETE draws/:id':
             run('DELETE FROM draws WHERE id = ?', [$id]);

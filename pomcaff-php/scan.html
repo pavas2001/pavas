@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0C0908">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<meta name="description" content="Scan the QR code on your café table to open its menu and order.">
+<title>Scan table QR · PomCaff</title>
+</head>
+<body>
+<header class="nav" id="nav"></header>
+
+<section class="spin-hero scan-hero">
+  <div class="wrap scan-grid">
+    <div class="scan-copy">
+      <span class="script" style="color:var(--gold);font-size:26px">Scan · Order · Spin</span>
+      <h1>Scan your <em>table QR</em></h1>
+      <p class="lead">Point your camera at the PomCaff QR code on your café table. The café's menu opens and you can order straight away. Orders of <b class="min-order">₹1000</b> or more earn a spin.</p>
+      <div id="scan-msg" class="msg" role="status" hidden></div>
+      <div class="scan-btns">
+        <button class="btn btn-gold" id="scan-start" type="button">Open camera <span class="arr">→</span></button>
+        <button class="btn btn-line" id="scan-torch" type="button" hidden>Torch on</button>
+        <button class="btn btn-line" id="scan-flip" type="button" hidden>Switch camera</button>
+        <label class="btn btn-line" id="scan-photo">Scan from a photo<input type="file" id="scan-file" accept="image/*" hidden></label>
+      </div>
+      <ol class="spin-how">
+        <li><b>01</b><span>Tap <i>Open camera</i> and allow camera access when your phone asks.</span></li>
+        <li><b>02</b><span>Hold the QR code inside the frame. It opens by itself, no button needed.</span></li>
+        <li><b>03</b><span>Pick your offer items and combos, then place the order from your table.</span></li>
+      </ol>
+    </div>
+    <div class="scan-box" id="scan-box">
+      <video id="scan-video" playsinline muted aria-label="Camera view"></video>
+      <div class="scan-frame" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="scan-line"></span></div>
+      <div class="scan-idle" id="scan-idle"><svg viewBox="0 0 24 24" width="54" height="54" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="7" width="4" height="4"/><rect x="7" y="13" width="4" height="4"/><path d="M13 13h4v4"/></svg><p>The camera view shows here</p></div>
+    </div>
+  </div>
+</section>
+
+<footer id="footer"></footer>
+<script src="/js/common.js"></script>
+<script src="/js/scan.js"></script>
+</body>
+</html>

@@ -155,7 +155,7 @@
   document.getElementById('play-band').innerHTML =
     `<div class="play-tile">${wheel}<span class="eyebrow" style="color:var(--gold)">QR orders of ₹${g.minOrder}+</span><h3>Spin <em>&amp; win</em></h3>
       <p>Order ₹${g.minOrder} or more from a café's table QR. Once the café accepts it, spin that café's wheel to win one of its coupons.</p>
-      <a class="btn btn-gold" href="/spin">How it works <span class="arr">→</span></a></div>` +
+      <div class="scan-btns" style="margin:0"><a class="btn btn-gold" href="/scan">Scan table QR <span class="arr">→</span></a><a class="btn btn-line" href="/spin">How it works</a></div></div>` +
     (d ? `<div class="play-tile"><img src="${PC.safeImg(d.photo)}" alt="" loading="lazy"><span class="eyebrow" style="color:var(--gold)">Lucky draw · ${esc(date(d.endsOn))}${d.sample ? ' · Sample' : ''}</span>
       <h3>${esc(d.title)}</h3><p>${esc(d.prize)}. Each spun order is one ticket.</p>
       <a class="btn btn-line" href="/spin#draws-sec">See the draw <span class="arr">→</span></a></div>` : '');

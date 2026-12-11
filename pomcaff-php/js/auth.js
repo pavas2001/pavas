@@ -1,7 +1,7 @@
 'use strict';
-// Login with a mobile number + one-time code. The page's <body> says data-role="customer|owner".
-// A diner with a new number gets an account here (we ask their name with the code).
-// Café owners are added by the website admin, so an unknown owner number is refused.
+// Login with an email address + a one-time code sent by email (Brevo). The page's <body> says data-role="customer|owner".
+// A diner with a new email gets an account here (we ask their name with the code).
+// Café owners are added by the website admin, so an unknown owner email is refused.
 (async () => {
   const { $, esc, api, me } = PC;
   const role = document.body.dataset.role;
@@ -14,22 +14,21 @@
 
   const step1 = $('#step1'), step2 = $('#step2'), msg = $('#msg');
   const say = (text, kind = 'err') => { msg.hidden = !text; msg.className = 'msg ' + kind; msg.innerHTML = text; };
-  let phone = '', isNew = false, timer;
+  let email = '', isNew = false, timer;
   const nameField = $('#name-field');
 
   async function sendCode() {
     const btn = $('button[type=submit]', step1);
     btn.disabled = true; say('');
     try {
-      const out = await api('/auth/otp', { body: { phone: $('#phone').value, role } });
-      phone = out.phone; isNew = !!out.isNew;
+      const out = await api('/auth/otp', { body: { email: $('#email').value, role } });
+      email = out.email; isNew = !!out.isNew;
       if (nameField) nameField.hidden = !isNew;
       $('#verify-label').textContent = isNew ? 'Verify & create account' : 'Verify & log in';
       step1.hidden = true; step2.hidden = false;
-      $('#sent-to').textContent = phone;
-      if (out.testMode) say(`<span>Test mode: WhatsApp codes are not switched on yet, so here is your code</span><b>${esc(out.testCode)}</b>`, 'test');
-      else if (out.channel === 'whatsapp') say(`We sent a 6-digit code to your WhatsApp on ${esc(phone)}.`, 'ok');
-      else say(`We sent a 6-digit code by SMS to ${esc(phone)}.`, 'ok');
+      $('#sent-to').textContent = email;
+      if (out.testMode) say(`<span>Test mode: email codes are not switched on yet, so here is your code</span><b>${esc(out.testCode)}</b>`, 'test');
+      else say(`We emailed a 6-digit code to ${esc(email)}. Check your inbox (and the spam folder).`, 'ok');
       $('#code').value = ''; (isNew ? $('#name') : $('#code')).focus();
       startResend();
     } catch (e) {
@@ -46,7 +45,7 @@
 
   step1.addEventListener('submit', e => { e.preventDefault(); sendCode(); });
   $('#resend').addEventListener('click', () => { step1.hidden = false; step2.hidden = true; sendCode(); });
-  $('#change').addEventListener('click', () => { step2.hidden = true; step1.hidden = false; say(''); $('#phone').focus(); });
+  $('#change').addEventListener('click', () => { step2.hidden = true; step1.hidden = false; say(''); $('#email').focus(); });
   $('#code').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); if (e.target.value.length === 6 && (!isNew || $('#name').value.trim())) step2.requestSubmit(); });
 
   step2.addEventListener('submit', async e => {
@@ -56,7 +55,7 @@
     try {
       const name = isNew ? $('#name').value.trim() : '';
       if (isNew && !name) throw new Error('Please tell us your name.');
-      const out = await api('/auth/verify', { body: { phone, role, code: $('#code').value, name } });
+      const out = await api('/auth/verify', { body: { email, role, code: $('#code').value, name } });
       say(out.created ? 'Welcome to PomCaff! Taking you in…' : 'Logged in. Taking you in…', 'ok');
       location.href = home;
     } catch (err) { say(esc(err.message)); btn.disabled = false; }

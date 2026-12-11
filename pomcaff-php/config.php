@@ -2,20 +2,14 @@
 // PomCaff settings. Fill these in with your own keys, then upload this file.
 // This file cannot be opened from a browser (see .htaccess).
 return [
-    // WhatsApp login codes (Meta WhatsApp Cloud API). Used first when these three are filled in.
-    // whatsapp_template is the name of your approved "Authentication" template (with a Copy code button).
-    // If neither WhatsApp nor SMS is set up, the site runs in TEST MODE: codes are shown on screen,
-    // so anyone can log in as any number. Fill these before real launch.
-    'whatsapp_token' => '',
-    'whatsapp_phone_number_id' => '',
-    'whatsapp_template' => '',
-    'whatsapp_template_lang' => 'en',
-    'whatsapp_api_version' => 'v23.0',
-
-    // Optional: Twilio SMS. Used when WhatsApp is not set up, or as a backup if a WhatsApp send fails.
-    'twilio_account_sid' => '',
-    'twilio_auth_token' => '',
-    'twilio_from' => '',
+    // Login codes by email through Brevo (brevo.com, free plan: 300 emails a day).
+    // Everyone logs in with an email address and a 6-digit code. brevo_api_key: Brevo →
+    // SMTP & API → API Keys. brevo_sender_email: a sender you added and verified in Brevo.
+    // Until both are filled in the site runs in TEST MODE: codes are shown on screen,
+    // so anyone can log in with any email. Fill these in before real launch.
+    'brevo_api_key' => '',
+    'brevo_sender_email' => '',
+    'brevo_sender_name' => 'PomCaff',
 
     // How cafés contact you to get listed (shown in "Contact us" on the home page).
     // Café owners cannot sign up on the site: you add each café in the admin page (Cafés tab).

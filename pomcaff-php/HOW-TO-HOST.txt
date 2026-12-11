@@ -30,9 +30,10 @@ Adding cafés (there is no café sign-up page)
    Cafés contact you through "Contact us" on the home page. Put your details in config.php:
    contact_whatsapp, contact_phone, contact_email (leave one empty to hide that button).
    Then open /admin → Cafés → "List a café": café name, type, web address (e.g. velvet-bean),
-   owner name and mobile, café phone, address, area, city, about, opening hours, photo.
+   owner name and email (used to log in), owner mobile (optional), café phone, address, area, city, about, opening hours, photo.
    "Edit" on a café changes any of these later. Tell the owner to log in at /partner/login
-   with their mobile number. Diners log in at /login; a new number gets an account.
+   with that email address: a 6-digit code is emailed to them. Diners log in at /login with
+   their email; a new email gets an account.
 
 Café pages and subdomains (osbo.info)
    Every café gets its own page at /c/<web address>, e.g. https://your-site/c/velvet-bean
@@ -91,35 +92,32 @@ Website admin login  (https://deals.yourdomain.com/admin)
 
 Settings (edit config.php in File Manager, then Save)
    No paid AI service is used. "Ask PomCaff" search and "Picked for you" run on the site itself for free.
-   whatsapp_token,
-   whatsapp_phone_number_id,
-   whatsapp_template   WhatsApp login codes (see "WhatsApp login codes" below).
-   twilio_account_sid,
-   twilio_auth_token,
-   twilio_from         Optional Twilio SMS, used if WhatsApp is not set up or a WhatsApp send fails.
-                       If neither is filled in, the site is in TEST MODE: login codes are shown
-                       on screen, so anyone can log in as any number. Fill these in before launch.
+   brevo_api_key,
+   brevo_sender_email,
+   brevo_sender_name   Login codes by email through Brevo (see "Email login codes" below).
+                       Until the key and sender are filled in, the site is in TEST MODE: login
+                       codes are shown on screen, so anyone can log in with any email.
    contact_whatsapp,
    contact_phone,
    contact_email       How cafés contact you to get listed ("Contact us" on the home page).
    seed_samples        false = remove the 8 sample cafés and 18 sample offers.
 
-WhatsApp login codes (Meta WhatsApp Cloud API)
-   1. Go to developers.facebook.com → My Apps → Create app → type "Business" → add "WhatsApp".
-      You need a Meta Business account (business.facebook.com).
-   2. In WhatsApp → API Setup, add your business phone number (one NOT already used in the
-      WhatsApp app) and verify it. Copy the "Phone number ID"  → whatsapp_phone_number_id
-   3. In WhatsApp Manager → Message templates → Create template:
-        Category: Authentication     Name: pomcaff_login     Language: English
-        Code delivery: Copy code     (tick "Add security recommendation" if you like)
-      Submit and wait for "Active" (usually minutes).  → whatsapp_template = 'pomcaff_login'
-   4. Make a permanent token: Business Settings → Users → System users → Add (Admin) →
-      Assign assets: your app (full control) and your WhatsApp account → Generate token with
-      whatsapp_business_messaging and whatsapp_business_management.  → whatsapp_token
-   5. Add a payment method in WhatsApp Manager (Meta charges a small fee per login message).
-   6. Put the three values in config.php and Save. The yellow "Test mode" note disappears and
-      codes arrive on WhatsApp with a "Copy code" button.
-   If your template language is not English (en), set whatsapp_template_lang (e.g. 'en_US').
+Email login codes (Brevo, free plan: 300 emails a day)
+   Everyone (diners and café owners) logs in with an email address and a 6-digit code.
+   1. Sign up at brevo.com (free). Confirm your email address.
+   2. Senders, Domains & Dedicated IPs → Domains → Add a domain → your domain (e.g. pixberry.in).
+      Brevo shows DNS records (Brevo code, DKIM, DMARC). Add them in Hostinger → Domains →
+      DNS / Nameservers, then press "Verify" in Brevo (can take up to an hour).
+      This stops the codes landing in spam.
+   3. Senders → Add a sender: e.g. Name "PomCaff", Email no-reply@pixberry.in  → brevo_sender_email
+   4. SMTP & API → API Keys → Generate a new API key (name it "PomCaff").  → brevo_api_key
+      Copy it straight away: Brevo shows it only once. Keep it secret.
+   5. Put the values in config.php and Save. The yellow "Test mode" note disappears and the
+      codes arrive by email. Admin → Overview says "Login codes are on".
+   6. If Brevo asks to approve IP addresses (Security → Authorised IPs), either add your
+      Hostinger server's IP or turn that check off, or the emails will fail.
+   Accounts made before the email update had only a mobile number. Café owners: open Admin →
+   Cafés → Edit and enter the owner's email. Diners simply log in again with their email.
 
 Updating later
    Upload a new zip the same way, but KEEP the "data" and "uploads" folders and your config.php:

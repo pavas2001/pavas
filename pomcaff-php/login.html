@@ -17,22 +17,22 @@
     <a class="logo" href="/"><img src="/assets/logo-badge.svg" alt="PomCaff home"></a>
     <span class="script" style="color:var(--gold);font-size:24px">Coupons · Combos · Cafés</span>
     <h2>Welcome <em>back</em></h2>
-    <p>Log in with your mobile number to see your coupons and today’s deals.</p>
+    <p>Log in with your email to see your coupons and today’s deals.</p>
     <div class="chips"><span class="pill pill-gold">Free to join</span><span class="pill pill-dark">Login with a code</span></div>
   </aside>
   <section class="auth-main">
     <div class="auth-card">
       <div class="switch"><a class="on" href="/login">I'm a diner</a><a href="/partner/login">Café owner</a></div>
-      <div><h1>Log in</h1><p class="sub">We will send a 6-digit code to your WhatsApp. New here? Your account is created as you log in.</p></div>
+      <div><h1>Log in</h1><p class="sub">We will email you a 6-digit code. New here? Your account is created as you log in.</p></div>
       <div id="msg" class="msg" role="alert" hidden></div>
       <form id="step1" class="form" novalidate>
       
-      <label class="field"><span>Mobile number</span><div class="phone"><b>+91</b><input id="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="98765 43210" maxlength="16" required></div></label>
+      <label class="field"><span>Email address</span><input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required></label>
       
         <button class="btn btn-gold" type="submit">Send code <span class="arr">→</span></button>
       </form>
       <form id="step2" class="form" hidden>
-        <p class="sub">Enter the 6-digit code sent to <b id="sent-to"></b> · <button type="button" class="link-btn" id="change">Change</button></p>
+        <p class="sub">Enter the 6-digit code we emailed to <b id="sent-to"></b> · <button type="button" class="link-btn" id="change">Change</button></p>
         <label class="field" id="name-field" hidden><span>Your name</span><input id="name" autocomplete="name" maxlength="60"></label>
         <label class="field"><span>Code</span><input id="code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
         <button class="btn btn-gold" type="submit"><span id="verify-label">Verify & log in</span> <span class="arr">→</span></button>

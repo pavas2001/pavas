@@ -30,19 +30,19 @@ const PC = (() => {
   async function header(active) {
     const el = $('#nav');
     if (!el) return;
-    const { user, smsTestMode } = await me();
+    const { user, codeTestMode } = await me();
     const link = (href, key, label) => `<a href="${href}" class="${active === key ? 'on' : ''}">${label}</a>`;
     let cta;
     if (!user) cta = `<a class="btn btn-gold" href="/login">Login</a>`;
     else if (user.role === 'owner') cta = `<span class="who">${esc(user.name)}</span><a class="btn btn-gold" href="/partner/dashboard">Dashboard</a><button class="btn btn-line btn-sm" data-logout>Logout</button>`;
     else cta = `<span class="who">Hi, ${esc(user.name.split(' ')[0])}</span><a class="btn btn-gold" href="/wallet">My account</a><button class="btn btn-line btn-sm" data-logout>Logout</button>`;
     el.innerHTML = `<a class="logo" href="/" aria-label="PomCaff home"><img src="/assets/logo-badge.svg" alt="PomCaff"></a>
-      <nav class="nav-links" aria-label="Main">${link('/#coupons', 'coupons', 'Coupons')}${link('/#offers', 'offers', 'Offers')}${link('/#cafes', 'cafes', 'Cafés')}${link('/spin', 'win', 'Spin &amp; win')}</nav>
+      <nav class="nav-links" aria-label="Main">${link('/#coupons', 'coupons', 'Coupons')}${link('/#offers', 'offers', 'Offers')}${link('/#cafes', 'cafes', 'Cafés')}${link('/spin', 'win', 'Spin &amp; win')}${link('/scan', 'scan', 'Scan QR')}</nav>
       <div class="nav-cta">${cta}</div>`;
     $('[data-logout]', el)?.addEventListener('click', async () => { await api('/auth/logout', { body: {} }).catch(() => {}); location.href = '/'; });
-    if (smsTestMode && !$('.test-banner') && document.body.dataset.banner !== 'off') {
+    if (codeTestMode && !$('.test-banner') && document.body.dataset.banner !== 'off') {
       const b = document.createElement('div'); b.className = 'test-banner';
-      b.textContent = 'Test mode: login codes are shown on screen until WhatsApp codes are switched on.';
+      b.textContent = 'Test mode: login codes are shown on screen until email codes are switched on.';
       el.after(b);
     }
   }

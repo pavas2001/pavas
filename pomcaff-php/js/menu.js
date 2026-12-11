@@ -41,7 +41,7 @@
   if (ord.table) { $('#m-table').hidden = false; $('#m-table').textContent = 'Table ' + ord.table; $('#o-table').value = ord.table; $('#o-table').readOnly = true; }
   if (ord.hours) $('#m-where').textContent += ' · ' + ord.hours;
   const status = $('#m-status');
-  if (!ord.qr) { status.hidden = false; status.className = 'msg'; status.innerHTML = `<b>To order, scan the QR code on your table at ${esc(c.name)}.</b> Orders are taken only from the café's table QR codes. You can look at the menu here.`; }
+  if (!ord.qr) { status.hidden = false; status.className = 'msg'; status.innerHTML = `<b>To order, scan the QR code on your table at ${esc(c.name)}.</b> Orders are taken only from the café's table QR codes. You can look at the menu here.<br><a class="btn btn-gold btn-sm" href="/scan" style="margin-top:10px">Scan table QR</a>`; }
   else if (!ord.open) { status.hidden = false; status.className = 'msg err'; status.innerHTML = `<b>${esc(c.name)} is closed right now.</b> ${ord.hours ? 'Hours: ' + esc(ord.hours) + '. ' : ''}Please order when it opens.`; }
   if (menu.promos.length) {
     $('#m-promos').hidden = false;

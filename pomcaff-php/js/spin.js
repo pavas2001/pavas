@@ -90,7 +90,7 @@
     }
     // ready
     if (!diner) {
-      box.innerHTML = `<div class="msg ok">You have a spin for ${where}! Log in with your mobile number to spin, so we can save your prize.</div>
+      box.innerHTML = `<div class="msg ok">You have a spin for ${where}! Log in with your email to spin, so we can save your prize.</div>
         <a class="btn btn-gold" href="/login?next=${encodeURIComponent('/spin?o=' + token)}">Log in to spin <span class="arr">→</span></a>`;
       return;
     }

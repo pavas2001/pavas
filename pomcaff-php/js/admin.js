@@ -38,7 +38,7 @@
       const k = [['Diners', s.diners], ['New diners (7 days)', s.newDiners7d], ['Café owners', s.owners], ['Cafés', s.cafes], ['Live offers', s.liveOffers], ['All offers', s.offers], ['Codes won', s.claims], ['Codes redeemed', s.redeemed]];
       $('#kpis').innerHTML = k.map(([l, v]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
       $('#status').innerHTML = [
-        s.smsTestMode ? '<div class="msg test"><b style="font-size:14px;letter-spacing:0;display:inline">Login codes are in test mode.</b> Codes are shown on screen, so anyone can log in as any number. Add the WhatsApp settings in config.php before real launch.</div>' : '<div class="msg ok">Login codes are on (' + esc(s.otpChannel === 'whatsapp' ? 'WhatsApp' : 'SMS') + ').</div>',
+        s.codeTestMode ? '<div class="msg test"><b style="font-size:14px;letter-spacing:0;display:inline">Login codes are in test mode.</b> Codes are shown on screen, so anyone can log in with any email. Add the Brevo settings (brevo_api_key, brevo_sender_email) in config.php before real launch.</div>' : '<div class="msg ok">Login codes are on: they are emailed through Brevo.</div>',
         s.sampleCafes ? `<div class="msg test">${s.sampleCafes} sample cafés are showing. Remove them on the Cafés tab when real cafés have joined.</div>` : '',
       ].join('');
     },
@@ -85,17 +85,17 @@
   }
   function drawUsers() {
     const q = $('#f-users').value.trim();
-    const rows = data.users.filter(u => match(q, u.name, u.phone, u.cafe, u.role));
-    $('#t-users').innerHTML = `<tr><th>Name</th><th>Mobile</th><th>Account</th><th>Café / coupons</th><th>Joined</th><th></th></tr>` + (rows.map(u => `
-      <tr><td><b>${esc(u.name)}</b></td><td class="mono">${esc(u.phone)}</td><td>${u.role === 'owner' ? '<span class="pill pill-gold">Café owner</span>' : '<span class="pill pill-white">Diner</span>'}</td>
+    const rows = data.users.filter(u => match(q, u.name, u.email, u.phone, u.cafe, u.role));
+    $('#t-users').innerHTML = `<tr><th>Name</th><th>Email (login)</th><th>Account</th><th>Café / coupons</th><th>Joined</th><th></th></tr>` + (rows.map(u => `
+      <tr><td><b>${esc(u.name)}</b></td><td class="mono">${u.email ? esc(u.email) : '<small class="muted">No email yet' + (u.phone ? ' · ' + esc(u.phone) : '') + '</small>'}</td><td>${u.role === 'owner' ? '<span class="pill pill-gold">Café owner</span>' : '<span class="pill pill-white">Diner</span>'}</td>
       <td>${u.role === 'owner' ? esc(u.cafe || '–') : `${u.claims} won`}</td><td><small>${date(u.createdAt)}</small></td>
       <td><div class="acts"><button class="btn btn-ghost btn-sm" data-u-del="${u.id}" data-role="${u.role}">Remove</button></div></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No users yet.</td></tr>');
   }
   function drawClaims() {
     const q = $('#f-claims').value.trim();
-    const rows = data.claims.filter(c => match(q, c.code, c.diner, c.phone, c.cafe, c.offer));
+    const rows = data.claims.filter(c => match(q, c.code, c.diner, c.email, c.cafe, c.offer));
     $('#t-claims').innerHTML = `<tr><th>Code</th><th>Diner</th><th>Coupon</th><th>Café</th><th>Status</th><th>Won</th><th>Ends</th></tr>` + (rows.map(c => `
-      <tr><td class="mono">${esc(c.code)}</td><td>${esc(c.diner)}<br><small class="mono">${esc(c.phone)}</small></td><td>${esc(c.offer)}</td><td>${esc(c.cafe)}</td>
+      <tr><td class="mono">${esc(c.code)}</td><td>${esc(c.diner)}<br><small class="mono">${esc(c.email || '')}</small></td><td>${esc(c.offer)}</td><td>${esc(c.cafe)}</td>
       <td>${c.status === 'redeemed' ? `<span class="pill pill-white">Redeemed</span><br><small>${date(c.redeemedAt)}</small>` : c.status === 'expired' ? '<span class="pill pill-closed">Expired</span>' : '<span class="pill pill-green">Active</span>'}</td>
       <td><small>${date(c.createdAt)}</small></td><td><small>${esc(c.expiresOn || '–')}</small></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No codes won yet.</td></tr>');
   }
@@ -125,7 +125,7 @@
     $('#t-draws').innerHTML = `<tr><th>Draw</th><th>Draw date</th><th>Tickets</th><th>Winner</th><th></th></tr>` + (g.draws.map(d => `
       <tr><td><b>${esc(d.title)}</b>${d.sample ? ' <span class="pill pill-sample">Sample</span>' : ''}<br><small class="muted">${esc(d.prize)}</small></td>
       <td><small>${esc(d.endsOn)}</small></td><td>${d.tickets}</td>
-      <td>${d.status === 'drawn' ? (d.winnerFull ? `<b>${esc(d.winnerFull.name)}</b><br><small class="mono">${esc(d.winnerFull.phone)}</small>` : esc(d.winner)) : (d.endsOn < today ? '<small class="muted">Closed, pick a winner</small>' : '<small class="muted">Open</small>')}</td>
+      <td>${d.status === 'drawn' ? (d.winnerFull ? `<b>${esc(d.winnerFull.name)}</b><br><small class="mono">${esc(d.winnerFull.email || d.winnerFull.phone)}</small>` : esc(d.winner)) : (d.endsOn < today ? '<small class="muted">Closed, pick a winner</small>' : '<small class="muted">Open</small>')}</td>
       <td><div class="acts">${d.status === 'open' ? `<button class="btn btn-gold btn-sm" data-d-pick="${d.id}">Pick winner</button>` : ''}<button class="btn btn-ghost btn-sm" data-d-del="${d.id}">Delete</button></div></td></tr>`).join('')
       || '<tr><td colspan="5" class="empty">No draws yet.</td></tr>');
   }
@@ -165,7 +165,7 @@
   function startCafeEdit(c) {
     resetCafeForm(); editCafe = c;
     const set = (id, v) => { $(id).value = v || ''; };
-    set('#nc-name', c.name); set('#nc-type', c.type); set('#nc-slug', c.slug); set('#nc-owner', c.ownerName); set('#nc-phone', (c.ownerPhone || '').replace(/^\+91/, ''));
+    set('#nc-name', c.name); set('#nc-type', c.type); set('#nc-slug', c.slug); set('#nc-owner', c.ownerName); set('#nc-email', c.ownerEmail); set('#nc-phone', (c.ownerPhone || '').replace(/^\+91/, ''));
     set('#nc-cphone', (c.phone || '').replace(/^\+91/, '')); set('#nc-address', c.address); set('#nc-area', c.area); set('#nc-city', c.city); set('#nc-about', c.about);
     set('#nc-open', c.hours?.open); set('#nc-close', c.hours?.close);
     $$('#nc-days input').forEach(i => i.checked = !(c.hours?.closed || []).includes(+i.value));
@@ -176,14 +176,14 @@
     e.preventDefault();
     const m = $('#nc-msg'); m.hidden = true;
     const v = id => $(id).value.trim();
-    const body = { ownerName: v('#nc-owner'), phone: v('#nc-phone'), name: v('#nc-name'), type: $('#nc-type').value, slug: v('#nc-slug').toLowerCase(), cafePhone: v('#nc-cphone'),
+    const body = { ownerName: v('#nc-owner'), email: v('#nc-email'), phone: v('#nc-phone'), name: v('#nc-name'), type: $('#nc-type').value, slug: v('#nc-slug').toLowerCase(), cafePhone: v('#nc-cphone'),
       address: v('#nc-address'), area: v('#nc-area'), city: v('#nc-city'), about: v('#nc-about'), photo: ncPhoto || editCafe?.photo || '',
       hours: { open: $('#nc-open').value, close: $('#nc-close').value, closed: $$('#nc-days input').filter(i => !i.checked).map(i => +i.value) } };
     try {
       const out = editCafe ? await api('/admin/cafes/' + editCafe.id, { method: 'PATCH', body }) : await api('/admin/cafes', { body });
       const where = `<a href="${esc(out.portal)}" target="_blank">${esc(location.host + out.portal)}</a>${out.web ? ` and <a href="${esc(out.web)}" target="_blank">${esc(out.web.replace(/^https?:\/\//, ''))}</a>` : ''}`;
       m.className = 'msg ok';
-      m.innerHTML = editCafe ? `Saved. Café page: ${where}.` : `Café added. Its page: ${where}. The owner can now log in at <b>/partner/login</b> with <b>${esc(out.phone)}</b>.`;
+      m.innerHTML = editCafe ? `Saved. Café page: ${where}.` : `Café added. Its page: ${where}. The owner can now log in at <b>/partner/login</b> with <b>${esc(out.email)}</b> (a code is emailed to them).`;
       m.hidden = false; resetCafeForm(); loaders.cafes();
     } catch (err) { if (err.status === 401) return location.reload(); m.className = 'msg err'; m.textContent = err.message; m.hidden = false; }
   };
@@ -204,7 +204,7 @@
       } else if (b.dataset.uDel) {
         const u = data.users.find(x => x.id === +b.dataset.uDel);
         const extra = u.role === 'owner' ? ' Their café and all its offers will be deleted too.' : ' Their won codes will be deleted too.';
-        if (confirm(`Remove ${u.name} (${u.phone})?${extra} This cannot be undone.`)) { await api('/admin/users/' + u.id, { method: 'DELETE' }); toast('User removed'); loaders.users(); }
+        if (confirm(`Remove ${u.name} (${u.email || u.phone})?${extra} This cannot be undone.`)) { await api('/admin/users/' + u.id, { method: 'DELETE' }); toast('User removed'); loaders.users(); }
       } else if (b.dataset.cEdit) {
         startCafeEdit(data.cafes.find(x => x.id === +b.dataset.cEdit));
       } else if (b.dataset.scSave) {
@@ -217,7 +217,7 @@
         const d = data.games.draws.find(x => x.id === +b.dataset.dPick);
         if (confirm(`Pick the winner of “${d.title}” now? ${d.tickets} tickets are in. This cannot be undone.`)) {
           const r = await api(`/admin/draws/${d.id}/pick`, { body: {} });
-          alert(`The winner is ${r.winner.name} (${r.winner.phone}). Call them to give the prize. Their first name now shows on the site.`);
+          alert(`The winner is ${r.winner.name} (${[r.winner.email, r.winner.phone].filter(Boolean).join(', ')}). Contact them to give the prize. Their first name now shows on the site.`);
           loaders.games();
         }
       } else if (b.dataset.dDel) {

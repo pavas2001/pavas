@@ -35,10 +35,7 @@ function db(): PDO
     ]);
     $pdo->exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     $pdo->exec(<<<SQL
-CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, phone TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('customer','owner')), name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, UNIQUE (phone, role));
-CREATE TABLE IF NOT EXISTS otps (id INTEGER PRIMARY KEY, phone TEXT NOT NULL, role TEXT NOT NULL, code_hash TEXT NOT NULL, ip TEXT, attempts INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS otps_phone ON otps (phone, role, created_at);
-CREATE INDEX IF NOT EXISTS otps_ip ON otps (ip, created_at);
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', role TEXT NOT NULL CHECK (role IN ('customer','owner')), name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS cafes (id INTEGER PRIMARY KEY, owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL, name TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('cafe','resto','hotel','bakery')), area TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', rating REAL, sample INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS offers (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT NULL REFERENCES cafes(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK (kind IN ('coupon','combo')), title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', badge TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT 'OFF', items TEXT NOT NULL DEFAULT '', price INTEGER, original_price INTEGER, terms TEXT NOT NULL DEFAULT '', valid_until TEXT, photo TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, sample INTEGER NOT NULL DEFAULT 0, ai INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
@@ -90,7 +87,40 @@ SQL);
             $pdo->exec('COMMIT');
         } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
     }
+    // Version 4: log in with an email address (codes sent by email through Brevo). The users table
+    // is rebuilt so the mobile number becomes optional. Foreign keys are paused while the table is
+    // swapped, so sessions, cafés and codes that point at a user are kept.
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 4) {
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 4) {
+                migrate_v4($pdo);
+                $pdo->exec('PRAGMA user_version = 4');
+            }
+            $pdo->exec('COMMIT');
+        } catch (Throwable $e) { $pdo->exec('ROLLBACK'); $pdo->exec('PRAGMA foreign_keys = ON'); throw $e; }
+        $pdo->exec('PRAGMA foreign_keys = ON');
+    }
     return $pdo;
+}
+function migrate_v4(PDO $pdo): void
+{
+    $cols = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+    if (!in_array('email', $cols, true)) {
+        $pdo->exec("CREATE TABLE users_new (id INTEGER PRIMARY KEY, email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', role TEXT NOT NULL CHECK (role IN ('customer','owner')), name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+            INSERT INTO users_new (id, phone, role, name, created_at) SELECT id, phone, role, name, created_at FROM users;
+            DROP TABLE users;
+            ALTER TABLE users_new RENAME TO users;");
+    }
+    // Old mobile-number codes are useless now: start the codes table afresh.
+    $pdo->exec("DROP TABLE IF EXISTS otps;
+        CREATE TABLE otps (id INTEGER PRIMARY KEY, email TEXT NOT NULL, role TEXT NOT NULL, code_hash TEXT NOT NULL, ip TEXT, attempts INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+        CREATE INDEX otps_email ON otps (email, role, created_at);
+        CREATE INDEX otps_ip ON otps (ip, created_at);
+        CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email, role) WHERE email != '';");
+    $bad = $pdo->query('PRAGMA foreign_key_check')->fetchAll();
+    if ($bad) throw new RuntimeException('Upgrade stopped: ' . count($bad) . ' broken links between tables.');
 }
 /** One-time update to version 3. Coupon codes are now won on the spin wheel only: the old
  *  "one code per diner per coupon" rule goes, every code gets an end date, and every coupon
@@ -209,11 +239,19 @@ function secret(): string
 }
 function hmac(string $v): string { return hash_hmac('sha256', $v, secret()); }
 
-function whatsapp_configured(): bool { return cfg('whatsapp_token') !== '' && cfg('whatsapp_phone_number_id') !== '' && cfg('whatsapp_template') !== ''; }
-function sms_configured(): bool { return cfg('twilio_account_sid') !== '' && cfg('twilio_auth_token') !== '' && cfg('twilio_from') !== ''; }
-function test_mode(): bool { return !whatsapp_configured() && !sms_configured(); }
-function otp_channel(): string { return whatsapp_configured() ? 'whatsapp' : (sms_configured() ? 'sms' : 'test'); }
+// Login codes go by email through Brevo (brevo.com). Until the Brevo key and sender are set in
+// config.php the site runs in TEST MODE: the code is shown on screen instead of emailed.
+function email_configured(): bool { return cfg('brevo_api_key') !== '' && filter_var((string) cfg('brevo_sender_email'), FILTER_VALIDATE_EMAIL) !== false; }
+function test_mode(): bool { return !email_configured(); }
+function otp_channel(): string { return email_configured() ? 'email' : 'test'; }
 
+function norm_email($input): ?string
+{
+    $e = strtolower(trim(is_scalar($input) ? (string) $input : ''));
+    return strlen($e) <= 254 && filter_var($e, FILTER_VALIDATE_EMAIL) ? $e : null;
+}
+
+// Mobile numbers are still used for café phones and order contact numbers (never for login).
 function norm_phone($input): ?string
 {
     $raw = trim(is_scalar($input) ? (string) $input : '');
@@ -225,47 +263,22 @@ function norm_phone($input): ?string
     return null;
 }
 
-function send_sms(string $to, string $text): void
+/** Send one email through Brevo's transactional email API. */
+function send_brevo_email(string $to, string $subject, string $html, string $text): bool
 {
-    $sid = (string) cfg('twilio_account_sid');
-    $ch = curl_init('https://api.twilio.com/2010-04-01/Accounts/' . rawurlencode($sid) . '/Messages.json');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_USERPWD => $sid . ':' . cfg('twilio_auth_token'),
-        CURLOPT_POSTFIELDS => http_build_query(['To' => $to, 'From' => cfg('twilio_from'), 'Body' => $text]),
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 20,
-    ]);
-    curl_exec($ch);
-    $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    curl_close($ch);
-    if ($code < 200 || $code >= 300) throw new HttpError(502, 'Could not send the SMS right now. Please try again.');
-}
-
-// WhatsApp Cloud API (Meta). Sends an approved "Authentication" template whose body is
-// "{{1}} is your verification code" and which has a Copy code button.
-function send_whatsapp(string $to, string $code): bool
-{
-    $ver = (string) cfg('whatsapp_api_version', 'v23.0');
-    $url = 'https://graph.facebook.com/' . rawurlencode($ver) . '/' . rawurlencode((string) cfg('whatsapp_phone_number_id')) . '/messages';
     $payload = [
-        'messaging_product' => 'whatsapp',
-        'to' => ltrim($to, '+'),
-        'type' => 'template',
-        'template' => [
-            'name' => (string) cfg('whatsapp_template'),
-            'language' => ['code' => (string) cfg('whatsapp_template_lang', 'en')],
-            'components' => [
-                ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $code]]],
-                ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $code]]],
-            ],
-        ],
+        'sender' => ['email' => (string) cfg('brevo_sender_email'), 'name' => (string) cfg('brevo_sender_name', 'PomCaff')],
+        'to' => [['email' => $to]],
+        'subject' => $subject,
+        'htmlContent' => $html,
+        'textContent' => $text,
+        'tags' => ['login-code'],
     ];
-    $ch = curl_init($url);
+    $ch = curl_init('https://api.brevo.com/v3/smtp/email');
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
-        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . cfg('whatsapp_token'), 'Content-Type: application/json'],
-        CURLOPT_POSTFIELDS => json_encode($payload),
+        CURLOPT_HTTPHEADER => ['api-key: ' . cfg('brevo_api_key'), 'Content-Type: application/json', 'Accept: application/json'],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 20,
     ]);
@@ -273,39 +286,49 @@ function send_whatsapp(string $to, string $code): bool
     $http = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     curl_close($ch);
     if ($http >= 200 && $http < 300) return true;
-    error_log('PomCaff WhatsApp send failed (' . $http . '): ' . substr((string) $res, 0, 500));
+    error_log('PomCaff Brevo email failed (' . $http . '): ' . substr((string) $res, 0, 500));
     return false;
 }
 
-function request_otp($phoneIn, $role): array
+function send_code_email(string $to, string $code, string $role): void
 {
-    $phone = norm_phone($phoneIn);
-    if (!$phone) throw new HttpError(400, 'Enter a valid mobile number.');
+    $who = $role === 'owner' ? 'café dashboard' : 'PomCaff account';
+    $html = '<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1b1410">'
+        . '<h2 style="margin:0 0 8px;color:#6b1f2a">PomCaff</h2>'
+        . '<p style="margin:0 0 16px">Here is your code to log in to your ' . $who . ':</p>'
+        . '<p style="font-size:32px;letter-spacing:8px;font-weight:bold;margin:0 0 16px;color:#1b1410">' . $code . '</p>'
+        . '<p style="margin:0 0 8px;color:#555">It expires in 10 minutes. Do not share it with anyone, PomCaff staff included.</p>'
+        . '<p style="margin:0;color:#888;font-size:12px">If you did not ask for this code, you can ignore this email.</p></div>';
+    $text = "$code is your PomCaff login code. It expires in 10 minutes. Do not share it.\n\nIf you did not ask for this code, you can ignore this email.";
+    if (!send_brevo_email($to, "$code is your PomCaff login code", $html, $text))
+        throw new HttpError(502, 'We could not send the email right now. Please try again in a minute.');
+}
+
+function request_otp($emailIn, $role): array
+{
+    $email = norm_email($emailIn);
+    if (!$email) throw new HttpError(400, 'Enter a valid email address.');
     if (!in_array($role, ['customer', 'owner'], true)) throw new HttpError(400, 'Unknown account type.');
-    $existing = one('SELECT id FROM users WHERE phone = ? AND role = ?', [$phone, $role]);
-    // Diners: a new number gets an account when the code is checked. Café owners are added by the
-    // website admin only, so an unknown owner number is refused here.
-    if ($role === 'owner' && !$existing) throw new HttpError(404, 'This number is not listed as a café owner. Contact PomCaff to list your café.');
+    $existing = one('SELECT id FROM users WHERE email = ? AND role = ?', [$email, $role]);
+    // Diners: a new email gets an account when the code is checked. Café owners are added by the
+    // website admin only, so an unknown owner email is refused here.
+    if ($role === 'owner' && !$existing) throw new HttpError(404, 'This email is not listed as a café owner. Contact PomCaff to list your café.');
     $isNew = !$existing;
 
     $hourAgo = now_ms() - 3600000;
-    if (one('SELECT COUNT(*) n FROM otps WHERE phone = ? AND created_at > ?', [$phone, $hourAgo])['n'] >= 5)
-        throw new HttpError(429, 'Too many codes requested for this number. Try again in an hour.');
+    if (one('SELECT COUNT(*) n FROM otps WHERE email = ? AND created_at > ?', [$email, $hourAgo])['n'] >= 5)
+        throw new HttpError(429, 'Too many codes requested for this email. Try again in an hour.');
     if (one('SELECT COUNT(*) n FROM otps WHERE ip = ? AND created_at > ?', [client_ip(), $hourAgo])['n'] >= 30)
         throw new HttpError(429, 'Too many codes requested. Try again later.');
 
     $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-    run('UPDATE otps SET used = 1 WHERE phone = ? AND role = ? AND used = 0', [$phone, $role]);
-    run('INSERT INTO otps (phone, role, code_hash, ip, expires_at, created_at) VALUES (?,?,?,?,?,?)',
-        [$phone, $role, hmac("$phone|$role|$code"), client_ip(), now_ms() + OTP_TTL_MS, now_ms()]);
+    run('UPDATE otps SET used = 1 WHERE email = ? AND role = ? AND used = 0', [$email, $role]);
+    run('INSERT INTO otps (email, role, code_hash, ip, expires_at, created_at) VALUES (?,?,?,?,?,?)',
+        [$email, $role, hmac("$email|$role|$code"), client_ip(), now_ms() + OTP_TTL_MS, now_ms()]);
 
-    if (test_mode()) return ['phone' => $phone, 'isNew' => $isNew, 'testMode' => true, 'testCode' => $code, 'channel' => 'test'];
-    if (whatsapp_configured()) {
-        if (send_whatsapp($phone, $code)) return ['phone' => $phone, 'isNew' => $isNew, 'testMode' => false, 'channel' => 'whatsapp'];
-        if (!sms_configured()) throw new HttpError(502, 'Could not send the WhatsApp code. Check that this number uses WhatsApp, then try again.');
-    }
-    send_sms($phone, "$code is your PomCaff code. It expires in 10 minutes. Do not share it.");
-    return ['phone' => $phone, 'isNew' => $isNew, 'testMode' => false, 'channel' => 'sms'];
+    if (test_mode()) return ['email' => $email, 'isNew' => $isNew, 'testMode' => true, 'testCode' => $code, 'channel' => 'test'];
+    send_code_email($email, $code, $role);
+    return ['email' => $email, 'isNew' => $isNew, 'testMode' => false, 'channel' => 'email'];
 }
 
 // How cafés reach the PomCaff team to get listed (set in config.php).
@@ -322,13 +345,13 @@ function contact_info(): array
     ];
 }
 
-function check_otp(string $phone, string $role, $code): void
+function check_otp(string $email, string $role, $code): void
 {
-    $row = one('SELECT * FROM otps WHERE phone = ? AND role = ? AND used = 0 ORDER BY id DESC LIMIT 1', [$phone, $role]);
+    $row = one('SELECT * FROM otps WHERE email = ? AND role = ? AND used = 0 ORDER BY id DESC LIMIT 1', [$email, $role]);
     if (!$row || $row['expires_at'] < now_ms()) throw new HttpError(400, 'This code has expired. Request a new one.');
     if ($row['attempts'] >= OTP_MAX_ATTEMPTS) throw new HttpError(429, 'Too many wrong attempts. Request a new code.');
     $given = trim(is_scalar($code) ? (string) $code : '');
-    if (!hash_equals($row['code_hash'], hmac("$phone|$role|$given"))) {
+    if (!hash_equals($row['code_hash'], hmac("$email|$role|$given"))) {
         run('UPDATE otps SET attempts = attempts + 1 WHERE id = ?', [$row['id']]);
         throw new HttpError(400, 'That code is not right. Check it and try again.');
     }
@@ -355,8 +378,8 @@ function current_user(): ?array
     $u = null;
     $token = $_COOKIE[COOKIE] ?? '';
     if ($token !== '') {
-        $row = one('SELECT u.id, u.phone, u.role, u.name, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?', [hmac($token)]);
-        if ($row && $row['expires_at'] > now_ms()) $u = ['id' => (int) $row['id'], 'phone' => $row['phone'], 'role' => $row['role'], 'name' => $row['name']];
+        $row = one('SELECT u.id, u.email, u.phone, u.role, u.name, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?', [hmac($token)]);
+        if ($row && $row['expires_at'] > now_ms()) $u = ['id' => (int) $row['id'], 'email' => $row['email'], 'phone' => $row['phone'], 'role' => $row['role'], 'name' => $row['name']];
     }
     return $u;
 }

@@ -68,13 +68,14 @@
     <div data-pane="cafes" hidden>
       <form class="panel add-cafe" id="add-cafe" novalidate>
         <h3 id="nc-title">List a café</h3>
-        <p class="hint">Cafés cannot sign up on the site. Enter the café's details and its owner here. The café gets its own page (and web address), and the owner logs in at <b>/partner/login</b> with their mobile number.</p>
+        <p class="hint">Cafés cannot sign up on the site. Enter the café's details and its owner here. The café gets its own page (and web address), and the owner logs in at <b>/partner/login</b> with their email address: a 6-digit code is emailed to them.</p>
         <div class="grid2">
           <label class="field"><span>Café name</span><input id="nc-name" maxlength="80" required></label>
           <label class="field"><span>Type</span><select id="nc-type" required><option value="">Choose…</option><option value="cafe">Café</option><option value="resto">Resto-café</option><option value="bakery">Bakery</option><option value="hotel">Hotel</option></select></label>
           <label class="field"><span>Web address</span><div class="slug-in"><input id="nc-slug" maxlength="30" placeholder="brew-and-bloom" pattern="[a-z0-9-]+"><b id="nc-dom">.osbo.info</b></div></label>
           <label class="field"><span>Owner name</span><input id="nc-owner" maxlength="60" required></label>
-          <label class="field"><span>Owner mobile (login)</span><div class="phone"><b>+91</b><input id="nc-phone" type="tel" inputmode="tel" placeholder="98765 43210" maxlength="16" required></div></label>
+          <label class="field"><span>Owner email (login)</span><input id="nc-email" type="email" autocomplete="off" placeholder="owner@example.com" maxlength="254" required></label>
+          <label class="field"><span>Owner mobile (optional)</span><div class="phone"><b>+91</b><input id="nc-phone" type="tel" inputmode="tel" placeholder="98765 43210" maxlength="16"></div></label>
           <label class="field"><span>Café phone (shown on its page)</span><input id="nc-cphone" type="tel" maxlength="16"></label>
           <label class="field" style="grid-column:1/-1"><span>Address</span><input id="nc-address" maxlength="160"></label>
           <label class="field"><span>Area</span><input id="nc-area" maxlength="60"></label>
