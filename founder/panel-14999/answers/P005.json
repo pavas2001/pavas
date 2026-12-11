@@ -1,0 +1,13 @@
+{
+  "id": "P005",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "₹14,999 a year is a lot for me in my first year, when every rupee goes to rent and stock. Most of this list, like the kitchen screen, AI assistant and recipes, is stuff my boys at the counter won't touch. I just need quick billing, UPI and Swiggy/Zomato orders, and I can get that for less or on a free billing app.",
+  "objection": "My staff are not tech-savvy. If billing gets stuck during the evening rush I'm the one standing there, and I'd be paying full yearly price for features nobody uses.",
+  "would_change_my_mind": "A basic billing + UPI + Swiggy/Zomato plan around ₹6,000-7,000 a year, or monthly payment, with someone who comes and trains my staff in Hindi on the first day.",
+  "price_too_cheap": 1500,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 13000
+}

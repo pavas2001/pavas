@@ -1,0 +1,13 @@
+{
+  "id": "P005",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "convenience",
+  "reason": "₹9,999 a year is not crazy, but in my first year every rupee counts, and a system with this many features means I am the one fixing staff mistakes at the counter during the evening rush. I might sign up for the free trial, but I would not pay just from reading this.",
+  "objection": "My staff are not tech-savvy. If they punch KOTs wrong or mess up the Swiggy/Zomato orders when I am busy, the software only adds to my headache, and I am paying for features like stock, recipes and AI that nobody will use.",
+  "would_change_my_mind": "Someone coming to my café to set it up and train my staff in Hindi, with the first year at around ₹6,000 and a monthly option I can cancel any time.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 14000
+}

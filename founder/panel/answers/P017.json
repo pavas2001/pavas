@@ -1,0 +1,13 @@
+{
+  "id": "P017",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "My whole worry is staff deleting or editing bills and stock going missing, and this ad lists a hundred features but never says it logs every bill edit, cancel and discount with whose login did it. I'm not tearing out my current setup and spending days on menus, printers and QR codes in the middle of the evening rush for a feature list.",
+  "objection": "It doesn't clearly say it tracks every bill change, void and stock adjustment by staff, and I don't trust that moving over the menu, printers and QR codes won't take days and mess up billing while I'm at the counter.",
+  "would_change_my_mind": "A demo showing a full audit log of every bill edit, delete and discount by staff login plus stock variance reports, and their team setting up my menu and printers for me in one day.",
+  "price_too_cheap": 2500,
+  "price_cheap": 6000,
+  "price_expensive": 12000,
+  "price_too_expensive": 18000
+}

@@ -1,0 +1,13 @@
+{
+  "id": "P011",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Petpooja is already running my Swiggy/Zomato orders and it works. Moving my whole billing and aggregator setup to a small company I've never heard of in my groups is a risk I can't take for a feature list that looks mostly the same.",
+  "objection": "Pixberry is small. If orders stop syncing on a Friday night rush, who picks up the phone, and will they even exist in two years with my data?",
+  "would_change_my_mind": "Two or three owners in my WhatsApp groups running it on Swiggy/Zomato for months without problems, plus free migration from Petpooja with my menu and data moved for me.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 14000
+}

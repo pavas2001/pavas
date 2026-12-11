@@ -1,0 +1,13 @@
+{
+  "id": "P008",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "I've never paid for software. My billing machine and the Swiggy/Zomato tablets do the job. ₹15,000 a year is real money while the café is still finding its feet, and most of what's listed I won't use yet.",
+  "objection": "I've already got the Swiggy and Zomato tablets and a printer that works. Will it actually pull those orders in, or will I end up punching everything in twice? And I'd be paying ₹15k every year for features I don't need.",
+  "would_change_my_mind": "If the trial showed Swiggy/Zomato orders printing straight to my existing thermal printer with no double entry, and there was a basic plan around ₹5,000-6,000 a year with just billing and GST.",
+  "price_too_cheap": 1000,
+  "price_cheap": 3000,
+  "price_expensive": 7000,
+  "price_too_expensive": 12000
+}

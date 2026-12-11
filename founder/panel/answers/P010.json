@@ -1,0 +1,13 @@
+{
+  "id": "P010",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "My billing already runs and Swiggy and Zomato already give me reports, so ₹9,999 a year for a new system is money I don't need to spend. I might try the free 14 days, but I won't pay full price for a name I've never heard of.",
+  "objection": "They say it keeps billing when the internet drops, but I need to see that work during a dinner rush with 15 aggregator orders coming in. If KOTs stop printing for even ten minutes, I lose more than a year of savings.",
+  "would_change_my_mind": "A first-year price around ₹5,000, plus another cloud kitchen owner I know showing me it held up through a real internet outage on a busy night.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 7000,
+  "price_too_expensive": 10000
+}

@@ -1,0 +1,13 @@
+{
+  "id": "P012",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "On paper it ticks my boxes, GST, stock, staff from the phone, but I've never heard of Pixberry and I'm not moving my billing to an unknown name right when I'm opening a second outlet. Maybe I'll do the free trial, but I'm not paying this month.",
+  "objection": "It says it handles Swiggy/Zomato orders, but does it actually pull them in automatically or will my staff still punch them in from the tablets? And is ₹9,999 per outlet, so ₹20,000 for two? If it breaks on a Saturday rush, who picks up the phone?",
+  "would_change_my_mind": "Seeing Swiggy/Zomato orders come straight into the system and print on my existing thermal printer during the trial, with both outlets on one login at one price, and a couple of café owners near me who use it.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 15000
+}

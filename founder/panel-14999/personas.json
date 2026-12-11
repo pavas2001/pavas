@@ -1,0 +1,222 @@
+[
+ {
+  "id": "P001",
+  "name": "Ivy",
+  "age": 29,
+  "segment": "Established single café (2+ years, 30-60 seats)",
+  "income": 34000,
+  "behaviour": "Tech-forward",
+  "behaviour_how": "Likes QR ordering, dashboards and new tools, and tries things on a trial.",
+  "objection": "That is too much money a year for billing software",
+  "habit": "you have three to eight staff and turnover is high"
+ },
+ {
+  "id": "P002",
+  "name": "Ethan",
+  "age": 32,
+  "segment": "Established single café (2+ years, 30-60 seats)",
+  "income": 25000,
+  "behaviour": "Tech-forward",
+  "behaviour_how": "Likes QR ordering, dashboards and new tools, and tries things on a trial.",
+  "objection": "What happens when the internet goes down during a rush?",
+  "habit": "your accountant asks for GST reports every month"
+ },
+ {
+  "id": "P003",
+  "name": "Lena",
+  "age": 37,
+  "segment": "Cloud kitchen or QSR counter owner (mostly Swiggy/Zomato)",
+  "income": 24000,
+  "behaviour": "Happy on Petpooja or a similar POS",
+  "behaviour_how": "Already pays for a well-known POS and switching feels like a risk to the business.",
+  "objection": "I already use Petpooja or another POS and switching is a headache",
+  "habit": "most of your orders come through Swiggy and Zomato"
+ },
+ {
+  "id": "P004",
+  "name": "Mei",
+  "age": 44,
+  "segment": "Established single café (2+ years, 30-60 seats)",
+  "income": 33000,
+  "behaviour": "Price-first",
+  "behaviour_how": "Compares the yearly cost first and bargains with every vendor.",
+  "objection": "My staff are not tech-savvy and won't use it properly",
+  "habit": "you check the day's sales on your phone before sleeping"
+ },
+ {
+  "id": "P005",
+  "name": "Caleb",
+  "age": 26,
+  "segment": "New café owner (open under a year, 20-40 seats)",
+  "income": 12000,
+  "behaviour": "Price-first",
+  "behaviour_how": "Compares the yearly cost first and bargains with every vendor.",
+  "objection": "My staff are not tech-savvy and won't use it properly",
+  "habit": "you are at the counter yourself during the evening rush"
+ },
+ {
+  "id": "P006",
+  "name": "Yara",
+  "age": 25,
+  "segment": "Established single café (2+ years, 30-60 seats)",
+  "income": 17000,
+  "behaviour": "Happy on Petpooja or a similar POS",
+  "behaviour_how": "Already pays for a well-known POS and switching feels like a risk to the business.",
+  "objection": "My staff are not tech-savvy and won't use it properly",
+  "habit": "you are at the counter yourself during the evening rush"
+ },
+ {
+  "id": "P007",
+  "name": "Tomas",
+  "age": 52,
+  "segment": "Small family restaurant owner",
+  "income": 27000,
+  "behaviour": "Expanding to another outlet",
+  "behaviour_how": "Opening a second location soon and wants control over staff and stock from the phone.",
+  "objection": "That is too much money a year for billing software",
+  "habit": "most of your orders come through Swiggy and Zomato"
+ },
+ {
+  "id": "P008",
+  "name": "Idris",
+  "age": 39,
+  "segment": "New café owner (open under a year, 20-40 seats)",
+  "income": 13000,
+  "behaviour": "Still on paper or Excel",
+  "behaviour_how": "Bills by hand or with a basic billing machine and has never paid for software.",
+  "objection": "Will it work with my existing thermal printer and the Swiggy/Zomato tablets?",
+  "habit": "most of your orders come through Swiggy and Zomato"
+ },
+ {
+  "id": "P009",
+  "name": "Ezra",
+  "age": 46,
+  "segment": "New café owner (open under a year, 20-40 seats)",
+  "income": 9000,
+  "behaviour": "Leakage-worried",
+  "behaviour_how": "Suspects staff theft or stock wastage and wants every bill and edit tracked.",
+  "objection": "Is my sales data safe, and who can see it?",
+  "habit": "your accountant asks for GST reports every month"
+ },
+ {
+  "id": "P010",
+  "name": "Darius",
+  "age": 41,
+  "segment": "Cloud kitchen or QSR counter owner (mostly Swiggy/Zomato)",
+  "income": 12000,
+  "behaviour": "Price-first",
+  "behaviour_how": "Compares the yearly cost first and bargains with every vendor.",
+  "objection": "What happens when the internet goes down during a rush?",
+  "habit": "most of your orders come through Swiggy and Zomato"
+ },
+ {
+  "id": "P011",
+  "name": "Sofia",
+  "age": 29,
+  "segment": "Cloud kitchen or QSR counter owner (mostly Swiggy/Zomato)",
+  "income": 12000,
+  "behaviour": "Happy on Petpooja or a similar POS",
+  "behaviour_how": "Already pays for a well-known POS and switching feels like a risk to the business.",
+  "objection": "Pixberry is a small company: will it still be around and give support?",
+  "habit": "you are in two or three WhatsApp groups of local restaurant owners"
+ },
+ {
+  "id": "P012",
+  "name": "Ben",
+  "age": 38,
+  "segment": "New café owner (open under a year, 20-40 seats)",
+  "income": 7000,
+  "behaviour": "Expanding to another outlet",
+  "behaviour_how": "Opening a second location soon and wants control over staff and stock from the phone.",
+  "objection": "Will it work with my existing thermal printer and the Swiggy/Zomato tablets?",
+  "habit": "your accountant asks for GST reports every month"
+ },
+ {
+  "id": "P013",
+  "name": "Tariq",
+  "age": 38,
+  "segment": "New café owner (open under a year, 20-40 seats)",
+  "income": 10000,
+  "behaviour": "Asks other owners",
+  "behaviour_how": "Buys what fellow café owners or a WhatsApp group recommend, not what an ad says.",
+  "objection": "Pixberry is a small company: will it still be around and give support?",
+  "habit": "you check the day's sales on your phone before sleeping"
+ },
+ {
+  "id": "P014",
+  "name": "Nora",
+  "age": 49,
+  "segment": "Cloud kitchen or QSR counter owner (mostly Swiggy/Zomato)",
+  "income": 12000,
+  "behaviour": "Happy on Petpooja or a similar POS",
+  "behaviour_how": "Already pays for a well-known POS and switching feels like a risk to the business.",
+  "objection": "Pixberry is a small company: will it still be around and give support?",
+  "habit": "you are in two or three WhatsApp groups of local restaurant owners"
+ },
+ {
+  "id": "P015",
+  "name": "Marco",
+  "age": 34,
+  "segment": "Small family restaurant owner",
+  "income": 19000,
+  "behaviour": "Still on paper or Excel",
+  "behaviour_how": "Bills by hand or with a basic billing machine and has never paid for software.",
+  "objection": "That is too much money a year for billing software",
+  "habit": "you have three to eight staff and turnover is high"
+ },
+ {
+  "id": "P016",
+  "name": "Esme",
+  "age": 26,
+  "segment": "Established single café (2+ years, 30-60 seats)",
+  "income": 31000,
+  "behaviour": "Still on paper or Excel",
+  "behaviour_how": "Bills by hand or with a basic billing machine and has never paid for software.",
+  "objection": "Setting up the menu, printers and QR codes will take days",
+  "habit": "most of your orders come through Swiggy and Zomato"
+ },
+ {
+  "id": "P017",
+  "name": "Aisha",
+  "age": 39,
+  "segment": "Established single café (2+ years, 30-60 seats)",
+  "income": 19000,
+  "behaviour": "Leakage-worried",
+  "behaviour_how": "Suspects staff theft or stock wastage and wants every bill and edit tracked.",
+  "objection": "Setting up the menu, printers and QR codes will take days",
+  "habit": "you are at the counter yourself during the evening rush"
+ },
+ {
+  "id": "P018",
+  "name": "Kira",
+  "age": 26,
+  "segment": "Small family restaurant owner",
+  "income": 9000,
+  "behaviour": "Asks other owners",
+  "behaviour_how": "Buys what fellow café owners or a WhatsApp group recommend, not what an ad says.",
+  "objection": "Is my sales data safe, and who can see it?",
+  "habit": "most of your orders come through Swiggy and Zomato"
+ },
+ {
+  "id": "P019",
+  "name": "Jordan",
+  "age": 45,
+  "segment": "Small family restaurant owner",
+  "income": 24000,
+  "behaviour": "Asks other owners",
+  "behaviour_how": "Buys what fellow café owners or a WhatsApp group recommend, not what an ad says.",
+  "objection": "That is too much money a year for billing software",
+  "habit": "most of your orders come through Swiggy and Zomato"
+ },
+ {
+  "id": "P020",
+  "name": "Marcus",
+  "age": 49,
+  "segment": "Small family restaurant owner",
+  "income": 15000,
+  "behaviour": "Happy on Petpooja or a similar POS",
+  "behaviour_how": "Already pays for a well-known POS and switching feels like a risk to the business.",
+  "objection": "That is too much money a year for billing software",
+  "habit": "most of your orders come through Swiggy and Zomato"
+ }
+]

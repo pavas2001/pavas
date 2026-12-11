@@ -1,0 +1,13 @@
+{
+  "id": "P020",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "I already pay for Petpooja and it does my billing, KOTs and Swiggy/Zomato orders fine. Fifteen thousand a year to switch to a name I have never heard of, and risk my billing going wrong in the middle of a dinner rush, is not worth it for a small family place like mine.",
+  "objection": "Switching is the risk. If the new system fails during service or the Swiggy/Zomato orders don't come through, I lose money that day, and ₹14,999 is too much for billing software anyway.",
+  "would_change_my_mind": "If they moved my whole menu and setup for free, ran it alongside Petpooja for a month, and charged less than what I pay now.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 8000,
+  "price_too_expensive": 12000
+}

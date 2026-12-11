@@ -1,0 +1,13 @@
+{
+  "id": "P006",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "I already pay for Petpooja and it works. My staff finally know how to use it, so moving billing, menus and Swiggy/Zomato to something new right before the evening rush is a risk I don't need. Nothing here is something Petpooja doesn't already do for me.",
+  "objection": "My staff aren't tech-savvy. If they mess up KOTs or bills on a new system during the rush, I lose orders and customers, and I'm the one stuck at the counter fixing it.",
+  "would_change_my_mind": "If they moved my whole menu and data over from Petpooja for free, trained my staff in person, and charged less than I pay now, I'd try it when my current plan is up for renewal.",
+  "price_too_cheap": 2500,
+  "price_cheap": 6000,
+  "price_expensive": 11000,
+  "price_too_expensive": 15000
+}

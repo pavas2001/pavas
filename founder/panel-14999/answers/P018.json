@@ -1,0 +1,13 @@
+{
+  "id": "P018",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Nobody in my owners' WhatsApp group has mentioned Pixberry, and I don't move my billing and Swiggy/Zomato orders onto software I only saw once. ₹14,999 is a real chunk of what I take home in a year, so I'd wait to hear from someone who actually runs it.",
+  "objection": "Where does my sales data go, who at this company or their AI assistant can see it, and can I take it out if I leave? Nothing here tells me.",
+  "would_change_my_mind": "Two or three restaurant owners I know telling me they've used it for months without data or billing problems, plus a clear written promise that my sales data stays mine and isn't shared.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 10000,
+  "price_too_expensive": 15000
+}

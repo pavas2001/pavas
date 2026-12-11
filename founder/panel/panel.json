@@ -1,0 +1,103 @@
+{
+ "n": 20,
+ "seed": 86289,
+ "customer": {
+  "business": "PIXBN Plus by Pixberry: café and restaurant ERP & POS software (billing, QR ordering, kitchen, stock, reports)",
+  "target": "owners of independent cafés, small family restaurants and cloud kitchens / QSR counters in Indian Tier 1 and Tier 2 cities, who decide what software the outlet runs on. You live and earn in rupees: the yearly income figure above is a rough US-dollar equivalent of your rupee earnings. Software prices are in rupees, and every price answer you give must be in rupees per year",
+  "where": "Tier 1 and Tier 2 cities in India",
+  "age": [
+   24,
+   52
+  ],
+  "segments": [
+   {
+    "name": "New café owner (open under a year, 20-40 seats)",
+    "share": 0.25,
+    "income": [
+     6000,
+     18000
+    ]
+   },
+   {
+    "name": "Established single café (2+ years, 30-60 seats)",
+    "share": 0.3,
+    "income": [
+     12000,
+     36000
+    ]
+   },
+   {
+    "name": "Small family restaurant owner",
+    "share": 0.25,
+    "income": [
+     9000,
+     30000
+    ]
+   },
+   {
+    "name": "Cloud kitchen or QSR counter owner (mostly Swiggy/Zomato)",
+    "share": 0.2,
+    "income": [
+     7000,
+     24000
+    ]
+   }
+  ],
+  "behaviours": [
+   {
+    "name": "Happy on Petpooja or a similar POS",
+    "share": 0.22,
+    "how": "Already pays for a well-known POS and switching feels like a risk to the business."
+   },
+   {
+    "name": "Still on paper or Excel",
+    "share": 0.16,
+    "how": "Bills by hand or with a basic billing machine and has never paid for software."
+   },
+   {
+    "name": "Price-first",
+    "share": 0.16,
+    "how": "Compares the yearly cost first and bargains with every vendor."
+   },
+   {
+    "name": "Asks other owners",
+    "share": 0.14,
+    "how": "Buys what fellow café owners or a WhatsApp group recommend, not what an ad says."
+   },
+   {
+    "name": "Tech-forward",
+    "share": 0.12,
+    "how": "Likes QR ordering, dashboards and new tools, and tries things on a trial."
+   },
+   {
+    "name": "Expanding to another outlet",
+    "share": 0.1,
+    "how": "Opening a second location soon and wants control over staff and stock from the phone."
+   },
+   {
+    "name": "Leakage-worried",
+    "share": 0.1,
+    "how": "Suspects staff theft or stock wastage and wants every bill and edit tracked."
+   }
+  ],
+  "objections": [
+   "I already use Petpooja or another POS and switching is a headache",
+   "That is too much money a year for billing software",
+   "My staff are not tech-savvy and won't use it properly",
+   "What happens when the internet goes down during a rush?",
+   "Pixberry is a small company: will it still be around and give support?",
+   "Is my sales data safe, and who can see it?",
+   "Setting up the menu, printers and QR codes will take days",
+   "Will it work with my existing thermal printer and the Swiggy/Zomato tablets?"
+  ],
+  "habits": [
+   "you are at the counter yourself during the evening rush",
+   "you check the day's sales on your phone before sleeping",
+   "you are in two or three WhatsApp groups of local restaurant owners",
+   "most of your orders come through Swiggy and Zomato",
+   "you have three to eight staff and turnover is high",
+   "your accountant asks for GST reports every month"
+  ]
+ },
+ "pitch": "PIXBN Plus by Pixberry: ERP & POS software for cafés, restaurants and cloud kitchens, made in India.\nOne system for billing (dine-in, takeaway, delivery and Swiggy/Zomato orders), QR table ordering with UPI, KOTs to kitchen printers and a kitchen screen, GST invoices, stock and recipes, staff logins and attendance, customer khata, WhatsApp bills and sales reports, plus an AI assistant you can ask about your sales.\nRuns in the browser and as Android and Windows apps, works with your existing USB, LAN or Wi-Fi thermal printer, and keeps billing when the internet drops.\nPrice: ₹999 a month, or ₹9,999 a year.\nFree 14-day trial. Sign up at pixberry.in or WhatsApp +91 92076 08672."
+}

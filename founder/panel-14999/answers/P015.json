@@ -1,0 +1,13 @@
+{
+  "id": "P015",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "Fifteen thousand rupees every year just for billing is too much for my small place. My billing machine and Excel do the job, and I have never paid for software.",
+  "objection": "Fifteen thousand every single year, plus I have to train staff who leave in a few months anyway. Most of those features I will never use.",
+  "would_change_my_mind": "A basic billing and GST plan for around three to four thousand rupees a year, or a one-time payment, that my staff can learn in one day.",
+  "price_too_cheap": 1000,
+  "price_cheap": 3000,
+  "price_expensive": 6000,
+  "price_too_expensive": 10000
+}

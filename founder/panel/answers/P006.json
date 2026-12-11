@@ -1,0 +1,13 @@
+{
+  "id": "P006",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "Petpooja already runs my billing, Swiggy/Zomato and KOTs, and my staff finally know it. Switching in the middle of running the café for a list of features I mostly already have is not worth the risk for ₹10k.",
+  "objection": "My staff are not tech-savvy. If billing gets messed up during the evening rush while they learn a new system, I lose orders and customers, and I am the one standing at the counter fixing it.",
+  "would_change_my_mind": "If they moved my menu and data over for free, trained my staff on site, and promised I would not have billing downtime, and it cost clearly less than what I pay now.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 14000
+}

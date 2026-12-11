@@ -1,0 +1,13 @@
+{
+  "id": "P012",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "I'll try the free trial because I do need one system for both outlets, but every rupee is going into the second outlet right now, and ₹14,999 a year probably means close to ₹30,000 once I have two outlets. I'd keep billing the way I do now and look at cheaper options before paying that this month.",
+  "objection": "It doesn't say whether ₹14,999 covers both outlets or just one, or whether the Swiggy/Zomato orders really come into the same screen so I can stop using those tablets. If it's per outlet, it's too much for me this year.",
+  "would_change_my_mind": "One price that covers both outlets with stock and staff control from my phone, around ₹15,000 a year in total, plus seeing it print fine on my own thermal printer during the trial.",
+  "price_too_cheap": 2000,
+  "price_cheap": 6000,
+  "price_expensive": 10000,
+  "price_too_expensive": 18000
+}

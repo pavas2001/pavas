@@ -1,0 +1,13 @@
+{
+  "id": "P019",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "Ten thousand rupees a year for billing software is too much for my small restaurant, and most of my orders already come through Swiggy and Zomato. None of the owners I talk to use PIXBN, so I'm not paying for something I saw in an ad.",
+  "objection": "It's ₹10,000 every year for a list of features I mostly won't use, from a company nobody in my circle has heard of. If it breaks during the dinner rush, who picks up the phone?",
+  "would_change_my_mind": "Two or three restaurant owners in my WhatsApp group telling me they've used it for months, it actually saves them time on the Swiggy and Zomato orders, and it costs nearer ₹4,000 to ₹5,000 a year.",
+  "price_too_cheap": 1000,
+  "price_cheap": 3000,
+  "price_expensive": 6000,
+  "price_too_expensive": 9000
+}

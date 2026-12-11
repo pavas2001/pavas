@@ -1,0 +1,13 @@
+{
+  "id": "P010",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "Almost all my orders come through Swiggy and Zomato, so I don't need QR table ordering, khata or an AI assistant. ₹14,999 a year is too much for a small counter like mine when cheaper billing software does the job, and the commissions already eat my margin.",
+  "objection": "I'd pay for a lot of features I won't use. And they say billing keeps working when the internet drops, but will the Swiggy/Zomato orders still come into the system in the middle of a rush, or do I go back to the tablets?",
+  "would_change_my_mind": "A billing-plus-Swiggy/Zomato plan for around ₹7,000-8,000 a year, plus seeing it keep billing through a real internet cut during my 14-day trial.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 12000
+}

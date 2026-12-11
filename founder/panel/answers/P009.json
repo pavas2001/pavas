@@ -1,0 +1,13 @@
+{
+  "id": "P009",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "I might take the free trial, but I would not pay yet. I don't know Pixberry, and the offer says nothing about where my sales data sits, who at their end can see it, or whether every bill edit and deletion is logged, and that log is the whole reason I'd switch.",
+  "objection": "Is my sales data safe and private? And will it actually show me when a staff member cancels or edits a bill after the customer has paid, or is it just another billing app?",
+  "would_change_my_mind": "A clear audit log of every bill edit, void and discount with the staff login that did it, a written data-privacy promise saying only I own and see my data, plus a café owner in my city who has used it for a year and vouches for it.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 9000,
+  "price_too_expensive": 15000
+}

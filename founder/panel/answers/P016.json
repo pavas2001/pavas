@@ -1,0 +1,13 @@
+{
+  "id": "P016",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "My billing machine and Excel sheet work fine, and most orders come in through the Swiggy and Zomato tablets anyway. I've never paid for software, and I don't want to lose days in a busy week setting up menus, printers and QR codes for something I'm not sure I need.",
+  "objection": "Setting up the full menu, the printers and the QR codes will take days, and if something breaks during a rush there's nobody here to fix it. ₹10,000 every year for something my billing machine already mostly does.",
+  "would_change_my_mind": "If their person came to the café and set the whole thing up for me (menu, printer, Swiggy/Zomato link) in one afternoon, and it actually saved me time on aggregator orders during the trial.",
+  "price_too_cheap": 1000,
+  "price_cheap": 3000,
+  "price_expensive": 6000,
+  "price_too_expensive": 10000
+}

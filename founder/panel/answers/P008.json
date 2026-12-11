@@ -1,0 +1,13 @@
+{
+  "id": "P008",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "My billing machine and Excel do the job and I have never paid for software. The café is under a year old, so ₹10,000 every year for something I'm managing without feels like money I should keep for rent and stock.",
+  "objection": "Most of my orders come in on the Swiggy and Zomato tablets, so I need to see the orders really land in this system and print on my old thermal printer without me punching them in twice. If it doesn't, it's just one more screen to watch.",
+  "would_change_my_mind": "Seeing it running at a café near me, taking Swiggy/Zomato orders straight in and printing on the same kind of printer I have, with someone who will come and set it up and answer on WhatsApp in Hindi when it breaks.",
+  "price_too_cheap": 1000,
+  "price_cheap": 2500,
+  "price_expensive": 5000,
+  "price_too_expensive": 8000
+}

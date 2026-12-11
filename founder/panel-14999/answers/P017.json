@@ -1,0 +1,13 @@
+{
+  "id": "P017",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "convenience",
+  "reason": "I'm at the counter every evening, so I don't have days to load the menu, set up printers and print QR codes, then train staff on new logins. The ad also never says it logs every bill edit, cancellation and discount by user, and that's the one thing I'd switch for.",
+  "objection": "Setup will eat days I don't have, and I can't tell if it actually catches staff deleting or editing bills and stock going missing, or if it's just another billing screen.",
+  "would_change_my_mind": "If they set up my menu, printers and QR codes for me in one visit or call, and showed me in the trial a report of every edited, cancelled or discounted bill by staff name, plus stock variance against recipes.",
+  "price_too_cheap": 2500,
+  "price_cheap": 6000,
+  "price_expensive": 12000,
+  "price_too_expensive": 18000
+}

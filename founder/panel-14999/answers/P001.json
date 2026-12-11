@@ -1,0 +1,13 @@
+{
+  "id": "P001",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "I'd happily start the 14-day trial because the QR ordering and AI sales assistant sound fun, but my café already runs on a billing system and ₹14,999 a year is more than I want to pay just to switch. After two years I know what my billing costs me, and this isn't enough better to justify the extra.",
+  "objection": "₹15k a year is a lot for billing software when cheaper POS apps already do billing, KOTs and Swiggy/Zomato. Moving my menu, stock and recipes over and retraining staff who keep leaving is a pain for features I might not really use.",
+  "would_change_my_mind": "A first-year price near ₹9,000, or free data migration and setup, so switching costs me less than what I pay now.",
+  "price_too_cheap": 2500,
+  "price_cheap": 6000,
+  "price_expensive": 10000,
+  "price_too_expensive": 15000
+}

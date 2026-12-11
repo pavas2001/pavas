@@ -1,0 +1,13 @@
+{
+  "id": "P004",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "My café has run on the same billing setup for over two years and my staff finally know it. ₹14,999 a year is more than I want to pay just to retrain everyone on a new system that does mostly the same things.",
+  "objection": "My staff are not tech-savvy. If they mess up KOTs or GST bills during the lunch rush with a new system, I lose customers, and no AI assistant fixes that.",
+  "would_change_my_mind": "If they moved my menu and data over for free, trained my staff at the café in person, and brought the price down to about ₹8,000 a year, with the first year locked at that rate.",
+  "price_too_cheap": 2000,
+  "price_cheap": 6000,
+  "price_expensive": 11000,
+  "price_too_expensive": 16000
+}

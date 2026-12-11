@@ -1,0 +1,13 @@
+{
+  "id": "P009",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "The staff logins and bill-edit tracking are exactly what I want, but I don't know Pixberry and nothing here tells me where my sales data sits or who at their end can see it. With what I take home, ₹15,000 a year is real money to hand to a company I've never heard of, so I'd try the free trial at most, not pay this month.",
+  "objection": "Is my sales data safe, who can see it, and can I get it out if I leave? Also, will it show me every deleted or edited bill, or can a staff member quietly cancel a KOT?",
+  "would_change_my_mind": "A clear written data-privacy policy plus a few café owners in my city vouching for it, and proof during the trial that every bill edit and void is logged with the staff name and gives my accountant a clean GST report.",
+  "price_too_cheap": 2000,
+  "price_cheap": 5000,
+  "price_expensive": 10000,
+  "price_too_expensive": 18000
+}

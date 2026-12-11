@@ -1,0 +1,13 @@
+{
+  "id": "P001",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "I'd happily start the 14-day trial because I like trying new tools, but ₹9,999 a year is too much for billing when my café already runs on something that works. With staff coming and going, moving everyone to a new system isn't worth that money to me right now.",
+  "objection": "Ten thousand a year for billing software feels steep for a small café, and I'd also be paying for the switch: retraining staff who leave every few months and moving my menu and stock over.",
+  "would_change_my_mind": "A yearly price around ₹5,000-6,000, or a first year at that price with free setup and menu migration, after the trial showed the QR-UPI ordering actually cut my staff workload.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 7000,
+  "price_too_expensive": 11000
+}

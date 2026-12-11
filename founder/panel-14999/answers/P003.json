@@ -1,0 +1,13 @@
+{
+  "id": "P003",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "I'm already on Petpooja and my Swiggy/Zomato orders flow into it fine. Switching means retraining staff, remapping my menu and the risk of missed orders on a busy night, and this costs more than what I pay now.",
+  "objection": "If the Swiggy/Zomato integration hiccups even for one dinner rush I lose orders and ratings. I don't know Pixberry, and I'm not taking that risk for features I mostly already have.",
+  "would_change_my_mind": "If they migrated my menu and data for free, ran alongside Petpooja for a month without breaking any aggregator orders, and came in cheaper than my current renewal.",
+  "price_too_cheap": 2500,
+  "price_cheap": 6000,
+  "price_expensive": 10000,
+  "price_too_expensive": 14000
+}

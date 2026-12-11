@@ -1,0 +1,13 @@
+{
+  "id": "P014",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "My Petpooja setup already takes my Swiggy/Zomato orders and prints KOTs fine, and moving my menu, stock and staff to a new system in the middle of the rush is a risk I can't take for a few extra features. Paying ₹14,999 a year on top of what I already pay just to switch makes no sense.",
+  "objection": "Pixberry is a small company I've never heard of in my WhatsApp groups. If billing stops on a Friday night or they shut down in a year, who picks up the phone and what happens to my data?",
+  "would_change_my_mind": "If two or three owners I know from my local WhatsApp groups ran it for six months without problems, and Pixberry moved my whole menu and data over for free with a price below what I pay Petpooja now.",
+  "price_too_cheap": 2000,
+  "price_cheap": 6000,
+  "price_expensive": 10000,
+  "price_too_expensive": 15000
+}
