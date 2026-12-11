@@ -34,6 +34,18 @@ Adding cafés (there is no café sign-up page)
    Diners have no sign-up page either: they log in at /login, and a new number gets an account
    (we ask their name with the code). Old /signup links go to /login automatically.
 
+Spin & win and lucky draw  (/spin, set up in /admin → "Spin & draw")
+   Spin & win: after a café ACCEPTS a diner's QR order, the order screen shows "Spin & win".
+   The diner logs in and spins once for that order (within 48 hours; at most 5 spins a day).
+   You choose the wheel prizes: a % or ₹ off coupon at one café (optional minimum bill, valid for
+   N days), or "Better luck next time". "Chance" sets how often each comes up. A win is a normal
+   PomCaff code (PC-XXXX-XXXX) in My coupons, for that café's QR order only, once.
+   The wheel shows on the site only while it has at least one coupon prize turned on.
+   Lucky draw: start a draw with a title, the prize and a draw date. Every spun order is one
+   ticket in each open draw. On or after the draw date press "Pick winner": one ticket is picked
+   at random, the winner's name and number show in admin (call them), and their first name
+   shows on the site. Sample prizes and a sample draw go away with "Remove sample cafés".
+
 QR menu & table orders (café owners)
    In the café dashboard, "Add to PomCaff" has three tabs:
    - Offer item: item name, photo, real rate, offer rate. Shows on the QR menu.

@@ -7,6 +7,7 @@ require __DIR__ . '/lib/seed.php';
 require __DIR__ . '/lib/admin.php';
 require __DIR__ . '/lib/menu.php';
 require __DIR__ . '/lib/ai_tools.php';
+require __DIR__ . '/lib/games.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -14,7 +15,7 @@ header('Cache-Control: no-store');
 
 const TYPES = ['cafe', 'resto', 'hotel', 'bakery'];
 const OFFER_SELECT = 'SELECT o.*, c.name cafe_name, c.type, c.area, c.city, c.photo cafe_photo, c.rating, c.sample cafe_sample FROM offers o JOIN cafes c ON c.id = o.cafe_id';
-const LIVE = "(o.active = 1 AND (o.valid_until IS NULL OR o.valid_until >= ?) AND (o.kind = 'combo' OR o.discount_type != ''))";
+const LIVE = "(o.prize = 0 AND o.active = 1 AND (o.valid_until IS NULL OR o.valid_until >= ?) AND (o.kind = 'combo' OR o.discount_type != ''))";
 
 function today(): string { return gmdate('Y-m-d'); }
 function photo_path($v): string { $s = str($v, 200); return preg_match('#^/(uploads|img)/[\w.-]+\.(jpe?g|png|webp)$#i', $s) ? $s : ''; }
@@ -88,6 +89,7 @@ function offer_by_id(int $id): array { return public_offer(one(OFFER_SELECT . ' 
 
 try {
     seed_samples();
+    seed_games();
     $method = $_SERVER['REQUEST_METHOD'];
     $path = trim((string) ($_GET['r'] ?? ''), '/');
     $seg = $path === '' ? [] : explode('/', $path);
@@ -97,6 +99,7 @@ try {
     if (str_starts_with($path, 'admin/')) admin_route($method, substr($path, 6));
     menu_route($method, $path);
     ai_tools_route($method, $path);
+    games_route($method, $path);
 
     switch ($route) {
         // ---------- auth ----------
@@ -197,7 +200,7 @@ try {
         // ---------- café owners ----------
         case 'GET partner/offers':
             $u = require_role('owner'); $c = my_cafe($u);
-            $rows = all(OFFER_SELECT . ' WHERE o.cafe_id = ? ORDER BY o.created_at DESC', [$c['id']]);
+            $rows = all(OFFER_SELECT . ' WHERE o.cafe_id = ? AND o.prize = 0 ORDER BY o.created_at DESC', [$c['id']]);
             $counts = array_column(all("SELECT offer_id, COUNT(*) n, SUM(status = 'redeemed') used FROM claims WHERE offer_id IN (SELECT id FROM offers WHERE cafe_id = ?) GROUP BY offer_id", [$c['id']]), null, 'offer_id');
             out(['offers' => array_map(fn($o) => public_offer($o) + ['claims' => (int) ($counts[$o['id']]['n'] ?? 0), 'redeemed' => (int) ($counts[$o['id']]['used'] ?? 0)], $rows)]);
 

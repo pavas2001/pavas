@@ -68,6 +68,7 @@ function admin_route(string $method, string $path): never
     if ($route === 'GET me') out(['admin' => is_admin(), 'configured' => admin_configured()]);
 
     require_admin();
+    games_admin_route($method, $path);
     switch ($route) {
         case 'GET stats':
             $n = fn(string $sql, array $p = []) => (int) one($sql, $p)['n'];
@@ -77,7 +78,7 @@ function admin_route(string $method, string $path): never
                 'cafes' => $n('SELECT COUNT(*) n FROM cafes'),
                 'sampleCafes' => $n('SELECT COUNT(*) n FROM cafes WHERE sample = 1'),
                 'liveOffers' => $n('SELECT COUNT(*) n FROM offers o WHERE ' . LIVE, [today()]),
-                'offers' => $n('SELECT COUNT(*) n FROM offers'),
+                'offers' => $n('SELECT COUNT(*) n FROM offers WHERE prize = 0'),
                 'claims' => $n('SELECT COUNT(*) n FROM claims'),
                 'redeemed' => $n("SELECT COUNT(*) n FROM claims WHERE status = 'redeemed'"),
                 'newDiners7d' => $n("SELECT COUNT(*) n FROM users WHERE role = 'customer' AND created_at > ?", [now_ms() - 7 * 86400000]),
@@ -87,7 +88,7 @@ function admin_route(string $method, string $path): never
             ]);
 
         case 'GET offers':
-            $rows = all(OFFER_SELECT . ' ORDER BY o.created_at DESC LIMIT 500');
+            $rows = all(OFFER_SELECT . ' WHERE o.prize = 0 ORDER BY o.created_at DESC LIMIT 500');
             $counts = array_column(all("SELECT offer_id, COUNT(*) n, SUM(status = 'redeemed') used FROM claims GROUP BY offer_id"), null, 'offer_id');
             out(['offers' => array_map(fn($o) => public_offer($o) + ['claims' => (int) ($counts[$o['id']]['n'] ?? 0), 'redeemed' => (int) ($counts[$o['id']]['used'] ?? 0)], $rows)]);
 
@@ -156,12 +157,15 @@ function admin_route(string $method, string $path): never
 
         case 'DELETE samples':
             run('DELETE FROM cafes WHERE sample = 1');
+            run('DELETE FROM wheel_prizes WHERE sample = 1'); run('DELETE FROM draws WHERE sample = 1');
             file_put_contents(DATA_DIR . '/samples-removed', (string) time());
+            @unlink(DATA_DIR . '/games-seeded');
             out(['ok' => true]);
 
         case 'POST samples':
             @unlink(DATA_DIR . '/samples-removed');
             seed_samples();
+            seed_games();
             out(['ok' => true]);
 
         default:

@@ -45,6 +45,7 @@
     async offers() { data.offers = (await api('/admin/offers')).offers; drawOffers(); },
     async cafes() { data.cafes = (await api('/admin/cafes')).cafes; drawCafes(); },
     async users() { data.users = (await api('/admin/users')).users; drawUsers(); },
+    async games() { data.games = await api('/admin/games'); drawGames(); },
     async claims() { data.claims = (await api('/admin/claims')).claims; drawClaims(); },
   };
   const match = (q, ...fields) => !q || fields.join(' ').toLowerCase().includes(q.toLowerCase());
@@ -83,6 +84,45 @@
       <tr><td class="mono">${esc(c.code)}</td><td>${esc(c.diner)}<br><small class="mono">${esc(c.phone)}</small></td><td>${esc(c.offer)}</td><td>${esc(c.cafe)}</td>
       <td>${c.status === 'redeemed' ? `<span class="pill pill-white">Used</span><br><small>${date(c.redeemedAt)}</small>` : '<span class="pill pill-green">Ready</span>'}</td><td><small>${date(c.createdAt)}</small></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No claims yet.</td></tr>');
   }
+  function drawGames() {
+    const g = data.games;
+    const total = g.prizes.filter(p => p.active).reduce((s, p) => s + p.weight, 0) || 1;
+    $('#g-spins').textContent = `· ${g.spins} ${g.spins === 1 ? 'spin' : 'spins'} so far`;
+    const opts = g.cafes.map(c => `<option value="${c.id}">${esc(c.name)}${c.sample ? ' (sample)' : ''}</option>`).join('');
+    $('#np-cafe').innerHTML = opts; $('#nd-cafe').innerHTML = '<option value="">None</option>' + opts;
+    $('#t-prizes').innerHTML = `<tr><th>Prize</th><th>Café</th><th>Rules</th><th>Chance</th><th>Won</th><th></th></tr>` + (g.prizes.map(p => `
+      <tr class="${p.active ? '' : 'off'}"><td><b>${esc(p.label)}</b>${p.sample ? ' <span class="pill pill-sample">Sample</span>' : ''}${p.active ? '' : ' · <b>Off</b>'}</td>
+      <td>${esc(p.cafe || '–')}</td><td><small>${p.win ? `${p.minBill ? 'Min bill ₹' + p.minBill + ' · ' : ''}valid ${p.validDays} days` : 'No prize'}</small></td>
+      <td>${p.weight} <small class="muted">(${p.active ? Math.round(p.weight * 100 / total) + '%' : 'off'})</small></td><td>${p.win ? p.wins : '–'}</td>
+      <td><div class="acts"><button class="btn btn-ghost btn-sm" data-p-toggle="${p.id}">${p.active ? 'Turn off' : 'Turn on'}</button><button class="btn btn-ghost btn-sm" data-p-del="${p.id}">Delete</button></div></td></tr>`).join('')
+      || '<tr><td colspan="6" class="empty">No prizes yet. The wheel shows on the site once it has at least one coupon prize.</td></tr>');
+    const today = new Date().toISOString().slice(0, 10);
+    $('#t-draws').innerHTML = `<tr><th>Draw</th><th>Draw date</th><th>Tickets</th><th>Winner</th><th></th></tr>` + (g.draws.map(d => `
+      <tr><td><b>${esc(d.title)}</b>${d.sample ? ' <span class="pill pill-sample">Sample</span>' : ''}<br><small class="muted">${esc(d.prize)}</small></td>
+      <td><small>${esc(d.endsOn)}</small></td><td>${d.tickets}</td>
+      <td>${d.status === 'drawn' ? (d.winnerFull ? `<b>${esc(d.winnerFull.name)}</b><br><small class="mono">${esc(d.winnerFull.phone)}</small>` : esc(d.winner)) : (d.endsOn < today ? '<small class="muted">Closed, pick a winner</small>' : '<small class="muted">Open</small>')}</td>
+      <td><div class="acts">${d.status === 'open' ? `<button class="btn btn-gold btn-sm" data-d-pick="${d.id}">Pick winner</button>` : ''}<button class="btn btn-ghost btn-sm" data-d-del="${d.id}">Delete</button></div></td></tr>`).join('')
+      || '<tr><td colspan="5" class="empty">No draws yet.</td></tr>');
+  }
+  const coupOnly = () => $$('#add-prize [data-coupon]').forEach(f => f.hidden = $('#np-kind').value !== 'coupon');
+  $('#np-kind').onchange = coupOnly;
+  const formMsg = (el, ok, text) => { el.className = 'msg ' + (ok ? 'ok' : 'err'); el.textContent = text; el.hidden = false; };
+  $('#add-prize').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      await api('/admin/prizes', { body: { kind: $('#np-kind').value, cafeId: +$('#np-cafe').value, discountType: $('#np-type').value, discountValue: +$('#np-val').value,
+        minBill: $('#np-min').value === '' ? null : +$('#np-min').value, validDays: +$('#np-days').value, weight: +$('#np-weight').value } });
+      formMsg($('#np-msg'), true, 'Added to the wheel.'); $('#np-val').value = ''; $('#np-min').value = ''; loaders.games();
+    } catch (err) { if (err.status === 401) return location.reload(); formMsg($('#np-msg'), false, err.message); }
+  };
+  $('#add-draw').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      await api('/admin/draws', { body: { title: $('#nd-title').value, prize: $('#nd-prize').value, endsOn: $('#nd-ends').value, cafeId: +$('#nd-cafe').value || null } });
+      formMsg($('#nd-msg'), true, 'Draw started. It shows on the Spin & win page.'); e.target.reset(); loaders.games();
+    } catch (err) { if (err.status === 401) return location.reload(); formMsg($('#nd-msg'), false, err.message); }
+  };
+
   $('#add-cafe').onsubmit = async e => {
     e.preventDefault();
     const m = $('#nc-msg'); m.hidden = true;
@@ -112,6 +152,20 @@
         const u = data.users.find(x => x.id === +b.dataset.uDel);
         const extra = u.role === 'owner' ? ' Their café and all its offers will be deleted too.' : ' Their claimed coupons will be deleted too.';
         if (confirm(`Remove ${u.name} (${u.phone})?${extra} This cannot be undone.`)) { await api('/admin/users/' + u.id, { method: 'DELETE' }); toast('User removed'); loaders.users(); }
+      } else if (b.dataset.pToggle) {
+        const p = data.games.prizes.find(x => x.id === +b.dataset.pToggle);
+        await api('/admin/prizes/' + p.id, { method: 'PATCH', body: { active: !p.active } }); loaders.games();
+      } else if (b.dataset.pDel) {
+        if (confirm('Delete this prize from the wheel? Coupons already won stay valid.')) { await api('/admin/prizes/' + b.dataset.pDel, { method: 'DELETE' }); toast('Prize deleted'); loaders.games(); }
+      } else if (b.dataset.dPick) {
+        const d = data.games.draws.find(x => x.id === +b.dataset.dPick);
+        if (confirm(`Pick the winner of “${d.title}” now? ${d.tickets} tickets are in. This cannot be undone.`)) {
+          const r = await api(`/admin/draws/${d.id}/pick`, { body: {} });
+          alert(`The winner is ${r.winner.name} (${r.winner.phone}). Call them to give the prize. Their first name now shows on the site.`);
+          loaders.games();
+        }
+      } else if (b.dataset.dDel) {
+        if (confirm('Delete this draw and its tickets?')) { await api('/admin/draws/' + b.dataset.dDel, { method: 'DELETE' }); toast('Draw deleted'); loaders.games(); }
       } else if (b.id === 'rm-samples') {
         if (confirm('Remove all sample cafés and their offers from the site?')) { await api('/admin/samples', { method: 'DELETE' }); toast('Sample cafés removed'); loaders.cafes(); }
       } else if (b.id === 'add-samples') {

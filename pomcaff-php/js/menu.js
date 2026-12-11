@@ -111,6 +111,8 @@
     try {
       const out = await api(`/menu/${cafeId}/order`, { body: { lines: lines(), promo: quote?.promo?.ok ? promo : '', name: $('#o-name').value, table: $('#o-table').value, phone: $('#o-phone').value, note: $('#o-note').value } });
       localStorage.setItem(OKEY, out.token);
+      // Remember recent orders on this phone so /spin can find an unspun one later.
+      try { const t = JSON.parse(localStorage.getItem('pc_orders') || '[]').filter(x => x !== out.token); t.unshift(out.token); localStorage.setItem('pc_orders', JSON.stringify(t.slice(0, 10))); } catch {}
       cart = {}; save(); promo = ''; $('#promo').value = '';
       showOrder(out.token, out.order);
     } catch (err) { msg.textContent = err.message; msg.hidden = false; }
@@ -118,7 +120,18 @@
   };
 
   // ---------- order status ----------
+  let wheelOn = null, orderToken = '';
+  async function drawSpin(o) {
+    if (wheelOn === null) wheelOn = await api('/games').then(g => g.wheel.length > 0).catch(() => false);
+    const el = $('#d-spin');
+    if (!wheelOn || o.status === 'cancelled') { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = ['accepted', 'ready', 'done'].includes(o.status)
+      ? `<p><b>You earned a spin!</b>Spin the PomCaff wheel to win a coupon. It also enters you in the lucky draw.</p><a class="btn btn-gold btn-sm" href="/spin?o=${orderToken}">Spin &amp; win <span class="arr">→</span></a>`
+      : `<p><b>Spin &amp; win</b>Your spin unlocks when the café accepts this order.</p>`;
+  }
   function drawOrder(o) {
+    drawSpin(o);
     $('#d-num').textContent = '#' + o.number;
     $('#d-where').textContent = `${c.name} · Table ${o.table} · ${o.name}`;
     const steps = ['new', 'accepted', 'ready', 'done'], at = steps.indexOf(o.status);
@@ -127,6 +140,7 @@
     $('#d-bill').innerHTML = o.lines.map(l => `<div><span>${l.qty} × ${esc(l.name)}</span><span>${rupee(l.amount)}</span></div>`).join('') + billHtml(o);
   }
   function showOrder(token, order) {
+    orderToken = token;
     view('done');
     if (order) drawOrder(order);
     clearInterval(poll);
@@ -141,7 +155,7 @@
 
   drawMenu();
   const open = localStorage.getItem(OKEY);
-  if (open) {
+  if (open && !promo) { // arriving with a coupon to use: go straight to the menu (the open order stays saved)
     try { const r = await api('/order/' + open); if (!['done', 'cancelled'].includes(r.order.status) && Date.now() - r.order.createdAt < 6 * 3600e3) { showOrder(open, r.order); return; } } catch {}
     localStorage.removeItem(OKEY);
   }

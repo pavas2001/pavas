@@ -19,6 +19,10 @@
   .add-cafe { margin-bottom: 22px; display: grid; gap: 14px; }
   .add-cafe .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; }
   .add-cafe .btn { justify-self: start; }
+  .add-cafe h3, .adm-h { font-family: var(--cond); font-weight: 600; font-size: 28px; }
+  .adm-h { margin: 30px 0 12px; } .adm-h small { font: 500 14px Manrope, sans-serif; }
+  .games-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; }
+  @media (max-width: 520px) { .games-cols { grid-template-columns: 1fr; } }
   .adm-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 28px 0 20px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
   .kpi { background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; box-shadow: var(--shadow); }
@@ -55,7 +59,7 @@
   <section id="app" hidden>
     <div class="adm-tabs" role="tablist">
       <button class="tab on" data-tab="overview">Overview</button><button class="tab" data-tab="offers">Offers</button>
-      <button class="tab" data-tab="cafes">Cafés</button><button class="tab" data-tab="users">Users</button><button class="tab" data-tab="claims">Claims</button>
+      <button class="tab" data-tab="cafes">Cafés</button><button class="tab" data-tab="users">Users</button><button class="tab" data-tab="claims">Claims</button><button class="tab" data-tab="games">Spin &amp; draw</button>
     </div>
     <div data-pane="overview"><div class="kpis" id="kpis"></div><div class="status" id="status"></div></div>
     <div data-pane="offers" hidden><div class="tools"><input class="search" id="f-offers" placeholder="Search offers or cafés"></div><div class="tbl-wrap"><table id="t-offers"></table></div></div>
@@ -76,6 +80,41 @@
       </form>
       <div class="tools"><input class="search" id="f-cafes" placeholder="Search cafés"><button class="btn btn-ghost btn-sm" id="rm-samples">Remove sample cafés</button><button class="btn btn-ghost btn-sm" id="add-samples">Bring samples back</button></div><div class="tbl-wrap"><table id="t-cafes"></table></div></div>
     <div data-pane="users" hidden><div class="tools"><input class="search" id="f-users" placeholder="Search name or number"></div><div class="tbl-wrap"><table id="t-users"></table></div></div>
+    <div data-pane="games" hidden>
+      <div class="games-cols">
+        <form class="panel add-cafe" id="add-prize" novalidate>
+          <h3>Add a wheel prize</h3>
+          <p class="hint">Diners get one spin per QR order, after the café accepts it. A won prize is a PomCaff code that works once, on that café's QR order. "Chance" is how often it comes up compared with the others.</p>
+          <div class="grid2">
+            <label class="field"><span>Prize</span><select id="np-kind"><option value="coupon">Coupon at a café</option><option value="none">Better luck next time</option></select></label>
+            <label class="field" data-coupon><span>Café</span><select id="np-cafe"></select></label>
+            <label class="field" data-coupon><span>Discount</span><select id="np-type"><option value="percent">% off</option><option value="flat">₹ off</option></select></label>
+            <label class="field" data-coupon><span>Amount</span><input id="np-val" type="number" min="1" placeholder="10"></label>
+            <label class="field" data-coupon><span>Minimum bill ₹ (optional)</span><input id="np-min" type="number" min="0"></label>
+            <label class="field" data-coupon><span>Valid for (days)</span><input id="np-days" type="number" min="1" max="180" value="14"></label>
+            <label class="field"><span>Chance</span><input id="np-weight" type="number" min="1" max="1000" value="10"></label>
+          </div>
+          <div id="np-msg" class="msg" hidden></div>
+          <button class="btn btn-gold" type="submit">Add to wheel <span class="arr">→</span></button>
+        </form>
+        <form class="panel add-cafe" id="add-draw" novalidate>
+          <h3>Start a lucky draw</h3>
+          <p class="hint">Every spun order is one ticket in each open draw. On or after the draw date, press <b>Pick winner</b>: one ticket is picked at random. You then call the winner (their number shows here).</p>
+          <div class="grid2">
+            <label class="field"><span>Title</span><input id="nd-title" maxlength="80" placeholder="Dinner for two"></label>
+            <label class="field"><span>Draw date</span><input id="nd-ends" type="date"></label>
+            <label class="field" style="grid-column:1/-1"><span>What the winner gets</span><input id="nd-prize" maxlength="160" placeholder="A four-course dinner for two at Lumen Grand"></label>
+            <label class="field"><span>Café (optional, for the photo)</span><select id="nd-cafe"></select></label>
+          </div>
+          <div id="nd-msg" class="msg" hidden></div>
+          <button class="btn btn-gold" type="submit">Start draw <span class="arr">→</span></button>
+        </form>
+      </div>
+      <h3 class="adm-h">Wheel prizes <small class="muted" id="g-spins"></small></h3>
+      <div class="tbl-wrap"><table id="t-prizes"></table></div>
+      <h3 class="adm-h">Lucky draws</h3>
+      <div class="tbl-wrap"><table id="t-draws"></table></div>
+    </div>
     <div data-pane="claims" hidden><div class="tools"><input class="search" id="f-claims" placeholder="Search code, diner or café"></div><div class="tbl-wrap"><table id="t-claims"></table></div></div>
   </section>
 </main>

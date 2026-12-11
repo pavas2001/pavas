@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0C0908">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<meta name="description" content="Spin the PomCaff wheel after your QR order and win coupons. Every spin is also a ticket in the lucky draw.">
+<title>Spin & win · PomCaff</title>
+</head>
+<body>
+<header class="nav" id="nav"></header>
+
+<section class="spin-hero">
+  <div class="wrap spin-grid">
+    <div class="spin-copy">
+      <span class="script" style="color:var(--gold);font-size:26px">Order · Spin · Win</span>
+      <h1>Spin <em>&amp; win</em></h1>
+      <p class="lead" id="spin-lead">Every QR order on PomCaff earns a spin once the café accepts it. Win coupons for your next visit, and every spin is a ticket in the lucky draw.</p>
+      <div id="spin-state" class="spin-state"></div>
+      <ol class="spin-how">
+        <li><b>01</b><span>Scan the QR code on your café table and order.</span></li>
+        <li><b>02</b><span>When the café accepts it, tap <i>Spin &amp; win</i> on your order screen.</span></li>
+        <li><b>03</b><span>Won a coupon? It's in <a href="/wallet">My coupons</a>. Use it on that café's QR order.</span></li>
+      </ol>
+    </div>
+    <div class="wheel-box" id="wheel-box" hidden>
+      <div class="wheel-pointer" aria-hidden="true"></div>
+      <div class="wheel-ring">
+        <svg id="wheel" viewBox="-110 -110 220 220" role="img" aria-label="Prize wheel"></svg>
+        <button class="wheel-hub" id="spin-btn" disabled>Spin</button>
+      </div>
+    </div>
+    <div class="wheel-off" id="wheel-off" hidden><p>The prize wheel is resting right now. Check back soon!</p></div>
+  </div>
+</section>
+
+<section class="sec band-paper" id="draws-sec" hidden>
+  <div class="wrap">
+    <div class="sec-head"><span class="eyebrow lines">Lucky draw</span><h2 class="big-title">Win <em>big</em></h2><p>Each order you spin is one ticket in every open draw. More orders, more chances. The winner is picked at random on the draw date.</p></div>
+    <div class="draws" id="draws"></div>
+    <div id="winners-box" hidden>
+      <h3 class="winners-title">Past winners</h3>
+      <div class="winners" id="winners"></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="my-sec" hidden>
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Your spins</span><h2 class="big-title">My <em>spins</em></h2></div>
+    <div class="my-spins" id="my-spins"></div>
+  </div>
+</section>
+
+<footer id="footer"></footer>
+<script src="/js/common.js"></script>
+<script src="/js/spin.js"></script>
+</body>
+</html>

@@ -51,10 +51,16 @@ CREATE INDEX IF NOT EXISTS menu_items_cafe ON menu_items (cafe_id, active);
 CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT NULL REFERENCES cafes(id) ON DELETE CASCADE, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', table_no TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', lines TEXT NOT NULL, subtotal INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, promo_code TEXT NOT NULL DEFAULT '', promo_label TEXT NOT NULL DEFAULT '', claim_id INTEGER, status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','accepted','ready','done','cancelled')), ip TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS orders_cafe ON orders (cafe_id, created_at);
 CREATE INDEX IF NOT EXISTS orders_ip ON orders (ip, created_at);
+CREATE TABLE IF NOT EXISTS wheel_prizes (id INTEGER PRIMARY KEY, cafe_id INTEGER REFERENCES cafes(id) ON DELETE CASCADE, discount_type TEXT NOT NULL DEFAULT '', discount_value INTEGER, min_bill INTEGER, valid_days INTEGER NOT NULL DEFAULT 14, weight INTEGER NOT NULL DEFAULT 10, active INTEGER NOT NULL DEFAULT 1, sample INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS spins (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE, prize_id INTEGER, label TEXT NOT NULL DEFAULT '', claim_id INTEGER, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS spins_user ON spins (user_id, created_at);
+CREATE TABLE IF NOT EXISTS draws (id INTEGER PRIMARY KEY, title TEXT NOT NULL, prize TEXT NOT NULL, cafe_id INTEGER REFERENCES cafes(id) ON DELETE SET NULL, photo TEXT NOT NULL DEFAULT '', ends_on TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','drawn')), winner_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, winner_name TEXT NOT NULL DEFAULT '', drawn_at INTEGER, sample INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS draw_entries (id INTEGER PRIMARY KEY, draw_id INTEGER NOT NULL REFERENCES draws(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, UNIQUE (draw_id, order_id));
 SQL);
-    // Columns added after the first release: promo codes and machine-readable discounts on coupons.
+    // Columns added after the first release: promo codes, machine-readable discounts on coupons,
+    // and 'prize' = a coupon won on the spin wheel (kept out of the public lists).
     $cols = array_column($pdo->query('PRAGMA table_info(offers)')->fetchAll(), 'name');
-    foreach (['promo_code' => "TEXT NOT NULL DEFAULT ''", 'discount_type' => "TEXT NOT NULL DEFAULT ''", 'discount_value' => 'INTEGER', 'min_bill' => 'INTEGER'] as $col => $def)
+    foreach (['promo_code' => "TEXT NOT NULL DEFAULT ''", 'discount_type' => "TEXT NOT NULL DEFAULT ''", 'discount_value' => 'INTEGER', 'min_bill' => 'INTEGER', 'prize' => 'INTEGER NOT NULL DEFAULT 0'] as $col => $def)
         if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE offers ADD COLUMN $col $def");
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 2 && function_exists('migrate_vouchers')) {
         migrate_vouchers($pdo);

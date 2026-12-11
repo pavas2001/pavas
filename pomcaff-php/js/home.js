@@ -136,3 +136,29 @@
   if (!btns.length) btns.push('<span class="muted">Contact details are coming soon.</span>');
   box.insertAdjacentHTML('afterbegin', btns.join(''));
 })();
+
+// Spin & win + lucky draw teaser (hidden when neither is running).
+(async () => {
+  const sec = document.getElementById('play');
+  if (!sec) return;
+  const g = await PC.api('/games').catch(() => null);
+  if (!g || (!g.wheel.length && !g.draws.length)) return;
+  const esc = PC.esc;
+  const n = g.wheel.length, seg = 360 / Math.max(n, 1);
+  const pt = (a, r) => [Math.sin(a * Math.PI / 180) * r, -Math.cos(a * Math.PI / 180) * r];
+  const wheel = n ? `<svg class="mini-wheel" viewBox="-102 -102 204 204" aria-hidden="true">${g.wheel.map((p, i) => {
+    const [x0, y0] = pt(i * seg, 100), [x1, y1] = pt((i + 1) * seg, 100);
+    return `<path d="M0 0 L${x0} ${y0} A100 100 0 0 1 ${x1} ${y1} Z" fill="${p.win ? (i % 2 ? '#B5294C' : '#8A1734') : '#1F1814'}" stroke="#D9B672" stroke-width=".8"/>`;
+  }).join('')}<circle r="100" fill="none" stroke="#D9B672" stroke-width="2"/><circle r="22" fill="#D9B672"/></svg>` : '';
+  const best = g.wheel.filter(p => p.win).map(p => p.label + ' at ' + p.cafe).slice(0, 3);
+  const d = g.draws[0];
+  const date = s => new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  document.getElementById('play-band').innerHTML =
+    (n ? `<div class="play-tile">${wheel}<span class="eyebrow" style="color:var(--gold)">After every QR order</span><h3>Spin <em>&amp; win</em></h3>
+      <p>Prizes on the wheel now: ${best.map(esc).join(' · ')}${g.wheel.length > best.length ? ' and more' : ''}.</p>
+      <a class="btn btn-gold" href="/spin">How to spin <span class="arr">→</span></a></div>` : '') +
+    (d ? `<div class="play-tile"><img src="${PC.safeImg(d.photo)}" alt="" loading="lazy"><span class="eyebrow" style="color:var(--gold)">Lucky draw · ${esc(date(d.endsOn))}${d.sample ? ' · Sample' : ''}</span>
+      <h3>${esc(d.title)}</h3><p>${esc(d.prize)}. Each spun order is one ticket.</p>
+      <a class="btn btn-line" href="/spin#draws-sec">See the draw <span class="arr">→</span></a></div>` : '');
+  sec.hidden = false;
+})();
