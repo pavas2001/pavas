@@ -1,0 +1,13 @@
+{
+  "id": "P014",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Petpooja is working fine for my Swiggy/Zomato orders and everyone in my WhatsApp groups uses it. Saving a few thousand rupees is not worth the risk of my billing going down in the middle of a rush with a small Kerala startup I have never heard of.",
+  "objection": "Pixberry is a small company. If they shut down or their support stops picking up the phone in a year, my kitchen stops billing and I have to migrate all over again.",
+  "would_change_my_mind": "Two or three owners from my own WhatsApp groups running it for six months or more without problems, and the Swiggy/Zomato integration working reliably during the trial.",
+  "price_too_cheap": 2000,
+  "price_cheap": 4000,
+  "price_expensive": 9000,
+  "price_too_expensive": 14000
+}

@@ -1,0 +1,13 @@
+{
+  "id": "P005",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "₹5,999 is not bad, but I'd only do the free trial. My boys at the counter mess up even simple billing during the rush, so I won't pay for a system with QR, KOTs, stock and AI until I see them use it without me standing over them.",
+  "objection": "My staff are not tech-savvy. If billing slows down or orders go wrong in the evening rush, I lose customers, and all those features are useless if nobody uses them properly. Also after 2 years it jumps to ₹9,999 and I'm stuck.",
+  "would_change_my_mind": "If during the trial my staff can bill and send KOTs on their own after one short training, and Pixberry actually answers on WhatsApp in minutes during the rush, plus a lower renewal price lock in writing.",
+  "price_too_cheap": 1500,
+  "price_cheap": 3500,
+  "price_expensive": 6000,
+  "price_too_expensive": 9000
+}

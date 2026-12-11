@@ -1,0 +1,13 @@
+{
+  "id": "P006",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "Petpooja works, my staff finally know how to bill on it, and I'm at the counter every evening rush myself. Changing the POS for a few thousand rupees saved isn't worth the risk of billing going wrong on a busy night.",
+  "objection": "My staff are not tech-savvy. Every new screen means wrong KOTs, wrong bills and me fixing it during the rush, and I don't know this Kerala startup or whether they'll still be around and answering WhatsApp in two years.",
+  "would_change_my_mind": "If Petpooja's renewal shot up or their support let me down badly, and Pixberry came to my café, trained my staff in person and ran side by side with my old POS until it was clearly working.",
+  "price_too_cheap": 2000,
+  "price_cheap": 4000,
+  "price_expensive": 8000,
+  "price_too_expensive": 12000
+}

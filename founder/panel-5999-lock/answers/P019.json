@@ -1,0 +1,13 @@
+{
+  "id": "P019",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "Almost all my orders come through Swiggy and Zomato and I can see them on their tablets, so paying ₹5,999 every year for billing software feels like too much for my small place. And none of the other owners in my WhatsApp group use Pixberry, so I am not going to be the first to try it.",
+  "objection": "Six thousand a year, then almost ten thousand after two years, for billing that I mostly manage on the delivery apps already, from a company nobody I know has used.",
+  "would_change_my_mind": "If two or three restaurant owners I trust in my group said they use it daily and it saves them money, and the price was closer to ₹3,000 a year.",
+  "price_too_cheap": 500,
+  "price_cheap": 2000,
+  "price_expensive": 4000,
+  "price_too_expensive": 6000
+}

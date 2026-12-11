@@ -1,0 +1,13 @@
+{
+  "id": "P009",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "₹5,999 is fine for my budget and I'd run the free trial, but I wouldn't pay a small startup I've never heard of to hold all my sales data until I know it's safe and that every cancelled bill, discount and stock edit is logged against a staff login.",
+  "objection": "Who at Pixberry can see my sales data, where is it stored, and will it actually show me which staff member edited or deleted a bill? 'Staff logins' doesn't tell me there's an audit trail.",
+  "would_change_my_mind": "Seeing during the trial a bill-edit/void log by staff name that my staff can't delete, plus a clear written promise on who can access my data, and a GST report my accountant accepts without changes.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 10000,
+  "price_too_expensive": 16000
+}

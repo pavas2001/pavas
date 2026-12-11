@@ -1,0 +1,13 @@
+{
+  "id": "P013",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "The price is fair and the free migration is tempting, but I don't move my billing to a company nobody in my café owners' WhatsApp group has used. If my billing stops on a busy Saturday and this small Kerala startup doesn't pick up the phone, that's my day's sales gone.",
+  "objection": "Pixberry is a small company. Will it still be around in two years, and will support actually answer when my printer or Zomato orders stop working at peak hour?",
+  "would_change_my_mind": "Two or three café owners I know, or someone in my WhatsApp group, telling me they've run it for six months and support really answers fast.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 9000,
+  "price_too_expensive": 14000
+}

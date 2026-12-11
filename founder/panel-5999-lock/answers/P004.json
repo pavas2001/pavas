@@ -1,0 +1,13 @@
+{
+  "id": "P004",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "₹5,999 is honestly a good price, but my billing already works and it took my staff months to learn it properly. Switching to a new system for a small saving, then ₹9,999 after two years, is not worth the mess at the counter.",
+  "objection": "My staff are not tech-savvy. With all these features, QR, KOT screen, stock, recipes, they will press the wrong things in rush hour and I will be the one fixing bills at night. And I don't know this Kerala startup. Will they still pick up the phone in two years?",
+  "would_change_my_mind": "If they train my staff in person or on video call during a real busy week of the trial, and my staff can bill without calling me, and they hold ₹5,999 for longer than 2 years, I would switch.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 8000,
+  "price_too_expensive": 12000
+}

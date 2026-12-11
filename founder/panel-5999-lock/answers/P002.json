@@ -1,0 +1,13 @@
+{
+  "id": "P002",
+  "buys": true,
+  "purchases_first_month": 1,
+  "reason_code": "price",
+  "reason": "₹5,999 a year with QR ordering, Swiggy/Zomato, GST reports for my accountant and an AI sales assistant is less than what I'd pay elsewhere, and free migration takes away the pain of switching. I'd run the 14-day trial through a couple of weekend rushes, and if offline billing actually holds up I'd pay before the trial ends.",
+  "objection": "What happens when the internet goes down during a rush? They say billing keeps going, but I need to see KOTs still reaching the kitchen printer and orders syncing back cleanly without duplicates. And a small Kerala startup — will they still be around and answering WhatsApp in two years?",
+  "would_change_my_mind": "If during the trial billing or KOT printing failed when I pulled the Wi-Fi, or support took hours to reply on a busy evening, I'd drop it.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 10000,
+  "price_too_expensive": 18000
+}

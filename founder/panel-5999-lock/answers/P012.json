@@ -1,0 +1,13 @@
+{
+  "id": "P012",
+  "buys": true,
+  "purchases_first_month": 1,
+  "reason_code": "need",
+  "reason": "I'm opening a second outlet and I need billing, stock and staff in one place with GST reports my accountant can just take. At ₹5,999 a year with free migration and printer setup, it's cheaper than what the big names charge, so I'd run the 14-day trial at my current café and pay if it holds up.",
+  "objection": "Will it really take Swiggy/Zomato orders without my staff retyping them from the tablets, and can I see both outlets from my phone on one plan, or do I pay ₹5,999 again for every outlet? Also a small Kerala startup: will they still pick up on WhatsApp at 9 pm on a Saturday rush.",
+  "would_change_my_mind": "If the trial shows Swiggy/Zomato orders still need manual entry, or the second outlet costs a full extra licence with no single dashboard, I won't switch.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 10000,
+  "price_too_expensive": 15000
+}

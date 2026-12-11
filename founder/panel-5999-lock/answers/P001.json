@@ -1,0 +1,13 @@
+{
+  "id": "P001",
+  "buys": true,
+  "purchases_first_month": 1,
+  "reason_code": "price",
+  "reason": "My gut says any yearly fee for billing software stings, but ₹5,999 locked for two years is under what I pay now, and with QR ordering, Swiggy/Zomato in one place and free migration I'd run the 14-day trial and probably switch if it holds up in a rush hour.",
+  "objection": "It's a small Kerala startup I've never heard of. If billing freezes on a Saturday night or support goes quiet after I've paid, I'm stuck, and retraining my always-changing staff on a new system is a pain.",
+  "would_change_my_mind": "If the trial shows lag or printer/KOT problems during a busy service, or support doesn't answer on WhatsApp within minutes, I'd stay with what I have.",
+  "price_too_cheap": 1500,
+  "price_cheap": 3500,
+  "price_expensive": 8000,
+  "price_too_expensive": 12000
+}

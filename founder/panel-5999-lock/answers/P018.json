@@ -1,0 +1,13 @@
+{
+  "id": "P018",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "The price is fine, but I don't know anyone who uses Pixberry and I don't switch my billing because of an ad. My Swiggy and Zomato sales data is my whole business, and a startup I've never heard of hasn't said who can see it.",
+  "objection": "Is my sales data safe, and who can see it? A small Kerala startup with an AI assistant reading my sales — where is that data kept, and what happens to it if they shut down?",
+  "would_change_my_mind": "Two or three owners in my WhatsApp group actually using it for a few months and saying it works with Swiggy/Zomato and the data stays private.",
+  "price_too_cheap": 1500,
+  "price_cheap": 4000,
+  "price_expensive": 8000,
+  "price_too_expensive": 12000
+}

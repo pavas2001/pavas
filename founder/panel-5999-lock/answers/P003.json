@@ -1,0 +1,13 @@
+{
+  "id": "P003",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "Petpooja already runs my Swiggy and Zomato orders fine, and saving a few thousand rupees a year isn't worth the risk of orders getting missed during a switch. Free migration is nice, but if the aggregator integration hiccups on a busy night, I'm the one losing money and ratings.",
+  "objection": "A small Kerala startup I've never heard of: will the Swiggy/Zomato integration be as reliable as Petpooja's, and will they still be around and answering WhatsApp in two years?",
+  "would_change_my_mind": "If another cloud kitchen owner I know ran it for a few months with no missed aggregator orders, and my Petpooja renewal came up with a big price hike.",
+  "price_too_cheap": 2000,
+  "price_cheap": 4500,
+  "price_expensive": 9000,
+  "price_too_expensive": 14000
+}

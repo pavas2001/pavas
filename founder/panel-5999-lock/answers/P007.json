@@ -1,0 +1,13 @@
+{
+  "id": "P007",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "I am putting every rupee into the second outlet right now, and ₹5,999 a year per outlet for billing software feels like too much when I already get most orders through Swiggy and Zomato. I might try the free trial, but I would not pay this month.",
+  "objection": "With two outlets this becomes ₹12,000 a year and then ₹20,000 after two years, and it does not clearly say I can watch both outlets' staff and stock together from my phone. A small startup from Kerala, I also don't know if they will still be around to support me.",
+  "would_change_my_mind": "One price that covers both outlets with stock and staff of both on one phone app, shown to me working during the trial.",
+  "price_too_cheap": 1500,
+  "price_cheap": 3000,
+  "price_expensive": 5000,
+  "price_too_expensive": 8000
+}

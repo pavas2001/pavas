@@ -1,0 +1,13 @@
+{
+  "id": "P017",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "trust",
+  "reason": "Free setup takes care of my worry about losing days on menus and printers, and ₹5,999 is fine. But the thing I actually need, catching staff who cancel or edit bills and stock that goes missing, isn't spelled out anywhere. Staff logins alone don't tell me who deleted a bill at 9 pm, so I'm not switching my counter to a small startup I don't know just for this.",
+  "objection": "Does it log every bill edit, cancellation, discount and stock change against a staff login, and alert me? If it doesn't, it's just another billing app. On top of that, if it breaks during the evening rush while I'm at the counter, I'm stuck with a new company I've never dealt with.",
+  "would_change_my_mind": "Seeing in the 14-day trial a clear audit report of every voided or edited bill and stock adjustment by staff name, sent to my WhatsApp at closing, plus another café owner I can call who has used it for a year.",
+  "price_too_cheap": 2000,
+  "price_cheap": 4500,
+  "price_expensive": 10000,
+  "price_too_expensive": 18000
+}

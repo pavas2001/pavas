@@ -1,0 +1,13 @@
+{
+  "id": "P015",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "price",
+  "reason": "My billing machine and Excel already work and I have never paid for software. Six thousand every year, and ten thousand later, is real money for my small place when I am already paying staff who keep leaving.",
+  "objection": "Too much money a year just for billing, and with new staff every few months I am not sure anyone will even learn to use all these features.",
+  "would_change_my_mind": "A much cheaper plan with only billing, GST and Swiggy/Zomato orders, around 2,000 a year, or seeing another small restaurant near me save real money with it.",
+  "price_too_cheap": 500,
+  "price_cheap": 1500,
+  "price_expensive": 3000,
+  "price_too_expensive": 5000
+}

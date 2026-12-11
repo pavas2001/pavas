@@ -1,0 +1,13 @@
+{
+  "id": "P016",
+  "buys": false,
+  "purchases_first_month": 0,
+  "reason_code": "habit",
+  "reason": "My billing machine and Excel work fine for me, and most of my orders already come through the Swiggy and Zomato tablets, so I don't see why I should start paying every year for something I've never needed. Free setup sounds nice, but I'd still lose days learning it while the café is running.",
+  "objection": "I've never paid for software and I don't know Pixberry. If it breaks in the middle of a lunch rush, or they stop answering WhatsApp after I've paid, I'm the one stuck with angry customers.",
+  "would_change_my_mind": "Seeing it running at a café near me, with Swiggy and Zomato orders coming straight into billing without me typing them again, and the owner telling me the support really picks up.",
+  "price_too_cheap": 1000,
+  "price_cheap": 2500,
+  "price_expensive": 5000,
+  "price_too_expensive": 8000
+}
