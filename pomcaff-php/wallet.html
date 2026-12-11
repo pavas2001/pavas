@@ -8,37 +8,37 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site.css">
-<title>My coupons · PomCaff</title>
+<title>My account · PomCaff</title>
 </head>
 <body>
 <header class="nav" id="nav"></header>
 <section class="page-head">
   <img src="/img/cafe-busy.jpg" alt="">
   <div class="wrap">
-    <div><span class="script" style="color:var(--gold);font-size:24px" id="hello">Hello!</span><h1>My <em>coupons</em></h1><p>Coupons you claimed, deals picked for you, and every offer live today.</p></div>
-    <div class="stats"><div class="stat"><b id="s-claimed">0</b><span>Claimed</span></div><div class="stat"><b id="s-used">0</b><span>Used</span></div><div class="stat"><b id="s-live">0</b><span>Live deals</span></div></div>
-  </div>
-</section>
-
-<section class="sec">
-  <div class="wrap">
-    <div class="sec-head"><span class="script">Hand-picked</span><h2 class="big-title">For <em>you</em></h2><p class="ai-note" id="fy-note">Finding deals for you…</p></div>
-    <div class="grid" id="for-you"></div>
+    <div><span class="script" style="color:var(--gold);font-size:24px" id="hello">Hello!</span><h1>My <em>account</em></h1><p>Your QR orders, the coupons you won on the wheel, and deals picked for you.</p></div>
+    <div class="stats"><div class="stat"><b id="s-orders">0</b><span>Orders</span></div><div class="stat"><b id="s-active">0</b><span>Codes to use</span></div><div class="stat"><b id="s-used">0</b><span>Redeemed</span></div></div>
   </div>
 </section>
 
 <section class="sec band-paper" id="mine">
   <div class="wrap">
-    <div class="sec-head"><span class="eyebrow lines">Your wallet</span><h2 class="big-title">Claimed <em>codes</em></h2><p>Use a code on the café’s QR order page (scan the QR code on your table). Each code works once, only on PomCaff.</p></div>
+    <div class="sec-head"><span class="eyebrow lines">Won on the wheel</span><h2 class="big-title">My <em>coupons</em></h2><p>Each code works once on that café's QR order (scan the QR code on your table), until its end date.</p></div>
+    <div class="filters"><div class="tabs" id="code-tabs"><button class="tab on" data-st="active">Active</button><button class="tab" data-st="redeemed">Redeemed</button><button class="tab" data-st="expired">Expired</button><button class="tab" data-st="">All</button></div></div>
     <div class="tickets" id="claims"><p class="empty">Loading…</p></div>
   </div>
 </section>
 
-<section class="sec">
+<section class="sec" id="orders-sec">
   <div class="wrap">
-    <div class="sec-head"><span class="script">Live today</span><h2 class="big-title">All <em>offers</em></h2><p>Every coupon and combo on PomCaff right now.</p></div>
-    <div class="filters"><div class="tabs" id="kind-tabs"><button class="tab on" data-kind="">All</button><button class="tab" data-kind="coupon">Coupons</button><button class="tab" data-kind="combo">Combos</button></div></div>
-    <div class="grid" id="all"></div>
+    <div class="sec-head"><span class="script">History</span><h2 class="big-title">My <em>orders</em></h2><p>QR orders you placed while logged in, or spun with this account.</p></div>
+    <div class="order-hist" id="orders"><p class="empty">Loading…</p></div>
+  </div>
+</section>
+
+<section class="sec band-paper">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Hand-picked</span><h2 class="big-title">For <em>you</em></h2><p class="ai-note" id="fy-note">Finding deals for you…</p></div>
+    <div class="grid" id="for-you"></div>
   </div>
 </section>
 <footer id="footer"></footer>

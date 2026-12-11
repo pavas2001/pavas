@@ -35,7 +35,7 @@ const PC = (() => {
     let cta;
     if (!user) cta = `<a class="btn btn-gold" href="/login">Login</a>`;
     else if (user.role === 'owner') cta = `<span class="who">${esc(user.name)}</span><a class="btn btn-gold" href="/partner/dashboard">Dashboard</a><button class="btn btn-line btn-sm" data-logout>Logout</button>`;
-    else cta = `<span class="who">Hi, ${esc(user.name.split(' ')[0])}</span><a class="btn btn-gold" href="/wallet">My coupons</a><button class="btn btn-line btn-sm" data-logout>Logout</button>`;
+    else cta = `<span class="who">Hi, ${esc(user.name.split(' ')[0])}</span><a class="btn btn-gold" href="/wallet">My account</a><button class="btn btn-line btn-sm" data-logout>Logout</button>`;
     el.innerHTML = `<a class="logo" href="/" aria-label="PomCaff home"><img src="/assets/logo-badge.svg" alt="PomCaff"></a>
       <nav class="nav-links" aria-label="Main">${link('/#coupons', 'coupons', 'Coupons')}${link('/#offers', 'offers', 'Offers')}${link('/#cafes', 'cafes', 'Cafés')}${link('/spin', 'win', 'Spin &amp; win')}</nav>
       <div class="nav-cta">${cta}</div>`;
@@ -53,7 +53,7 @@ const PC = (() => {
     el.className = 'footer';
     el.innerHTML = `<div class="wrap"><div class="cols">
       <div><img class="logo" src="/assets/logo-badge.svg" alt="PomCaff"><p style="margin-top:12px;max-width:34ch">Coupons and combo offers from cafés, resto-cafés, bakeries and hotels near you.</p></div>
-      <div><h4>Diners</h4><a href="/#coupons">Coupons</a><a href="/#offers">Combo offers</a><a href="/#cafes">Cafés</a><a href="/wallet">My coupons</a><a href="/spin">Spin &amp; win · Lucky draw</a></div>
+      <div><h4>Diners</h4><a href="/#coupons">Coupons</a><a href="/#offers">Combo offers</a><a href="/#cafes">Cafés</a><a href="/wallet">My orders &amp; coupons</a><a href="/spin">Spin &amp; win · Lucky draw</a></div>
       <div><h4>Account</h4><a href="/login">Login</a><a href="/admin">Website admin</a></div>
       <div><h4>Café owners</h4><a href="/#contact">List your café</a><a href="/partner/login">Owner login</a><a href="/partner/dashboard">Dashboard</a></div>
     </div><div class="fine"><span>© ${new Date().getFullYear()} PomCaff</span><span>Food photos from Unsplash. Offers marked “Sample” are examples, not real cafés.</span></div></div>`;
@@ -69,9 +69,13 @@ const PC = (() => {
   const tags = o => [o.sample ? '<span class="pill pill-sample">Sample</span>' : '<span class="pill pill-gold">New</span>',
     `<span class="pill pill-dark">${esc(TYPE_NAME[o.cafe.type] || 'Café')}</span>`].join('');
 
+  const cafeUrl = c => c.slug ? '/c/' + encodeURIComponent(c.slug) : '/cafe?id=' + c.id;
+  const shown = new Map();   // coupons on the page, for the "How to win" box
+  // Coupons are never handed out: they are won on the spin wheel after a big enough QR order.
   function offerCard(o, extra = '') {
-    const at = `<a class="at" href="/cafe?id=${o.cafe.id}">${esc(o.cafe.name)} <small>· ${esc(o.cafe.area || o.cafe.city)}</small></a>`;
-    const btn = o.kind === 'combo' ? `<a class="btn btn-red btn-sm" href="/menu?c=${o.cafe.id}">Order now</a>` : `<button class="btn btn-red btn-sm" data-claim="${o.id}">Get coupon</button>`;
+    const at = `<a class="at" href="${cafeUrl(o.cafe)}">${esc(o.cafe.name)} <small>· ${esc(o.cafe.area || o.cafe.city)}</small></a>`;
+    if (o.kind !== 'combo') shown.set(o.id, o);
+    const btn = o.kind === 'combo' ? `<a class="btn btn-red btn-sm" href="${cafeUrl(o.cafe)}#menu">View menu</a>` : `<button class="btn btn-red btn-sm" data-howto="${o.id}">How to win</button>`;
     if (o.kind === 'combo') {
       const items = (o.items || '').split('+').map(s => s.trim()).filter(Boolean).map(s => `<span>${esc(s)}</span>`).join('');
       const save = o.originalPrice > o.price ? `<span class="save">SAVE ₹${o.originalPrice - o.price}</span>` : '';
@@ -83,11 +87,11 @@ const PC = (() => {
     return `<article class="card coupon"><div class="pic"><img loading="lazy" src="${safeImg(o.photo)}" alt="${esc(o.title)}"><div class="tl">${tags(o)}</div>
       <div class="stamp"><b>${esc(o.badge)}</b><small>${esc(o.unit)}</small></div></div>
       <div class="body">${extra}<h3>${esc(o.title)}</h3>${at}<p class="desc">${esc(o.description)}</p>
-      <div class="foot"><span class="terms">${esc(o.terms)}</span>${btn}</div></div></article>`;
+      <div class="foot"><span class="terms">${esc(o.terms)}${o.validUntil ? ` · Win it till ${esc(fmtDate(o.validUntil))}` : ''}</span>${btn}</div></div></article>`;
   }
 
   function cafeCard(c) {
-    return `<a class="card cafe-card" href="/cafe?id=${c.id}"><div class="pic"><img loading="lazy" src="${safeImg(c.photo)}" alt="${esc(c.name)}">
+    return `<a class="card cafe-card" href="${cafeUrl(c)}"><div class="pic"><img loading="lazy" src="${safeImg(c.photo)}" alt="${esc(c.name)}">
       ${c.rating ? `<span class="pill pill-white rate">★ ${Number(c.rating).toFixed(1)}</span>` : ''}
       <div class="over"><div style="display:flex;gap:6px;margin-bottom:6px">${c.sample ? '<span class="pill pill-sample">Sample</span>' : ''}<span class="pill pill-gold">${esc(TYPE_NAME[c.type])}</span></div>
       <h3>${esc(c.name)}</h3><p>${esc([c.area, c.city].filter(Boolean).join(', '))}${c.offers ? ` · ${c.offers} offer${c.offers > 1 ? 's' : ''}` : ''}</p></div></div></a>`;
@@ -104,27 +108,22 @@ const PC = (() => {
     return m;
   }
 
-  async function claim(id, btn) {
-    const { user } = await me();
-    if (!user) { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search + '#claim-' + id); return; }
-    if (user.role !== 'customer') { toast('Café owner accounts cannot claim coupons. Log in as a diner.'); return; }
-    if (btn) btn.disabled = true;
-    try {
-      const { claim: c } = await api('/claims', { body: { offerId: id } });
-      document.dispatchEvent(new CustomEvent('pc:claimed', { detail: c }));
-      modal(`<img src="${safeImg(c.offer.photo)}" alt=""><div class="in"><span class="eyebrow lines">Your code</span><h3>${esc(c.offer.title)}</h3>
-        <p class="muted">Use this code on <b>${esc(c.offer.cafe.name)}</b>'s QR order: scan the QR code on your table, add your items, and type the code on the Confirm order page. It works once, only on PomCaff.</p><div class="code">${esc(c.code)}</div>
-        <p class="muted" style="font-size:13px">${esc(c.offer.terms)}</p><div style="display:flex;gap:10px;flex-wrap:wrap">${location.pathname === '/menu' ? '<button class="btn btn-gold" data-close>Use it on this order</button>' : `<a class="btn btn-gold" href="/menu?c=${c.offer.cafe.id}&v=${encodeURIComponent(c.code)}">Order with this code</a>`}<a class="btn btn-ghost" href="/wallet">My coupons</a><button class="btn btn-ghost" data-close>Close</button></div></div>`);
-    } catch (e) { toast(e.message); } finally { if (btn) btn.disabled = false; }
+  const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+
+  async function howToWin(o) {
+    const { spinMinOrder: min = 1000 } = await me();
+    modal(`<img src="${safeImg(o.photo)}" alt=""><div class="in"><span class="eyebrow lines">Win this coupon</span><h3>${esc(o.title)}</h3>
+      <p class="muted">PomCaff coupons are not given away. You win them on the spin wheel:</p>
+      <ol class="how-win"><li>Visit <b>${esc(o.cafe.name)}</b> and scan the QR code on your table.</li>
+        <li>Order <b>₹${min} or more</b> through the QR menu.</li>
+        <li>When the café accepts your order, spin the wheel. You may win this or another of their coupons, or get “Better luck next time”.</li>
+        <li>A won code is saved in My account and works once on your next QR order there, until its end date.</li></ol>
+      <p class="muted" style="font-size:13px">${esc(o.terms)}</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-gold" href="${cafeUrl(o.cafe)}">See ${esc(o.cafe.name)}</a><a class="btn btn-ghost" href="/spin">About spin &amp; win</a><button class="btn btn-ghost" data-close>Close</button></div></div>`);
   }
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-claim]');
-    if (b) { e.preventDefault(); claim(Number(b.dataset.claim), b); }
-  });
-  // After signing up from a "Get coupon" click, finish the claim.
-  window.addEventListener('load', () => {
-    const m = /^#claim-(\d+)$/.exec(location.hash);
-    if (m) { history.replaceState(null, '', location.pathname + location.search); claim(Number(m[1])); }
+    const b = e.target.closest('[data-howto]');
+    if (b && shown.has(Number(b.dataset.howto))) { e.preventDefault(); howToWin(shown.get(Number(b.dataset.howto))); }
   });
 
   // Shrinks a photo in the browser before upload (max 1400px JPEG).
@@ -145,5 +144,6 @@ const PC = (() => {
     });
   }
 
-  return { esc, $, $$, api, me, toast, header, footer, ticker, offerCard, cafeCard, modal, claim, safeImg, shrinkImage, TYPE_NAME };
+  const stars = n => '★★★★★'.slice(0, Math.round(n)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(n));
+  return { esc, $, $$, api, me, toast, header, footer, ticker, offerCard, cafeCard, cafeUrl, modal, howToWin, safeImg, shrinkImage, fmtDate, stars, TYPE_NAME };
 })();

@@ -1,6 +1,6 @@
 'use strict';
 (async () => {
-  const { $, $$, esc, api, me, header, footer, ticker, offerCard, cafeCard, safeImg, TYPE_NAME } = PC;
+  const { $, $$, esc, api, me, header, footer, ticker, offerCard, cafeCard, cafeUrl, safeImg, TYPE_NAME } = PC;
   header('');
   footer();
 
@@ -11,6 +11,7 @@
     if (!offers.length) return;
     const ctrl = $('.hero-ctrl', hero);
     const intro = $('.slide', hero);
+    offers.forEach(o => o.kind !== 'combo' && offerCard(o));   // registers coupons for "How to win"
     const slides = offers.map((o, i) => {
       const words = o.title.split(' ');
       const cut = Math.ceil(words.length / 2);
@@ -28,8 +29,8 @@
             <span class="pill pill-dark">${esc(TYPE_NAME[o.cafe.type])}</span></div>
           <h2>${esc(words.slice(0, cut).join(' '))}<span class="l2">${esc(words.slice(cut).join(' '))}</span></h2>
           <p class="desc">${esc(o.description)}</p>
-          <a class="venue" href="/cafe?id=${o.cafe.id}"><img src="${safeImg(o.cafe.photo || o.photo)}" alt="">Served at <em>${esc(o.cafe.name)}</em> · ${esc(o.cafe.area || o.cafe.city)}</a>
-          <div class="price-row">${price}${o.kind === 'combo' ? `<a class="btn btn-gold" href="/menu?c=${o.cafe.id}">Order this combo <span class="arr">→</span></a>` : `<button class="btn btn-gold" data-claim="${o.id}">Get coupon <span class="arr">→</span></button>`}</div>
+          <a class="venue" href="${cafeUrl(o.cafe)}"><img src="${safeImg(o.cafe.photo || o.photo)}" alt="">Served at <em>${esc(o.cafe.name)}</em> · ${esc(o.cafe.area || o.cafe.city)}</a>
+          <div class="price-row">${price}${o.kind === 'combo' ? `<a class="btn btn-gold" href="${cafeUrl(o.cafe)}#menu">See the menu <span class="arr">→</span></a>` : `<button class="btn btn-gold" data-howto="${o.id}">How to win <span class="arr">→</span></button>`}</div>
         </div>
         <div class="photo"><img src="${safeImg(o.photo)}" alt="${esc(o.title)}"><div class="stamp"><b>${esc(o.badge)}</b><small>${esc(o.unit)}</small></div></div></div>`;
       return el;
@@ -137,28 +138,27 @@
   box.insertAdjacentHTML('afterbegin', btns.join(''));
 })();
 
-// Spin & win + lucky draw teaser (hidden when neither is running).
+// Spin & win + lucky draw teaser.
 (async () => {
   const sec = document.getElementById('play');
   if (!sec) return;
   const g = await PC.api('/games').catch(() => null);
-  if (!g || (!g.wheel.length && !g.draws.length)) return;
+  if (!g) return;
   const esc = PC.esc;
-  const n = g.wheel.length, seg = 360 / Math.max(n, 1);
   const pt = (a, r) => [Math.sin(a * Math.PI / 180) * r, -Math.cos(a * Math.PI / 180) * r];
-  const wheel = n ? `<svg class="mini-wheel" viewBox="-102 -102 204 204" aria-hidden="true">${g.wheel.map((p, i) => {
-    const [x0, y0] = pt(i * seg, 100), [x1, y1] = pt((i + 1) * seg, 100);
-    return `<path d="M0 0 L${x0} ${y0} A100 100 0 0 1 ${x1} ${y1} Z" fill="${p.win ? (i % 2 ? '#B5294C' : '#8A1734') : '#1F1814'}" stroke="#D9B672" stroke-width=".8"/>`;
-  }).join('')}<circle r="100" fill="none" stroke="#D9B672" stroke-width="2"/><circle r="22" fill="#D9B672"/></svg>` : '';
-  const best = g.wheel.filter(p => p.win).map(p => p.label + ' at ' + p.cafe).slice(0, 3);
+  const wheel = `<svg class="mini-wheel" viewBox="-102 -102 204 204" aria-hidden="true">${Array.from({ length: 8 }, (_, i) => {
+    const [x0, y0] = pt(i * 45, 100), [x1, y1] = pt((i + 1) * 45, 100);
+    return `<path d="M0 0 L${x0} ${y0} A100 100 0 0 1 ${x1} ${y1} Z" fill="${i % 2 ? '#1F1814' : (i % 4 ? '#B5294C' : '#8A1734')}" stroke="#D9B672" stroke-width=".8"/>`;
+  }).join('')}<circle r="100" fill="none" stroke="#D9B672" stroke-width="2"/><circle r="22" fill="#D9B672"/></svg>`;
   const d = g.draws[0];
   const date = s => new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   document.getElementById('play-band').innerHTML =
-    (n ? `<div class="play-tile">${wheel}<span class="eyebrow" style="color:var(--gold)">After every QR order</span><h3>Spin <em>&amp; win</em></h3>
-      <p>Prizes on the wheel now: ${best.map(esc).join(' · ')}${g.wheel.length > best.length ? ' and more' : ''}.</p>
-      <a class="btn btn-gold" href="/spin">How to spin <span class="arr">→</span></a></div>` : '') +
+    `<div class="play-tile">${wheel}<span class="eyebrow" style="color:var(--gold)">QR orders of ₹${g.minOrder}+</span><h3>Spin <em>&amp; win</em></h3>
+      <p>Order ₹${g.minOrder} or more from a café's table QR. Once the café accepts it, spin that café's wheel to win one of its coupons.</p>
+      <a class="btn btn-gold" href="/spin">How it works <span class="arr">→</span></a></div>` +
     (d ? `<div class="play-tile"><img src="${PC.safeImg(d.photo)}" alt="" loading="lazy"><span class="eyebrow" style="color:var(--gold)">Lucky draw · ${esc(date(d.endsOn))}${d.sample ? ' · Sample' : ''}</span>
       <h3>${esc(d.title)}</h3><p>${esc(d.prize)}. Each spun order is one ticket.</p>
       <a class="btn btn-line" href="/spin#draws-sec">See the draw <span class="arr">→</span></a></div>` : '');
+  sec.querySelector('.sec-head p').textContent = `Every QR order of ₹${g.minOrder} or more earns a spin once the café accepts it, and every spin is a lucky-draw ticket.`;
   sec.hidden = false;
 })();

@@ -15,8 +15,8 @@
 <section class="page-head">
   <img id="head-photo" src="/img/cafe-counter.jpg" alt="">
   <div class="wrap">
-    <div><span class="script" style="color:var(--gold);font-size:24px">Café dashboard</span><h1 id="cafe-title">Your café</h1><p>Add offer items, combos and coupons. They go live on PomCaff and your QR menu straight away.</p></div>
-    <div class="stats"><div class="stat"><b id="s-live">0</b><span>Live combos &amp; coupons</span></div><div class="stat"><b id="s-claims">0</b><span>Coupons claimed</span></div><div class="stat"><b id="s-red">0</b><span>Used in orders</span></div></div>
+    <div><span class="script" style="color:var(--gold);font-size:24px">Café dashboard</span><h1 id="cafe-title">Your café</h1><p>Add offer items, combos and coupons to win. Your page: <a id="portal-link" href="#" style="color:var(--gold)"></a></p></div>
+    <div class="stats"><div class="stat"><b id="s-live">0</b><span>Live combos &amp; coupons</span></div><div class="stat"><b id="s-spins">0</b><span>Spins</span></div><div class="stat"><b id="s-claims">0</b><span>Codes won</span></div><div class="stat"><b id="s-red">0</b><span>Redeemed</span></div></div>
   </div>
 </section>
 
@@ -41,9 +41,11 @@
         <div class="row2"><label class="field"><span>Discount</span><select id="v-type"><option value="percent">% off the bill</option><option value="flat">₹ off the bill</option></select></label>
         <label class="field"><span>Amount</span><input id="v-val" type="number" min="1" inputmode="numeric" placeholder="20"></label></div>
         <label class="field"><span>Minimum bill ₹ (optional)</span><input id="v-min" type="number" min="0" inputmode="numeric" placeholder="300"></label>
-        <small class="muted">Diners claim a code on PomCaff and can use it only on your QR order page. Each code works once.</small>
+        <div class="row2"><label class="field"><span>A won code lasts (days)</span><input id="v-days" type="number" min="1" max="90" inputmode="numeric" placeholder="7"></label>
+        <label class="field"><span>How many can be won (optional)</span><input id="v-stock" type="number" min="1" inputmode="numeric" placeholder="No limit"></label></div>
+        <small class="muted">Nobody gets this free. Diners win it on your spin wheel after a QR order of <b class="min-order">₹1000</b>+. The system makes the code; it works once, on your QR order only, until it expires.</small>
       </div>
-      <div data-for="combo coupon" hidden><label class="field"><span>Valid until (optional)</span><input id="a-until" type="date"></label></div>
+      <div data-for="combo coupon" hidden><label class="field"><span id="until-label">Valid until (optional)</span><input id="a-until" type="date"></label></div>
 
       <div id="form-msg" class="msg" hidden></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-gold" type="submit" id="publish">Add</button><button type="button" class="btn btn-ghost" id="cancel-edit" hidden>Cancel edit</button></div>
@@ -55,11 +57,19 @@
         <p class="hint" id="today"></p>
         <div class="list" id="orders"><p class="hint">Loading…</p></div>
       </div>
+      <div class="panel" id="report-panel">
+        <h2>Reports <select id="r-days" class="mini-select" aria-label="Period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></h2>
+        <div class="kpis" id="r-kpis"></div>
+        <details class="r-more"><summary>Day by day</summary><div class="table-wrap"><table class="r-table" id="r-daily"></table></div></details>
+        <details class="r-more"><summary>Coupons won &amp; redeemed</summary><div class="table-wrap"><table class="r-table" id="r-coupons"></table></div></details>
+        <details class="r-more"><summary>Won codes</summary><div class="table-wrap"><table class="r-table" id="r-codes"></table></div></details>
+        <details class="r-more"><summary>Ratings</summary><div class="reviews" id="r-reviews"></div></details>
+      </div>
       <div class="panel">
         <h2>Your QR menu</h2>
         <div class="qr-box"><img id="qr-img" alt="QR code for your menu">
           <div style="display:grid;gap:10px">
-            <p class="hint">Customers scan this to see your <b>offer items</b> and <b>combos</b>, order, and use their PomCaff coupons. Put it on every table.</p>
+            <p class="hint">Orders can <b>only</b> be placed by scanning your QR code. Customers see your <b>offer items</b> and <b>combos</b>, order, use won codes, and get a spin on orders of <b class="min-order">₹1000</b>+. Put one on every table (a code per table fills in the table number).</p>
             <label class="field"><span>Table number (optional)</span><input id="qr-table" maxlength="12" placeholder="Leave empty for one code for all tables"></label>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-red btn-sm" id="qr-dl">Download PNG</a><a class="btn btn-ghost btn-sm" id="qr-print" target="_blank">Print table card</a><a class="btn btn-ghost btn-sm" id="qr-open" target="_blank">Open menu</a></div>
           </div>
@@ -71,6 +81,7 @@
       </div>
       <div class="panel">
         <h2>Combos &amp; coupons</h2>
+        <p class="hint" id="wheel-note"></p>
         <div class="list" id="my-offers"><p class="hint">Loading…</p></div>
       </div>
       <form class="panel" id="cafe-form" novalidate>
@@ -81,6 +92,12 @@
         <div class="row2"><label class="field"><span>Area</span><input id="c-area" maxlength="60"></label><label class="field"><span>City</span><input id="c-city" maxlength="60"></label></div>
         <label class="field"><span>Address</span><input id="c-address" maxlength="160"></label>
         <label class="field"><span>About</span><textarea id="c-about" maxlength="300"></textarea></label>
+        <label class="field"><span>Café phone (optional)</span><input id="c-phone" type="tel" maxlength="16" placeholder="Shown on your page"></label>
+        <fieldset class="hours-field"><legend>Opening hours (QR orders are taken only while open)</legend>
+          <div class="row2"><label class="field"><span>Opens</span><input id="h-open" type="time"></label><label class="field"><span>Closes</span><input id="h-close" type="time"></label></div>
+          <div class="days" id="h-days"></div>
+          <small class="muted">Leave both times empty to take orders at any time. Same open and close time = open 24 hours.</small>
+        </fieldset>
         <button class="btn btn-gold" type="submit">Save profile</button>
       </form>
     </div>

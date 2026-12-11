@@ -58,15 +58,15 @@ const SAMPLE_ITEMS = [
 
 function seed_samples(): void
 {
-    if (!cfg('seed_samples', true) || cfg('seed_samples') === '0') { run('DELETE FROM cafes WHERE sample = 1'); run('DELETE FROM wheel_prizes WHERE sample = 1'); run('DELETE FROM draws WHERE sample = 1'); return; }
+    if (!cfg('seed_samples', true) || cfg('seed_samples') === '0') { run('DELETE FROM cafes WHERE sample = 1'); run('DELETE FROM draws WHERE sample = 1'); return; }
     if (is_file(DATA_DIR . '/samples-removed')) return; // admin removed them
     if (one('SELECT COUNT(*) n FROM cafes WHERE sample = 1')['n'] > 0) return;
     tx(function () {
         $ids = [];
         $t = now_ms() - 3 * 86400000;
         foreach (SAMPLE_CAFES as $c) {
-            $ids[$c['key']] = run('INSERT INTO cafes (name, type, area, city, about, photo, rating, sample, created_at) VALUES (?,?,?,?,?,?,?,1,?)',
-                [$c['name'], $c['type'], $c['area'], $c['city'], $c['about'], $c['photo'], $c['rating'], $t]);
+            $ids[$c['key']] = run('INSERT INTO cafes (name, type, area, city, about, photo, rating, slug, hours, sample, created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)',
+                [$c['name'], $c['type'], $c['area'], $c['city'], $c['about'], $c['photo'], $c['rating'], unique_slug($c['name']), '{"open":"08:00","close":"23:30","closed":[]}', $t]);
         }
         foreach (SAMPLE_OFFERS as [$cafe, $kind, $title, $desc, $badge, $unit, $items, $price, $orig, $photo, $terms]) {
             $t += 60000;
@@ -77,5 +77,7 @@ function seed_samples(): void
             run('INSERT INTO menu_items (cafe_id, name, description, price, original_price, photo, sample, created_at) VALUES (?,?,?,?,?,?,1,?)', [$ids[$cafe], $name, $desc, $price, $orig, $photo, $t]);
         }
         migrate_vouchers(db()); // fill in the voucher discounts from the badges
+        // Every coupon has an end date; a won code lasts 7 days.
+        run("UPDATE offers SET valid_until = ?, valid_days = 7 WHERE sample = 1 AND kind = 'coupon'", [gmdate('Y-m-d', time() + 19800 + 60 * 86400)]);
     });
 }

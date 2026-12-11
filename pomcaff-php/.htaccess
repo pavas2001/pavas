@@ -24,6 +24,12 @@ RewriteRule ^partner/signup(\.html)?/?$ /#contact [R=301,NE,L]
 # API
 RewriteRule ^api/(.*)$ api.php?r=$1 [L,QSA]
 
+# Café pages: /c/<name>, and <name>.osbo.info (a wildcard subdomain pointed at this folder)
+RewriteRule ^c/([a-z0-9-]{1,30})/?$ cafe.html?s=$1 [L,QSA,NC]
+RewriteCond %{HTTP_HOST} !^(www|mail|admin|api|ftp|cpanel|webmail)\. [NC]
+RewriteCond %{HTTP_HOST} ^([a-z0-9-]{1,30})\.osbo\.info$ [NC]
+RewriteRule ^$ cafe.html?s=%1 [L,QSA]
+
 # Pretty page URLs: /login -> login.html, /partner/dashboard -> partner/dashboard.html
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

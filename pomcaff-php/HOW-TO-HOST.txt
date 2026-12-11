@@ -29,44 +29,63 @@ everything is saved in the "data" folder.
 Adding cafés (there is no café sign-up page)
    Cafés contact you through "Contact us" on the home page. Put your details in config.php:
    contact_whatsapp, contact_phone, contact_email (leave one empty to hide that button).
-   Then open /admin → Cafés → "List a café": owner name, owner mobile, café name, type, area, city.
-   Tell the owner to log in at /partner/login with that mobile number.
-   Diners have no sign-up page either: they log in at /login, and a new number gets an account
-   (we ask their name with the code). Old /signup links go to /login automatically.
+   Then open /admin → Cafés → "List a café": café name, type, web address (e.g. velvet-bean),
+   owner name and mobile, café phone, address, area, city, about, opening hours, photo.
+   "Edit" on a café changes any of these later. Tell the owner to log in at /partner/login
+   with their mobile number. Diners log in at /login; a new number gets an account.
 
-Spin & win and lucky draw  (/spin, set up in /admin → "Spin & draw")
-   Spin & win: after a café ACCEPTS a diner's QR order, the order screen shows "Spin & win".
-   The diner logs in and spins once for that order (within 48 hours; at most 5 spins a day).
-   You choose the wheel prizes: a % or ₹ off coupon at one café (optional minimum bill, valid for
-   N days), or "Better luck next time". "Chance" sets how often each comes up. A win is a normal
-   PomCaff code (PC-XXXX-XXXX) in My coupons, for that café's QR order only, once.
-   The wheel shows on the site only while it has at least one coupon prize turned on.
-   Lucky draw: start a draw with a title, the prize and a draw date. Every spun order is one
-   ticket in each open draw. On or after the draw date press "Pick winner": one ticket is picked
-   at random, the winner's name and number show in admin (call them), and their first name
-   shows on the site. Sample prizes and a sample draw go away with "Remove sample cafés".
+Café pages and subdomains (osbo.info)
+   Every café gets its own page at /c/<web address>, e.g. https://your-site/c/velvet-bean
+   (works straight away on any domain). It shows the café, hours, phone, combos, offer items,
+   the coupons you can win, ratings and an owner login link.
+   To ALSO open each café at <web address>.osbo.info (e.g. velvet-bean.osbo.info), once:
+   1. Add osbo.info to Hostinger and put the PomCaff files in its folder (or in the folder the
+      wildcard below points to; it must be the SAME folder as the site).
+   2. hPanel → Domains → Subdomains → create the subdomain  *  (a star) for osbo.info and point
+      it to that same folder.  DNS: an A record  *  → your hosting IP (Hostinger adds it).
+   3. SSL: a wildcard certificate (*.osbo.info) is needed for https on every café address.
+   4. config.php: 'cafe_domain' => 'osbo.info' (already set). Set it to '' to hide these
+      addresses until the wildcard is ready; the /c/<name> pages keep working.
+   New cafés need no extra setup: the wildcard covers every name. Reserved names (www, mail,
+   admin, api …) cannot be used.
+
+Coupons are WON, never given away
+   - Café owners add coupons (% or ₹ off, optional minimum bill). Every coupon needs a last date
+     it can be won, how many days a won code lasts (default 7), and optionally how many can be won.
+   - A diner earns ONE spin for a QR order of ₹1000 or more (admin can change it), once the café
+     accepts the order. The wheel shows only THAT café's coupons plus "Better luck next time".
+   - A win creates a code PC-XXXX-XXXX, saved with the diner, coupon and order. It works once, on
+     that café's QR order only, until its end date (never later than the coupon's last date).
+     After use it shows "Already redeemed"; after its end date "Expired" (wallet, dashboard, admin).
+   - Deleting a coupon that already has codes turns it off instead, so won codes keep working.
+
+Spin rules (admin → "Spin & draw"; defaults in config.php for the developer)
+   spin_min_order 1000 · spin_win_rate 40 (%) · spins_per_day 5 · spin_window_hours 48 ·
+   code_valid_days 7. The admin's values win; empty a box to go back to config.php.
+   Each spin: 1) win or not by the win rate (a café can have its own rate and a daily cap on wins);
+   2) which coupon, by each coupon's "chance" (admin sets it; 0 takes it off the wheel).
+   Lucky draw: every spun order is one ticket in each open draw; press "Pick winner" on the date.
 
 QR menu & table orders (café owners)
-   In the café dashboard, "Add to PomCaff" has three tabs:
-   - Offer item: item name, photo, real rate, offer rate. Shows on the QR menu.
-   - Combo offer: the items (Latte + Croissant), photo, real rate, offer rate. Shows on the
-     PomCaff front page and the QR menu. The site writes the card text.
-   - Coupon: % off or ₹ off the bill, optional minimum bill and end date.
-   "Your QR menu": Download PNG or Print table card. Type a table number first for a per-table code.
+   Orders can ONLY be placed from the café's own QR code. Each QR link has a secret key, so a
+   menu link typed by hand only shows the menu. IMPORTANT: QR codes printed before this update
+   no longer take orders — download and print them again from the dashboard.
+   Orders are taken only during the café's opening hours (dashboard → Café profile; empty = always).
+   Diner flow: scan table QR → add items (the bar shows how much more for a spin) → type a won
+   code on Confirm order → order → café Accept → Ready → Served → diner spins (₹1000+) and rates.
+   Logged-in diners see every order, spin and code in My account (/wallet).
 
-   Coupons work ONLY on the café's QR order on this site:
-   diner claims the coupon on PomCaff → gets a code like PC-1A2B-3C4D → scans the table QR →
-   adds items → types the code on the Confirm order page → sees the price after discount → orders.
-   Each code works once. There is no counter check: a code cannot be used any other way.
-   Orders appear in "Orders" on the dashboard (refreshes every 15 s): Accept → Ready → Served.
-   Customers see the status change on their phone. Payment is taken at the counter.
+Reports
+   Café dashboard → Reports (7/30/90 days): orders, sales, average bill, spins, codes won,
+   redeemed, expired, discount given, rating, day by day, every won code and its status.
+   Admin → Reports: the same for the whole site plus a row per café.
 
 Website admin login  (https://deals.yourdomain.com/admin)
    1. In File Manager open config.php (right-click → Edit).
    2. Set 'admin_password' => 'your-own-strong-password'  (at least 10 characters). Save.
       You can also change 'admin_username' (default: admin).
    3. Open /admin and log in. Until a password is set, the admin page stays locked.
-   The admin can see totals, every offer, café, user and claimed code; hide or delete offers;
+   The admin can see totals, reports, every offer, café, user and won code; hide or delete offers;
    add and delete cafés; remove users; and remove (or bring back) the sample cafés.
    5 wrong passwords lock that device out for 15 minutes.
 

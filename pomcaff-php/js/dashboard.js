@@ -15,7 +15,7 @@
   const HINT = {
     item: 'A single dish at an offer price. It shows on your QR menu.',
     combo: 'Two or more items together at one price. It shows on the PomCaff front page and your QR menu.',
-    coupon: 'A discount on the whole QR order. Diners claim it on PomCaff and type the code when they order from your QR menu. It cannot be used any other way.',
+    coupon: 'A discount diners can WIN on your spin wheel (never given free). It needs an end date. A won code works once, on your QR order only.',
   };
   let kind = 'item', photo = '', editing = null, cafePhoto = '';
   function setKind(k) {
@@ -23,6 +23,7 @@
     $$('.kind-switch button').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
     $$('[data-for]').forEach(el => el.hidden = !el.dataset.for.split(' ').includes(k));
     $('#kind-hint').textContent = HINT[k];
+    $('#until-label').textContent = k === 'coupon' ? 'Last day it can be won' : 'Valid until (optional)';
     if (!editing) $('#publish').textContent = k === 'item' ? 'Add to QR menu' : k === 'combo' ? 'Publish combo' : 'Publish coupon';
     drawSave();
   }
@@ -59,6 +60,7 @@
     $('#a-name').value = d.name || ''; $('#a-items').value = (d.items || '').replace(/ \+ /g, ' + '); $('#a-title').value = d.title || '';
     $('#a-real').value = d.real || ''; $('#a-offer').value = d.offer || ''; $('#a-until').value = d.validUntil || '';
     $('#v-type').value = d.discountType || 'percent'; $('#v-val').value = d.discountValue || ''; $('#v-min').value = d.minBill || '';
+    $('#v-days').value = d.validDays || ''; $('#v-stock').value = d.stock || '';
     drawSave();
   }
   function resetForm() {
@@ -89,9 +91,9 @@
       } else {
         const body = kind === 'combo'
           ? { kind, items: $('#a-items').value, title: $('#a-title').value, originalPrice: num('#a-real'), price: num('#a-offer'), validUntil: $('#a-until').value, photo }
-          : { kind, discountType: $('#v-type').value, discountValue: num('#v-val'), minBill: num('#v-min'), validUntil: $('#a-until').value, photo };
+          : { kind, discountType: $('#v-type').value, discountValue: num('#v-val'), minBill: num('#v-min'), validUntil: $('#a-until').value, validDays: num('#v-days'), stock: num('#v-stock'), photo };
         if (editing) await api('/partner/offers/' + editing.id, { method: 'PATCH', body }); else await api('/partner/offers', { body });
-        toast(editing ? 'Saved' : kind === 'combo' ? 'Combo is live on PomCaff' : 'Coupon is live on PomCaff'); load();
+        toast(editing ? 'Saved' : kind === 'combo' ? 'Combo is live on PomCaff' : 'Coupon is on your spin wheel'); load();
       }
       resetForm();
     } catch (err) { say($('#form-msg'), err.message); }
@@ -120,11 +122,16 @@
   async function load() {
     const [o, s] = await Promise.all([api('/partner/offers'), api('/partner/stats')]);
     offers = o.offers;
-    $('#s-live').textContent = s.live; $('#s-claims').textContent = s.claims; $('#s-red').textContent = s.redeemed;
+    $('#s-live').textContent = s.live; $('#s-claims').textContent = s.claims; $('#s-red').textContent = s.redeemed; $('#s-spins').textContent = s.spins;
+    $$('.min-order').forEach(e => e.textContent = rupee(s.minOrder));
+    $('#portal-link').textContent = s.web ? s.web.replace(/^https?:\/\//, '') : location.host + s.portal;
+    $('#portal-link').href = s.web || s.portal;
+    $('#wheel-note').innerHTML = s.wheel ? `✦ Your spin wheel has <b>${s.wheel}</b> coupon${s.wheel > 1 ? 's' : ''}. Diners spin after a QR order of ${rupee(s.minOrder)}+ that you accept.`
+      : `Add a coupon (with an end date) to switch on your spin wheel. Diners spin after a QR order of ${rupee(s.minOrder)}+.`;
     $('#my-offers').innerHTML = offers.length ? offers.map(x => {
       const meta = x.kind === 'combo'
         ? `<span>Combo · <b>${rupee(x.price)}</b>${x.originalPrice ? ` <s>${rupee(x.originalPrice)}</s>` : ''}</span><span>${esc(x.items)}</span>`
-        : `<span>Coupon · <b>${esc(x.badge)} off</b>${x.minBill ? ` · min ₹${x.minBill}` : ''}</span><span>${x.claims} claimed · ${x.redeemed} used</span>${x.discountType ? '' : '<span><b>Needs a discount: edit it</b></span>'}`;
+        : `<span>Coupon · <b>${esc(x.badge)} off</b>${x.minBill ? ` · min ₹${x.minBill}` : ''}${x.validDays ? ` · code lasts ${x.validDays}d` : ''}</span><span>${x.claims} won · ${x.redeemed} redeemed${x.stock ? ` · ${Math.max(0, x.stock - x.claims)} of ${x.stock} left` : ''}</span>${x.discountType ? '' : '<span><b>Needs a discount: edit it</b></span>'}${x.validUntil && x.validUntil < new Date().toISOString().slice(0, 10) ? '<span><b>Ended</b></span>' : ''}`;
       return `<div class="my-offer ${x.active ? '' : 'off'}"><img src="${safeImg(x.photo)}" alt="">
       <div><h3>${esc(x.title)}</h3><div class="meta">${meta}${x.validUntil ? `<span>Until ${esc(x.validUntil)}</span>` : ''}${x.active ? '' : '<span><b>Paused</b></span>'}</div></div>
       <div class="acts"><button class="btn btn-ghost btn-sm" data-edit="${x.id}">Edit</button><button class="btn btn-ghost btn-sm" data-toggle="${x.id}">${x.active ? 'Pause' : 'Resume'}</button><button class="btn btn-ghost btn-sm" data-del="${x.id}">Delete</button></div></div>`;
@@ -137,10 +144,10 @@
     try {
       if (b.dataset.edit) startEdit(o.kind, id, o.kind === 'combo'
         ? { items: o.items, title: o.title, real: o.originalPrice, offer: o.price, validUntil: o.validUntil }
-        : { discountType: o.discountType, discountValue: o.discountValue, minBill: o.minBill, validUntil: o.validUntil }, o.photo);
+        : { discountType: o.discountType, discountValue: o.discountValue, minBill: o.minBill, validUntil: o.validUntil, validDays: o.validDays, stock: o.stock }, o.photo);
       else if (b.dataset.toggle) { await api('/partner/offers/' + id, { method: 'PATCH', body: { active: !o.active } }); load(); }
-      else if (b.dataset.del && confirm(`Delete “${o.title}”?${o.kind === 'coupon' ? ' Diners who claimed it can no longer use it.' : ''}`)) {
-        await api('/partner/offers/' + id, { method: 'DELETE' }); toast('Deleted'); load();
+      else if (b.dataset.del && confirm(`Delete “${o.title}”?${o.kind === 'coupon' && o.claims ? ' It has won codes, so it will be turned off instead. Won codes keep working until they expire.' : ''}`)) {
+        const r = await api('/partner/offers/' + id, { method: 'DELETE' }); toast(r.archived ? 'Turned off (it has won codes)' : 'Deleted'); load();
       }
     } catch (err) { toast(err.message); }
   };
@@ -148,7 +155,9 @@
   function drawCafe(c) {
     $('#cafe-title').textContent = c.name;
     $('#c-name').value = c.name; $('#c-type').value = c.type; $('#c-area').value = c.area || ''; $('#c-city').value = c.city || '';
-    $('#c-address').value = c.address || ''; $('#c-about').value = c.about || '';
+    $('#c-address').value = c.address || ''; $('#c-about').value = c.about || ''; $('#c-phone').value = c.phone || '';
+    $('#h-open').value = c.hours?.open || ''; $('#h-close').value = c.hours?.close || '';
+    $$('#h-days input').forEach(i => i.checked = !(c.hours?.closed || []).includes(+i.value));
     cafePhoto = c.photo || ''; showPhoto($('#cafe-drop'), cafePhoto);
     if (cafePhoto) $('#head-photo').src = safeImg(cafePhoto);
   }
@@ -156,7 +165,8 @@
     e.preventDefault();
     try {
       const { cafe } = await api('/partner/cafe', { method: 'PUT', body: { name: $('#c-name').value, type: $('#c-type').value, area: $('#c-area').value,
-        city: $('#c-city').value, address: $('#c-address').value, about: $('#c-about').value, photo: cafePhoto } });
+        city: $('#c-city').value, address: $('#c-address').value, about: $('#c-about').value, photo: cafePhoto, phone: $('#c-phone').value,
+        hours: { open: $('#h-open').value, close: $('#h-close').value, closed: $$('#h-days input').filter(i => !i.checked).map(i => +i.value) } } });
       drawCafe(cafe); toast('Profile saved');
     } catch (err) { toast(err.message); }
   };
@@ -168,7 +178,7 @@
     const q = t ? '&t=' + encodeURIComponent(t) : '';
     $('#qr-img').src = '/api/partner/qr?v=' + Date.now() + q;
     $('#qr-dl').href = '/api/partner/qr?dl=1' + q;
-    $('#qr-open').href = `/menu?c=${cafeId}${q}`;
+    api('/partner/qr?format=url' + q).then(r => { $('#qr-open').href = r.url; }).catch(() => {});
     $('#qr-print').href = `/partner/qr-card${t ? '?t=' + encodeURIComponent(t) : ''}`;
   }
   let qt; $('#qr-table').oninput = () => { clearTimeout(qt); qt = setTimeout(drawQr, 400); };
@@ -201,8 +211,33 @@
   };
   setInterval(() => { if (!document.hidden) loadOrders().catch(() => {}); }, 15000);
 
+  // ----- Reports -----
+  const day = ms => new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const ST = { active: ['pill-green', 'Active'], redeemed: ['pill-white', 'Redeemed'], expired: ['pill-closed', 'Expired'] };
+  async function loadReport() {
+    const r = await api('/partner/report?days=' + $('#r-days').value);
+    const t = r.totals;
+    $('#r-kpis').innerHTML = [['Orders', t.orders], ['Sales', rupee(t.sales)], ['Average bill', rupee(t.avgBill)], [`Orders ${rupee(s0.minOrder)}+`, t.bigOrders],
+      ['Spins', t.spins], ['Codes won', t.wins], ['Redeemed', t.redeemed], ['Expired unused', t.expired], ['Discount given', rupee(t.discounts)],
+      ['Rating', t.rating ? `${t.rating} ★ (${t.ratings})` : '–']].map(([k, v]) => `<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join('');
+    $('#r-daily').innerHTML = '<tr><th>Day</th><th>Orders</th><th>Sales</th><th>Spins</th><th>Won</th><th>Redeemed</th></tr>' +
+      r.daily.filter(d => d.orders || d.spins || d.redeemed).map(d => `<tr><td>${esc(new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }))}</td><td>${d.orders}</td><td>${rupee(d.sales)}</td><td>${d.spins}</td><td>${d.wins}</td><td>${d.redeemed}</td></tr>`).join('') ||
+      '<tr><td colspan="6">No orders in this period.</td></tr>';
+    $('#r-coupons').innerHTML = '<tr><th>Coupon</th><th>Won</th><th>Redeemed</th><th>Discount given</th></tr>' +
+      (r.coupons.map(c => `<tr><td>${esc(c.label)}</td><td>${c.won}</td><td>${c.used}</td><td>${rupee(c.given)}</td></tr>`).join('') || '<tr><td colspan="4">No codes won yet.</td></tr>');
+    $('#r-codes').innerHTML = '<tr><th>Code</th><th>Diner</th><th>Coupon</th><th>Won</th><th>Ends</th><th>Status</th></tr>' +
+      (r.codes.map(c => `<tr><td class="mono">${esc(c.code)}</td><td>${esc(c.diner)}</td><td>${esc(c.label)}</td><td>${day(c.wonAt)}</td><td>${esc(c.expiresOn || '')}</td>
+        <td><span class="pill ${ST[c.status][0]}">${ST[c.status][1]}${c.order ? ' #' + c.order : ''}</span></td></tr>`).join('') || '<tr><td colspan="6">No codes won yet.</td></tr>');
+    $('#r-reviews').innerHTML = r.reviews.length ? r.reviews.map(x => `<div class="review"><span class="stars">${PC.stars(x.stars)}</span>${x.comment ? `<p>${esc(x.comment)}</p>` : ''}<small>${esc(x.name)} · ${day(x.at)}</small></div>`).join('') : '<p class="hint">No ratings yet.</p>';
+  }
+  let s0 = { minOrder: 1000 };
+  $('#r-days').onchange = () => loadReport().catch(e => toast(e.message));
+  $('#h-days').innerHTML = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<label><input type="checkbox" value="${i}" checked> ${d}</label>`).join('');
+
   if (session.cafe) drawCafe(session.cafe);
   setKind('item');
   drawQr(); loadItems().catch(e => toast(e.message)); loadOrders().catch(e => toast(e.message));
   load().catch(e => toast(e.message));
+  s0.minOrder = session.spinMinOrder || 1000;
+  loadReport().catch(e => toast(e.message));
 })();

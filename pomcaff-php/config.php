@@ -24,6 +24,23 @@ return [
     'contact_phone' => '',
     'contact_email' => '',
 
+    // Spin & win (the developer's defaults). The website admin can change each of these in the
+    // admin page (Spin & draw tab); the admin's value wins. Coupons are never given away free:
+    // a diner earns a spin only with a QR order of at least spin_min_order rupees.
+    'spin_min_order' => 1000,     // ₹ a QR order must reach to earn one spin
+    'spin_win_rate' => 40,        // % of spins that win one of the café's coupons
+    'spins_per_day' => 5,         // spins one diner can use in 24 hours
+    'spin_window_hours' => 48,    // hours after ordering that the spin can be used
+    'code_valid_days' => 7,       // days a won code lasts if the coupon does not say
+
+    // Café web addresses. Each café gets its own page at /c/<name> on this site. If you also
+    // point a wildcard subdomain (*.osbo.info) at this same folder, each café opens at
+    // <name>.osbo.info. Leave empty to show only the /c/<name> addresses.
+    'cafe_domain' => 'osbo.info',
+    // Optional: the main address of this site, used in QR codes (e.g. 'https://pomcaff.pixberry.in').
+    // Leave empty to use the address the café owner is on.
+    'site_url' => '',
+
     // Sample cafés and offers (tagged "Sample"). Set to false to remove them.
     'seed_samples' => true,
 

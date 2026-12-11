@@ -12,39 +12,47 @@
 </head>
 <body>
 <header class="nav" id="nav"></header>
-<section class="page-head">
+<section class="page-head portal-head">
   <img id="c-photo" src="/img/cafe-interior.jpg" alt="">
   <div class="wrap">
-    <div><div id="c-tags" style="display:flex;gap:6px;margin-bottom:10px"></div><h1 id="c-name">Loading…</h1><p id="c-about"></p><p id="c-where" style="color:var(--gold);font-weight:700"></p></div>
-    <div class="stats"><div class="stat"><b id="c-rating">–</b><span>Rating</span></div><div class="stat"><b id="c-count">0</b><span>Live offers</span></div></div>
+    <div><div id="c-tags" class="portal-tags"></div><h1 id="c-name">Loading…</h1><p id="c-about"></p>
+      <ul class="portal-facts" id="c-facts"></ul></div>
+    <div class="stats"><div class="stat"><b id="c-rating">–</b><span id="c-rating-l">Rating</span></div><div class="stat"><b id="c-count">0</b><span>Combo offers</span></div><div class="stat"><b id="c-win">0</b><span>Coupons to win</span></div></div>
   </div>
 </section>
-<section class="sec">
+
+<section class="sec" id="menu">
   <div class="wrap">
-    <div class="sec-head"><span class="script">On the menu today</span><h2 class="big-title">Offers <em>here</em></h2></div>
-    <div class="grid" id="c-offers"></div>
+    <div class="qr-only"><b>Ordering is only at the café.</b> Scan the QR code on your table to order. QR orders of <span class="min-order">₹1000</span> or more earn a spin to win one of the coupons below.</div>
+    <div class="sec-head"><span class="script">On the menu</span><h2 class="big-title">Combo <em>offers</em></h2></div>
+    <div class="grid" id="c-combos"></div>
+    <div id="items-box" hidden>
+      <h3 class="sub-title">Offer items</h3>
+      <div class="portal-items" id="c-items"></div>
+    </div>
   </div>
+</section>
+
+<section class="sec band-paper" id="win">
+  <div class="wrap">
+    <div class="sec-head"><span class="script">Spin &amp; win</span><h2 class="big-title">Coupons you <em>can win</em></h2>
+      <p>Order <span class="min-order">₹1000</span>+ from your table QR. When the café accepts it, spin the wheel: win one of these, or better luck next time.</p></div>
+    <div class="win-list" id="c-coupons"></div>
+  </div>
+</section>
+
+<section class="sec" id="reviews-sec" hidden>
+  <div class="wrap">
+    <div class="sec-head"><span class="script">From diners</span><h2 class="big-title">Ratings</h2></div>
+    <div class="reviews" id="c-reviews"></div>
+  </div>
+</section>
+
+<section class="sec" style="padding-top:0">
+  <div class="wrap"><p class="muted portal-owner">Own this café? <a href="/partner/login">Café owner login</a></p></div>
 </section>
 <footer id="footer"></footer>
 <script src="/js/common.js"></script>
-<script>
-(async () => {
-  const { $, esc, api, header, footer, offerCard, safeImg, TYPE_NAME } = PC;
-  header('cafes'); footer();
-  const id = new URLSearchParams(location.search).get('id');
-  try {
-    const { cafe, offers } = await api('/cafes/' + encodeURIComponent(id));
-    document.title = cafe.name + ' · PomCaff';
-    $('#c-photo').src = safeImg(cafe.photo);
-    $('#c-name').textContent = cafe.name;
-    $('#c-about').textContent = cafe.about;
-    $('#c-where').textContent = [cafe.address, cafe.area, cafe.city].filter(Boolean).join(', ');
-    $('#c-tags').innerHTML = (cafe.sample ? '<span class="pill pill-sample">Sample</span>' : '') + `<span class="pill pill-gold">${esc(TYPE_NAME[cafe.type])}</span>`;
-    $('#c-rating').textContent = cafe.rating ? Number(cafe.rating).toFixed(1) : 'New';
-    $('#c-count').textContent = offers.length;
-    $('#c-offers').innerHTML = offers.length ? offers.map(o => offerCard(o)).join('') : '<p class="empty">No live offers right now. Check back soon.</p>';
-  } catch (e) { $('#c-name').textContent = e.message; }
-})();
-</script>
+<script src="/js/cafe.js"></script>
 </body>
 </html>

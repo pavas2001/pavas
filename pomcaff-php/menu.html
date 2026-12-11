@@ -20,6 +20,7 @@
 
 <main class="wrap m-main">
   <div id="v-menu">
+    <div id="m-status" class="msg" hidden></div>
     <div class="m-note">Only <b>offer items</b> and <b>combo offers</b> can be ordered here. Prices already include the offer.</div>
     <div id="m-promos" class="m-promos" hidden></div>
     <section id="sec-items"><h2 class="m-h">Offer items</h2><div class="m-grid" id="g-items"></div></section>
@@ -31,10 +32,11 @@
     <h2 class="m-h">Confirm order</h2>
     <div class="panel">
       <div id="c-lines" class="c-lines"></div>
-      <form id="c-promo" class="redeem"><input class="input" id="promo" placeholder="Coupon code (PC-…)" maxlength="20" autocomplete="off" aria-label="PomCaff coupon code"><button class="btn btn-red" type="submit">Apply</button></form>
+      <form id="c-promo" class="redeem"><input class="input" id="promo" placeholder="Your won code (PC-…)" maxlength="20" autocomplete="off" aria-label="Your won PomCaff code"><button class="btn btn-red" type="submit">Apply</button></form>
       <div id="promo-msg" class="msg" hidden></div>
       <div class="bill" id="bill"></div>
     </div>
+    <p class="msg" id="login-tip" hidden style="margin-top:18px"><a href="/login">Log in</a> before you order to save it in My account and keep your spin.</p>
     <form class="panel form" id="c-form" novalidate style="margin-top:18px">
       <div class="row2"><label class="field"><span>Your name</span><input id="o-name" maxlength="60" autocomplete="given-name" required></label>
       <label class="field"><span>Table number</span><input id="o-table" maxlength="12" placeholder="e.g. 5 or takeaway" required></label></div>
@@ -54,13 +56,14 @@
       <ol class="track" id="d-track"><li data-s="new">Placed</li><li data-s="accepted">Accepted</li><li data-s="ready">Ready</li><li data-s="done">Served</li></ol>
       <p id="d-cancel" class="msg err" hidden>The café cancelled this order. Please ask the staff.</p>
       <div class="spin-card" id="d-spin" hidden></div>
+      <div class="rate-card" id="d-rate" hidden></div>
       <div class="bill" id="d-bill" style="width:100%"></div>
       <button class="btn btn-ghost" id="new-order">Order something else</button>
     </div>
   </div>
 </main>
 
-<div class="cartbar" id="cartbar" hidden><div><b id="cb-count">0 items</b><span id="cb-total">₹0</span></div><button class="btn btn-gold" id="to-confirm">Confirm order <span class="arr">→</span></button></div>
+<div class="cartbar" id="cartbar" hidden><div><b id="cb-count">0 items</b><span id="cb-total">₹0</span><small id="cb-spin"></small></div><button class="btn btn-gold" id="to-confirm">Confirm order <span class="arr">→</span></button></div>
 <script src="/js/common.js"></script>
 <script src="/js/menu.js"></script>
 </body>

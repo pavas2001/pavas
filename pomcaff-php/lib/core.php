@@ -45,29 +45,119 @@ CREATE TABLE IF NOT EXISTS offers (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT N
 CREATE INDEX IF NOT EXISTS offers_live ON offers (active, created_at);
 CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS admin_attempts (id INTEGER PRIMARY KEY, ip TEXT NOT NULL, created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS claims (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, offer_id INTEGER NOT NULL REFERENCES offers(id) ON DELETE CASCADE, code TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','redeemed')), created_at INTEGER NOT NULL, redeemed_at INTEGER, UNIQUE (user_id, offer_id));
+CREATE TABLE IF NOT EXISTS claims (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, offer_id INTEGER NOT NULL REFERENCES offers(id) ON DELETE CASCADE, code TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','redeemed')), created_at INTEGER NOT NULL, redeemed_at INTEGER, expires_on TEXT, spin_order_id INTEGER, redeemed_order_id INTEGER);
 CREATE TABLE IF NOT EXISTS menu_items (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT NULL REFERENCES cafes(id) ON DELETE CASCADE, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL, original_price INTEGER, photo TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, sample INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS menu_items_cafe ON menu_items (cafe_id, active);
 CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT NULL REFERENCES cafes(id) ON DELETE CASCADE, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', table_no TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', lines TEXT NOT NULL, subtotal INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, promo_code TEXT NOT NULL DEFAULT '', promo_label TEXT NOT NULL DEFAULT '', claim_id INTEGER, status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','accepted','ready','done','cancelled')), ip TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS orders_cafe ON orders (cafe_id, created_at);
 CREATE INDEX IF NOT EXISTS orders_ip ON orders (ip, created_at);
-CREATE TABLE IF NOT EXISTS wheel_prizes (id INTEGER PRIMARY KEY, cafe_id INTEGER REFERENCES cafes(id) ON DELETE CASCADE, discount_type TEXT NOT NULL DEFAULT '', discount_value INTEGER, min_bill INTEGER, valid_days INTEGER NOT NULL DEFAULT 14, weight INTEGER NOT NULL DEFAULT 10, active INTEGER NOT NULL DEFAULT 1, sample INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS spins (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE, prize_id INTEGER, label TEXT NOT NULL DEFAULT '', claim_id INTEGER, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS spins_user ON spins (user_id, created_at);
 CREATE TABLE IF NOT EXISTS draws (id INTEGER PRIMARY KEY, title TEXT NOT NULL, prize TEXT NOT NULL, cafe_id INTEGER REFERENCES cafes(id) ON DELETE SET NULL, photo TEXT NOT NULL DEFAULT '', ends_on TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','drawn')), winner_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, winner_name TEXT NOT NULL DEFAULT '', drawn_at INTEGER, sample INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ratings (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE, cafe_id INTEGER NOT NULL REFERENCES cafes(id) ON DELETE CASCADE, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, name TEXT NOT NULL DEFAULT '', stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5), comment TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ratings_cafe ON ratings (cafe_id, created_at);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS draw_entries (id INTEGER PRIMARY KEY, draw_id INTEGER NOT NULL REFERENCES draws(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, UNIQUE (draw_id, order_id));
 SQL);
     // Columns added after the first release: promo codes, machine-readable discounts on coupons,
-    // and 'prize' = a coupon won on the spin wheel (kept out of the public lists).
-    $cols = array_column($pdo->query('PRAGMA table_info(offers)')->fetchAll(), 'name');
-    foreach (['promo_code' => "TEXT NOT NULL DEFAULT ''", 'discount_type' => "TEXT NOT NULL DEFAULT ''", 'discount_value' => 'INTEGER', 'min_bill' => 'INTEGER', 'prize' => 'INTEGER NOT NULL DEFAULT 0'] as $col => $def)
-        if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE offers ADD COLUMN $col $def");
-    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 2 && function_exists('migrate_vouchers')) {
-        migrate_vouchers($pdo);
-        $pdo->exec('PRAGMA user_version = 2');
+    // 'prize' = an old wheel coupon (kept out of the public lists). Version 3: café portals (slug, phone, opening hours), per-café spin settings, coupon
+    // validity (valid_days for won codes, stock, chance weight), diner order history and ratings.
+    $add = [
+        'offers' => ['promo_code' => "TEXT NOT NULL DEFAULT ''", 'discount_type' => "TEXT NOT NULL DEFAULT ''", 'discount_value' => 'INTEGER', 'min_bill' => 'INTEGER',
+            'prize' => 'INTEGER NOT NULL DEFAULT 0', 'valid_days' => 'INTEGER', 'stock' => 'INTEGER', 'weight' => 'INTEGER NOT NULL DEFAULT 10'],
+        'cafes' => ['slug' => "TEXT NOT NULL DEFAULT ''", 'phone' => "TEXT NOT NULL DEFAULT ''", 'hours' => "TEXT NOT NULL DEFAULT ''",
+            'win_rate' => 'INTEGER', 'daily_win_cap' => 'INTEGER', 'rating_count' => 'INTEGER NOT NULL DEFAULT 0'],
+        'orders' => ['user_id' => 'INTEGER'],
+        'spins' => ['offer_id' => 'INTEGER', 'cafe_id' => 'INTEGER'],
+    ];
+    // Upgrades run once, inside one write lock, so two first visits at the same moment cannot
+    // both try to change the tables.
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 3) {
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $ver = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
+            if ($ver < 3) {
+                foreach ($add as $table => $defs) {
+                    $cols = array_column($pdo->query("PRAGMA table_info($table)")->fetchAll(), 'name');
+                    foreach ($defs as $col => $def) if (!in_array($col, $cols, true)) $pdo->exec("ALTER TABLE $table ADD COLUMN $col $def");
+                }
+                $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS cafes_slug ON cafes (slug) WHERE slug != '';
+                    CREATE INDEX IF NOT EXISTS orders_user ON orders (user_id, created_at);");
+                if ($ver < 2 && function_exists('migrate_vouchers')) migrate_vouchers($pdo);
+                migrate_v3($pdo);
+                $pdo->exec('CREATE INDEX IF NOT EXISTS claims_user ON claims (user_id, created_at); PRAGMA user_version = 3');
+            }
+            $pdo->exec('COMMIT');
+        } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
     }
     return $pdo;
 }
+/** One-time update to version 3. Coupon codes are now won on the spin wheel only: the old
+ *  "one code per diner per coupon" rule goes, every code gets an end date, and every coupon
+ *  gets an end date (30 days from now if it had none). Cafés get a web address (slug). */
+function migrate_v3(PDO $pdo): void
+{
+    $cols = array_column($pdo->query('PRAGMA table_info(claims)')->fetchAll(), 'name');
+    if (!in_array('expires_on', $cols, true)) {
+        $pdo->exec("CREATE TABLE claims_new (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, offer_id INTEGER NOT NULL REFERENCES offers(id) ON DELETE CASCADE, code TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','redeemed')), created_at INTEGER NOT NULL, redeemed_at INTEGER, expires_on TEXT, spin_order_id INTEGER, redeemed_order_id INTEGER);
+            INSERT INTO claims_new (id, user_id, offer_id, code, status, created_at, redeemed_at) SELECT id, user_id, offer_id, code, status, created_at, redeemed_at FROM claims;
+            DROP TABLE claims;
+            ALTER TABLE claims_new RENAME TO claims;
+            CREATE INDEX IF NOT EXISTS claims_user ON claims (user_id, created_at);");
+    }
+    $pdo->exec('DROP TABLE IF EXISTS wheel_prizes');   // the old site-wide wheel: each café's own coupons are the wheel now
+    $in30 = gmdate('Y-m-d', time() + 19800 + 30 * 86400);
+    $pdo->prepare("UPDATE offers SET valid_until = ? WHERE kind = 'coupon' AND valid_until IS NULL")->execute([$in30]);
+    $pdo->exec("UPDATE offers SET valid_days = 7 WHERE kind = 'coupon' AND valid_days IS NULL");
+    // Codes made before: they last until their coupon ends, at most 30 days from now.
+    $pdo->prepare('UPDATE claims SET expires_on = (SELECT MIN(COALESCE(o.valid_until, ?), ?) FROM offers o WHERE o.id = claims.offer_id) WHERE expires_on IS NULL')->execute([$in30, $in30]);
+    $pdo->exec('UPDATE claims SET spin_order_id = (SELECT s.order_id FROM spins s WHERE s.claim_id = claims.id) WHERE spin_order_id IS NULL');
+    $pdo->exec("UPDATE claims SET redeemed_order_id = (SELECT MIN(o.id) FROM orders o WHERE o.claim_id = claims.id) WHERE status = 'redeemed' AND redeemed_order_id IS NULL");
+    foreach ($pdo->query("SELECT id, name FROM cafes WHERE slug = ''")->fetchAll() as $c)
+        $pdo->prepare('UPDATE cafes SET slug = ? WHERE id = ?')->execute([unique_slug($c['name'], (int) $c['id'], $pdo), $c['id']]);
+}
+
+// ---------- café web addresses: name.osbo.info and /c/name ----------
+const RESERVED_SLUGS = ['www', 'mail', 'email', 'admin', 'api', 'app', 'ftp', 'cpanel', 'webmail', 'smtp', 'pop', 'imap', 'ns1', 'ns2', 'blog', 'shop', 'help', 'support', 'static', 'cdn', 'login', 'partner', 'pomcaff', 'test', 'dev', 'staging', 'm'];
+function slugify(string $name): string
+{
+    $s = strtolower(trim((string) preg_replace('/[^A-Za-z0-9]+/', '-', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name) ?: $name), '-'));
+    return substr(trim($s, '-'), 0, 30) ?: 'cafe';
+}
+function valid_slug(string $s): bool { return (bool) preg_match('/^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/', $s) && !in_array($s, RESERVED_SLUGS, true); }
+function unique_slug(string $name, int $exceptId = 0, ?PDO $pdo = null): string
+{
+    $pdo ??= db();
+    $base = rtrim(substr(slugify($name), 0, 26), '-');
+    if (!valid_slug($base)) $base = 'cafe-' . $base;
+    $base = rtrim(substr($base, 0, 26), '-');
+    for ($i = 1; ; $i++) {
+        $s = $i === 1 ? $base : "$base-$i";
+        $st = $pdo->prepare('SELECT id FROM cafes WHERE slug = ? AND id != ?');
+        $st->execute([$s, $exceptId]);
+        if (!$st->fetch()) return $s;
+    }
+}
+
+// ---------- settings the website admin can change (defaults come from config.php) ----------
+const SETTINGS = [
+    // key => [config.php default, lowest, highest]
+    'spin_min_order' => [1000, 0, 100000],     // ₹ an order must reach to earn a spin
+    'spin_win_rate' => [40, 0, 100],           // % of spins that win a coupon (the rest: better luck next time)
+    'spins_per_day' => [5, 1, 50],             // spins one diner can use in 24 hours
+    'spin_window_hours' => [48, 1, 720],       // hours after ordering that the spin can be used
+    'code_valid_days' => [7, 1, 90],           // days a won code lasts when the coupon does not say
+];
+function setting(string $key, bool $reload = false): int
+{
+    static $cache = null;
+    if ($cache === null || $reload) $cache = array_column(all('SELECT key, value FROM settings'), 'value', 'key');
+    [$def, $lo, $hi] = SETTINGS[$key];
+    $v = $cache[$key] ?? cfg($key, $def);
+    return max($lo, min($hi, is_numeric($v) ? (int) $v : $def));
+}
+function all_settings(): array { setting('spin_min_order', true); $r = []; foreach (SETTINGS as $k => [$def, $lo, $hi]) $r[$k] = ['value' => setting($k), 'default' => max($lo, min($hi, (int) cfg($k, $def))), 'min' => $lo, 'max' => $hi]; return $r; }
+
 function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql); $s->execute($p); return $s; }
 function all(string $sql, array $p = []): array { return q($sql, $p)->fetchAll(); }
 function one(string $sql, array $p = []): ?array { $r = q($sql, $p)->fetch(); return $r === false ? null : $r; }

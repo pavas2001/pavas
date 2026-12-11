@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site.css">
-<meta name="description" content="Spin the PomCaff wheel after your QR order and win coupons. Every spin is also a ticket in the lucky draw.">
+<meta name="description" content="Order ₹1000+ from a café table QR, spin its wheel and win its coupons. Every spin is also a ticket in the lucky draw.">
 <title>Spin & win · PomCaff</title>
 </head>
 <body>
@@ -19,22 +19,23 @@
     <div class="spin-copy">
       <span class="script" style="color:var(--gold);font-size:26px">Order · Spin · Win</span>
       <h1>Spin <em>&amp; win</em></h1>
-      <p class="lead" id="spin-lead">Every QR order on PomCaff earns a spin once the café accepts it. Win coupons for your next visit, and every spin is a ticket in the lucky draw.</p>
+      <p class="lead" id="spin-lead">Every QR order of ₹1000 or more earns a spin once the café accepts it. Win that café's coupons for your next visit, and every spin is a ticket in the lucky draw.</p>
       <div id="spin-state" class="spin-state"></div>
       <ol class="spin-how">
-        <li><b>01</b><span>Scan the QR code on your café table and order.</span></li>
+        <li><b>01</b><span id="how-1">Scan the QR code on your café table and order ₹1000 or more.</span></li>
         <li><b>02</b><span>When the café accepts it, tap <i>Spin &amp; win</i> on your order screen.</span></li>
-        <li><b>03</b><span>Won a coupon? It's in <a href="/wallet">My coupons</a>. Use it on that café's QR order.</span></li>
+        <li><b>03</b><span>Won a coupon? It's in <a href="/wallet">My account</a> with its end date. Use it once on your next QR order at that café.</span></li>
       </ol>
     </div>
     <div class="wheel-box" id="wheel-box" hidden>
+      <p class="wheel-cafe" id="wheel-cafe"></p>
       <div class="wheel-pointer" aria-hidden="true"></div>
       <div class="wheel-ring">
         <svg id="wheel" viewBox="-110 -110 220 220" role="img" aria-label="Prize wheel"></svg>
         <button class="wheel-hub" id="spin-btn" disabled>Spin</button>
       </div>
     </div>
-    <div class="wheel-off" id="wheel-off" hidden><p>The prize wheel is resting right now. Check back soon!</p></div>
+    <div class="wheel-off" id="wheel-off" hidden><p>Each café has its own wheel with its own coupons. Your wheel appears here when you have an order to spin.</p></div>
   </div>
 </section>
 
