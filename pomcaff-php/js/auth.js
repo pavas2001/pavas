@@ -16,12 +16,14 @@
   const say = (text, kind = 'err') => { msg.hidden = !text; msg.className = 'msg ' + kind; msg.innerHTML = text; };
   let email = '', isNew = false, timer;
   const nameField = $('#name-field');
+  // The email box; an out-of-date cached page may still have the old mobile box instead.
+  const emailBox = () => $('#email') || $('#phone') || { value: '', focus() {} };
 
   async function sendCode() {
     const btn = $('button[type=submit]', step1);
     btn.disabled = true; say('');
     try {
-      const out = await api('/auth/otp', { body: { email: $('#email').value, role } });
+      const out = await api('/auth/otp', { body: { email: emailBox().value, role } });
       email = out.email; isNew = !!out.isNew;
       if (nameField) nameField.hidden = !isNew;
       $('#verify-label').textContent = isNew ? 'Verify & create account' : 'Verify & log in';
@@ -45,7 +47,7 @@
 
   step1.addEventListener('submit', e => { e.preventDefault(); sendCode(); });
   $('#resend').addEventListener('click', () => { step1.hidden = false; step2.hidden = true; sendCode(); });
-  $('#change').addEventListener('click', () => { step2.hidden = true; step1.hidden = false; say(''); $('#email').focus(); });
+  $('#change').addEventListener('click', () => { step2.hidden = true; step1.hidden = false; say(''); emailBox().focus(); });
   $('#code').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); if (e.target.value.length === 6 && (!isNew || $('#name').value.trim())) step2.requestSubmit(); });
 
   step2.addEventListener('submit', async e => {
