@@ -33,3 +33,7 @@ You can click any text on the preview to edit it there. In the introduction and 
 - The pages are drawn in HTML and CSS, so they need no background images.
 - `assets/logo-badge.png` is the full green round logo. `logo-white.png` and `logo-green.png` are the same artwork in one colour, for placing on green or white pages.
 - The fonts are Montserrat for text and Kaushan Script for the script headings. They are bundled in `assets/fonts` under the SIL Open Font License.
+
+## Android app
+
+The same quotation maker is also an Android app, in `../shine-app`. Download it from https://github.com/pavas2001/pavas/releases/download/shine-latest/Shine-Quotation.apk

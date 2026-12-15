@@ -1,0 +1,8 @@
+{
+  "appId": "com.shinesignmakers.app",
+  "appName": "Shine Quotation",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#123b3d"
+  }
+}

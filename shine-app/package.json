@@ -1,0 +1,20 @@
+{
+  "name": "shine-quotation-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shine Sign Makers Quotation Maker as an Android app, working offline.",
+  "scripts": {
+    "build-web": "node scripts/build-web.js",
+    "sync": "node scripts/build-web.js && cap sync android",
+    "android": "node scripts/build-web.js && cap sync android && cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0"
+  }
+}

@@ -1,0 +1,77 @@
+# Builds the Shine Quotation Android app (.apk to install directly, and .aab for Google Play).
+# Runs on every push that changes shine-app/ or shine/, or from GitHub: Actions › "Shine Android app" › Run workflow.
+#
+# Optional repository secrets (Settings › Secrets and variables › Actions) to sign a release build for Google Play:
+#   SHINE_KEYSTORE_BASE64, SHINE_KEYSTORE_PASSWORD, SHINE_KEY_ALIAS, SHINE_KEY_PASSWORD
+# Without them you get the installable debug .apk only.
+name: Shine Android app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - shine-app/**
+      - shine/**
+      - .github/workflows/shine-android.yml
+
+permissions:
+  contents: write   # to publish the APK on the "shine-latest" release (the download page links there)
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shine-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: shine-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Copy in the latest Shine quotation page
+        run: node scripts/build-web.js
+      - run: npx cap sync android
+      - name: Debug build (.apk)
+        working-directory: shine-app/android
+        run: ./gradlew --no-daemon assembleDebug -PversionCode=${{ github.run_number }}
+      - name: Release build (.aab for Google Play)
+        working-directory: shine-app/android
+        env:
+          KEYSTORE_B64: ${{ secrets.SHINE_KEYSTORE_BASE64 }}
+          ORG_GRADLE_PROJECT_signingStorePassword: ${{ secrets.SHINE_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingKeyAlias: ${{ secrets.SHINE_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_signingKeyPassword: ${{ secrets.SHINE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "No signing key set: skipping the release build."; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ./gradlew --no-daemon bundleRelease -PversionCode=${{ github.run_number }} -PsigningStoreFile="$RUNNER_TEMP/release.jks"
+      - name: Name the files
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/Shine-Quotation.apk
+          if ls android/app/build/outputs/bundle/release/*.aab >/dev/null 2>&1; then cp android/app/build/outputs/bundle/release/*.aab out/Shine-Quotation.aab; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shine-android
+          path: shine-app/out/*
+          if-no-files-found: error
+      - name: Publish on the download link
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=shine-latest
+          NOTES="Latest Shine Quotation Android app, build ${{ github.run_number }} ($(date -u +%Y-%m-%d)). Download Shine-Quotation.apk and open it on your phone."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Shine Quotation app (latest)" --notes "$NOTES"
+          else
+            gh release create "$TAG" --target "${{ github.sha }}" --title "Shine Quotation app (latest)" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" out/Shine-Quotation.apk --clobber

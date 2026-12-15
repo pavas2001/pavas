@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Shine Quotation</string>
+    <string name="title_activity_main">Shine Quotation</string>
+    <string name="package_name">com.shinesignmakers.app</string>
+    <string name="custom_url_scheme">com.shinesignmakers.app</string>
+</resources>
