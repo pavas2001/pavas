@@ -288,4 +288,4 @@ function cancelOrder(orderId, reason, user) {
   });
 }
 
-module.exports = { ACTIVE, createOrder, addItems, priceLine, recalc, getOrder, addPayment, refund, cancelItem, cancelOrder, activeOrderForTable, upsertCustomer, couponDiscount, stockLevel, checkLowStock };
+module.exports = { ACTIVE, createOrder, addItems, priceLine, recalc, deductStock, getOrder, addPayment, refund, cancelItem, cancelOrder, activeOrderForTable, upsertCustomer, couponDiscount, stockLevel, checkLowStock };

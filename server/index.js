@@ -23,6 +23,7 @@ function createApp() {
   app.get('/healthz', (_req, res) => { get('SELECT 1 AS ok'); res.json({ ok: true }); });
 
   // ---------- Public (customer) API ----------
+  app.use('/api/public/quotes', require('./routes/quotations').publicRouter);
   app.use('/api/public', require('./routes/public').router);
   // ---------- Signal Cube devices (authenticated by device key) ----------
   app.use('/api/device', require('./routes/signal').device);
@@ -45,6 +46,7 @@ function createApp() {
   api.use(require('./routes/people').router);
   api.use(require('./routes/reports').router);
   api.use(require('./routes/signal').router);
+  api.use(require('./routes/quotations').router);
 
   // Live updates for staff screens (POS, tables, KDS, notifications) via Server-Sent Events
   api.get('/events', A.requireUser, (req, res) => {
@@ -67,6 +69,15 @@ function createApp() {
     const row = get('SELECT id FROM orders WHERE public_key = ?', req.params.key);
     if (!row) return res.status(404).type('html').send('<h1>Receipt not found</h1>');
     res.type('html').send(receiptHtml(O.getOrder(row.id), req.query.print === '1'));
+  });
+
+  // ---------- Quotation (public by unguessable key; staff print it from here too) ----------
+  app.get('/q/:key', (req, res) => {
+    const Q = require('./quotes');
+    const q = Q.getByKey(req.params.key);
+    if (!q) return res.status(404).type('html').send('<h1>Quotation not found</h1>');
+    if (req.query.staff !== '1' && !q.viewed_at && q.status === 'sent') Q.markViewed(q.id);
+    res.type('html').send(Q.quoteHtml(q, { autoPrint: req.query.print === '1', staff: req.query.staff === '1' }));
   });
 
   // ---------- Frontends ----------

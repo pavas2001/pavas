@@ -18,12 +18,25 @@ npm start         # http://localhost:3000
 | Kitchen display | `/kds` | kitchen, anyone with `kds.view` |
 | Customer menu & ordering | `/order/<table QR token>` | guests, by scanning the table QR code |
 | Digital receipt | `/r/<order key>` | guests and staff (print) |
+| Quotation | `/q/<quote key>` | customers (view, print, accept or decline) and staff (print / PDF) |
 | Signal counter display | `/signal` | the screen at the counter (any role that answers table requests) |
 | Signal staff app | `/signal/app` | waiters and managers, on their phones ("Add to home screen") |
 
 On the first start, the server creates the user **`admin`** and prints its password. You can also set it yourself with `ADMIN_PASSWORD=...`. The seed script adds the demo staff logins `manager`, `cashier` and `kitchen`, all with the password `pixberry123` (set `DEMO_PASSWORD` to change it).
 
 Get the QR codes from **Tables & floor › Tables & QR codes**. "Print all QR codes" gives you a printable sheet.
+
+## Quotations (catering, events and bulk orders)
+
+**Quotations** in the back office (permission `quotations.manage`; admins and managers have it by default) builds price quotes:
+
+1. **New quotation**: customer and company, event date, time and guests, and lines. Type a menu item's name to pick it at its menu price, or type anything else for a custom line (delivery, setup, a cake by the kg). Quantities can be fractional (2.5 kg), and every rate can be changed. Add a % or ₹ discount, notes and terms. The total updates as you type, with tax, CGST/SGST and round-off worked out the same way as bills.
+2. **Print / PDF** opens a branded A4 quotation. **Copy customer link** gives the customer a page where they can view, print and **accept or decline** it. **Send to customer** sends that link over WhatsApp, SMS or email, using whichever channels are connected under Settings.
+3. The list shows whether the customer has opened the link. When they accept or decline, managers get a notification. A sent quote past its *valid until* date becomes **expired** and can't be accepted until you change the date.
+4. **Convert to order** turns a sent or accepted quote into an open takeaway order at the quoted prices, ready to bill and take payments on the POS. Menu items deduct stock through their recipes. The items only go to the kitchen display if you tick that option, since event food is usually prepared on the day.
+5. Accepted, declined and converted quotes are locked. Use **Duplicate** to make a revised version.
+
+**Quote settings** (admins) sets the number prefix (quotes are numbered `QT-2026-0001`, restarting each year), how many days a quote stays valid, the default terms and the footer.
 
 ## QR ordering is limited to a radius around the café
 

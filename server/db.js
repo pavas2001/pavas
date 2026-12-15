@@ -230,6 +230,38 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 `);
+// ---------- Quotations (price quotes for catering, events and bulk orders) ----------
+db.exec(`
+CREATE TABLE IF NOT EXISTS quotations (
+  id INTEGER PRIMARY KEY, branch_id INTEGER NOT NULL REFERENCES branches(id),
+  number TEXT NOT NULL UNIQUE,               -- e.g. QT-2026-0007
+  public_key TEXT NOT NULL UNIQUE,           -- unguessable key for the customer's link /q/<key>
+  title TEXT DEFAULT '',                     -- e.g. "Office breakfast for 40"
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  customer_name TEXT NOT NULL, company TEXT DEFAULT '', customer_phone TEXT DEFAULT '', customer_email TEXT DEFAULT '',
+  customer_address TEXT DEFAULT '', customer_gstin TEXT DEFAULT '',
+  event_date TEXT, event_time TEXT, guests INTEGER,
+  status TEXT NOT NULL DEFAULT 'draft',      -- draft | sent | accepted | declined | expired | converted
+  valid_until TEXT NOT NULL,
+  discount_type TEXT, discount_value INTEGER NOT NULL DEFAULT 0, -- percent (whole number) | flat (paise)
+  tax_cfg TEXT NOT NULL DEFAULT '{}',        -- tax settings captured when the quote was saved
+  subtotal INTEGER NOT NULL DEFAULT 0, discount INTEGER NOT NULL DEFAULT 0, tax INTEGER NOT NULL DEFAULT 0,
+  round_off INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0,
+  notes TEXT DEFAULT '', terms TEXT DEFAULT '', internal_notes TEXT DEFAULT '',
+  response_note TEXT DEFAULT '', order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT,
+  sent_at TEXT, viewed_at TEXT, responded_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_quotations_branch_status ON quotations(branch_id, status);
+CREATE TABLE IF NOT EXISTS quotation_lines (
+  id INTEGER PRIMARY KEY, quotation_id INTEGER NOT NULL REFERENCES quotations(id) ON DELETE CASCADE,
+  item_id INTEGER REFERENCES items(id) ON DELETE SET NULL, -- menu item, or NULL for a custom line
+  description TEXT NOT NULL, details TEXT DEFAULT '', qty REAL NOT NULL DEFAULT 1, unit TEXT DEFAULT '',
+  unit_price INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ql_quote ON quotation_lines(quotation_id);
+`);
 function addColumn(table, col, def) {
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
 }

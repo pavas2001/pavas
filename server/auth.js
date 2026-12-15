@@ -19,6 +19,7 @@ const PERMISSIONS = {
   'inventory.manage': 'Inventory & recipes',
   'purchasing.manage': 'Suppliers & purchasing',
   'customers.manage': 'Customers, loyalty & coupons',
+  'quotations.manage': 'Quotations (catering & event quotes)',
   'staff.manage': 'Staff, roles & shifts',
   'reports.view': 'Reports & dashboard',
   'settings.manage': 'Business settings & backups',

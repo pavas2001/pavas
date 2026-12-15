@@ -33,6 +33,12 @@ const DEFAULT_SETTINGS = {
   },
   permissions: null,                    // role -> [permissions]; null = defaults
   backup: { enabled: true, keep_days: 14 },
+  // Quotations: numbering, how long a quote stays valid, and the default wording printed on it
+  quotations: {
+    prefix: 'QT', validity_days: 15,
+    terms: 'Prices are valid until the date shown on this quotation.\n50% advance confirms the booking; the balance is due on delivery.\nFinal numbers must be confirmed 48 hours before the event.',
+    footer: 'Thank you for considering us. We look forward to serving you!',
+  },
   // Pixberry Signal: table cubes, counter display and staff app
   signal: { escalate_after_s: 120, manager_after_s: 240, evening_mode: false, chime: true, language: 'en' },
 };

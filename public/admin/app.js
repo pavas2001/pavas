@@ -12,6 +12,7 @@ const NAV = [
   ['signal', '🔔', 'Signal counter display', ['signal.respond', 'orders.create', 'tables.manage'], '/signal'],
   ['signal-app', '📱', 'Signal staff app', ['signal.respond', 'orders.create', 'tables.manage'], '/signal/app'],
   ['reservations', '📅', 'Reservations & queue', ['reservations.manage']],
+  ['quotations', '📝', 'Quotations', ['quotations.manage']],
   ['Manage'],
   ['menu', '📖', 'Menu', ['menu.manage']],
   ['inventory', '📦', 'Inventory', ['inventory.manage']],
