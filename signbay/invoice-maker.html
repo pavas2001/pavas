@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signbay · Invoice Maker</title>
+<style>
+:root{
+  --ink:#14213d; --ink-2:#2b3a5c; --amber:#ffb703; --amber-deep:#f59e0b; --amber-soft:#fff4d6;
+  --bg:#eef0f4; --panel:#ffffff; --line:#dde1e8; --line-2:#c6ccd6; --text:#1a1f2b; --mut:#5d6677; --faint:#8a93a3;
+  --ok:#15803d; --ok-soft:#e5f5eb; --bad:#c2410c; --radius:10px;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.45 var(--font);color:var(--text);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+/* ---------- App bar ---------- */
+.bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:10px 18px;background:var(--ink);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:.01em;margin-right:auto}
+.mark{width:32px;height:32px;border-radius:8px;background:var(--amber);display:grid;place-items:center;color:var(--ink);font-weight:900;font-size:16px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
+.brand small{font-weight:500;color:#aab4c8;font-size:13px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:#fff;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--ink-2)}
+.bar .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.25)}
+.bar .btn:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.5)}
+.bar .btn.pri,.btn.pri{background:var(--amber);color:var(--ink);border-color:var(--amber)}
+.bar .btn.pri:hover,.btn.pri:hover{background:var(--amber-deep);border-color:var(--amber-deep)}
+.btn.sm{padding:4px 9px;font-size:12.5px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{color:var(--bad)}
+/* ---------- Layout ---------- */
+.app{display:grid;grid-template-columns:minmax(380px,470px) minmax(0,1fr);height:calc(100vh - 52px)}
+.editor{overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:6px 18px 40px}
+.preview{overflow:auto;padding:28px 24px 60px;display:flex;justify-content:center}
+details.sec{border-bottom:1px solid var(--line);padding:4px 0}
+details.sec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 0;font-weight:700;font-size:14.5px}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::after{content:"▾";margin-left:auto;color:var(--faint);transition:transform .15s}
+details.sec:not([open])>summary::after{transform:rotate(-90deg)}
+.num-badge{width:22px;height:22px;border-radius:6px;background:var(--amber-soft);color:#9a6200;display:grid;place-items:center;font-size:12px;font-weight:800}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding-bottom:14px}
+.grid .full{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
+input,select,textarea{width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--line-2);border-radius:8px;background:#fff;font-size:14px;font-weight:400;color:var(--text)}
+textarea{min-height:64px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--amber);outline-offset:0;border-color:var(--amber-deep)}
+.hint{font-size:11.5px;color:var(--faint);font-weight:400}
+.seg{display:flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;padding:7px 6px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--mut)}
+.seg button.on{background:var(--ink);color:#fff}
+/* line item cards */
+.item{border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;margin-bottom:10px;background:#fbfcfd;position:relative}
+.item .top{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.item .idx{font-weight:800;color:var(--faint);width:18px}
+.item .row{display:grid;gap:8px;margin-top:8px}
+.item .r1{grid-template-columns:1fr 1fr 1fr 1fr}
+.item .r2{grid-template-columns:1fr 1fr 1fr 1fr}
+.item .amt{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12.5px;color:var(--mut)}
+.item .amt b{color:var(--text);font-size:14px}
+.item label.f{font-size:11px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.chip{border:1px dashed var(--line-2);background:#fff;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;color:var(--ink-2)}
+.chip:hover{border-style:solid;border-color:var(--amber-deep);background:var(--amber-soft)}
+.logo-drop{display:flex;align-items:center;gap:10px}
+.logo-drop img{max-height:40px;max-width:120px;border:1px solid var(--line);border-radius:6px;padding:2px;background:#fff}
+/* ---------- Invoice sheet (A4) ---------- */
+.sheet{width:210mm;flex-shrink:0;min-height:297mm;background:#fff;box-shadow:0 6px 30px rgba(20,33,61,.15);position:relative;display:flex;flex-direction:column;color:#1a1f2b;font-size:12.5px;transform-origin:top center}
+.s-head{background:var(--ink);color:#fff;padding:26px 34px 22px;display:flex;justify-content:space-between;gap:24px;position:relative}
+.s-head::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:6px;background:repeating-linear-gradient(-45deg,var(--amber) 0 14px,var(--ink) 14px 28px)}
+.s-brand{display:flex;gap:14px;align-items:flex-start}
+.s-brand img{max-height:58px;max-width:150px;background:#fff;border-radius:6px;padding:4px}
+.s-logo{width:54px;height:54px;border-radius:10px;background:var(--amber);color:var(--ink);display:grid;place-items:center;font-weight:900;font-size:26px;flex-shrink:0}
+.s-brand h1{margin:0;font-size:24px;letter-spacing:.02em}
+.s-brand .tag{color:var(--amber);font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
+.s-brand .addr{color:#c3cbdb;font-size:11.5px;margin-top:6px;line-height:1.5}
+.s-title{text-align:right}
+.s-title h2{margin:0;font-size:30px;letter-spacing:.14em;font-weight:900;color:#fff}
+.s-title .sub{color:var(--amber);font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.s-title table{margin:10px 0 0 auto;border-collapse:collapse;font-size:12px}
+.s-title td{padding:1px 0 1px 14px;color:#c3cbdb}
+.s-title td b{color:#fff}
+.s-body{padding:28px 34px 20px;flex:1;display:flex;flex-direction:column}
+.parties{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px}
+.party{border-left:3px solid var(--amber);padding:2px 0 2px 12px}
+.party h4{margin:0 0 4px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.party .n{font-weight:800;font-size:14px}
+.party .d{color:var(--mut);font-size:11.5px;line-height:1.5}
+table.lines{width:100%;border-collapse:collapse}
+table.lines th{background:var(--amber-soft);color:#7a4d00;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;text-align:left;padding:8px 7px;border-bottom:2px solid var(--amber)}
+table.lines td{padding:8px 7px;border-bottom:1px solid #edf0f4;vertical-align:top}
+table.lines .r{text-align:right;white-space:nowrap}
+table.lines .c{text-align:center}
+table.lines .desc b{font-size:12.5px}
+table.lines .desc .x{color:var(--mut);font-size:11px;margin-top:1px}
+.after{display:grid;grid-template-columns:1fr 280px;gap:24px;margin-top:16px;align-items:start}
+.words{background:#f6f7f9;border-radius:8px;padding:10px 12px;font-size:11.5px}
+.words b{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-bottom:2px}
+.taxsum{width:100%;border-collapse:collapse;margin-top:10px;font-size:10.5px}
+.taxsum th,.taxsum td{border:1px solid #e4e7ec;padding:4px 6px;text-align:right}
+.taxsum th{background:#f6f7f9;font-weight:700;color:var(--mut)}
+.taxsum td:first-child,.taxsum th:first-child{text-align:left}
+.totals{width:100%;border-collapse:collapse}
+.totals td{padding:5px 8px}
+.totals td:last-child{text-align:right;white-space:nowrap}
+.totals .grand td{background:var(--ink);color:#fff;font-weight:800;font-size:15px;padding:9px 8px}
+.totals .grand td:first-child{border-radius:6px 0 0 6px}.totals .grand td:last-child{border-radius:0 6px 6px 0;color:var(--amber)}
+.totals .bal td{font-weight:800;font-size:13px;border-top:1px dashed var(--line-2)}
+.foot{display:grid;grid-template-columns:1fr 1fr 190px;gap:18px;margin-top:auto;padding-top:22px}
+.foot h4{margin:0 0 4px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.foot .t{font-size:11px;color:var(--mut);line-height:1.5;white-space:pre-line}
+.sign{text-align:center;align-self:end}
+.sign .space{height:46px;border-bottom:1px solid var(--line-2);margin-bottom:4px}
+.sign .who{font-size:11px;color:var(--mut)}
+.s-bottom{background:var(--ink);color:#c3cbdb;font-size:10.5px;padding:8px 34px;display:flex;justify-content:space-between;gap:10px}
+.s-bottom b{color:var(--amber)}
+.stamp{position:absolute;top:190px;right:40px;transform:rotate(-10deg);border:3px solid;border-radius:8px;padding:3px 14px;font-weight:900;font-size:22px;letter-spacing:.14em;opacity:.8;text-transform:uppercase}
+.empty-row td{color:var(--faint);text-align:center;padding:24px}
+/* ---------- Drawer (saved invoices) ---------- */
+.drawer{position:fixed;inset:0;background:rgba(10,15,30,.45);z-index:50;display:flex;justify-content:flex-end}
+.drawer .panel{width:min(440px,100%);background:#fff;height:100%;overflow:auto;padding:18px}
+.drawer h3{margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
+.inv-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer}
+.inv-row:hover{border-color:var(--amber-deep);background:var(--amber-soft)}
+.inv-row .m{font-size:12px;color:var(--mut)}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.pill.paid{background:var(--ok-soft);color:var(--ok)}.pill.unpaid{background:#fdeee6;color:var(--bad)}.pill.partial{background:var(--amber-soft);color:#9a6200}.pill.draft{background:#eef0f4;color:var(--mut)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;font-weight:600;z-index:60;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.mobile-tabs{display:none}
+@media (max-width:980px){
+  .app{grid-template-columns:1fr;height:auto}
+  .editor{border-right:0}
+  .mobile-tabs{display:flex;gap:0;position:sticky;top:52px;z-index:9;background:#fff;border-bottom:1px solid var(--line)}
+  .mobile-tabs button{flex:1;border:0;background:none;padding:11px;font-weight:700;color:var(--mut);border-bottom:3px solid transparent}
+  .mobile-tabs button.on{color:var(--ink);border-bottom-color:var(--amber)}
+  body[data-tab=edit] .preview{display:none}
+  body[data-tab=view] .editor{display:none}
+  .preview{padding:14px 0;overflow-x:hidden}
+  .bar .hide-sm{display:none}
+}
+@media (max-width:560px){
+  .bar{gap:6px;padding:8px 10px}.brand small{display:none}.bar .btn{padding:6px 9px;font-size:13px}
+  .bar .lbl{display:none}
+  .grid{grid-template-columns:1fr}.item .r1,.item .r2{grid-template-columns:1fr 1fr}
+}
+@media print{
+  @page{size:A4;margin:0}
+  body{background:#fff}
+  .bar,.editor,.mobile-tabs,.toast,.drawer,.editor *{display:none!important}
+  .app{display:block;height:auto}
+  .preview{padding:0;overflow:visible;display:block!important}
+  .sheet{box-shadow:none;transform:none!important;margin:0!important;width:210mm;min-height:297mm}
+  .s-head,.s-bottom,.totals .grand td,table.lines th,.words,.taxsum th,.s-logo{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body data-tab="edit">
+<header class="bar">
+  <div class="brand"><div class="mark">S</div><div>Signbay <small>Invoice Maker</small></div></div>
+  <button class="btn hide-sm" id="bNew" title="Start a new invoice">＋ New</button>
+  <button class="btn hide-sm" id="bDup" title="Copy this invoice as a new one">⧉ Duplicate</button>
+  <button class="btn" id="bList" title="Saved invoices">📂<span class="lbl"> Saved</span></button>
+  <button class="btn" id="bSave" title="Save (Ctrl+S)">💾<span class="lbl"> Save</span></button>
+  <button class="btn pri" id="bPrint">🖨 <span class="lbl">Print / </span>PDF</button>
+</header>
+<nav class="mobile-tabs"><button data-t="edit" class="on">✏️ Edit</button><button data-t="view">👁 Preview</button></nav>
+
+<div class="app">
+  <aside class="editor" id="editor"></aside>
+  <main class="preview" id="preview"><div class="sheet" id="sheet"></div></main>
+</div>
+
+<script>
+'use strict';
+// ================= Data =================
+const STATES = ['Andaman and Nicobar Islands','Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chandigarh','Chhattisgarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu and Kashmir','Jharkhand','Karnataka','Kerala','Ladakh','Lakshadweep','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal'];
+// Common signage jobs: one click adds a line with sensible defaults
+const PRESETS = [
+  { label: 'Flex banner', desc: 'Flex banner print', details: 'Star flex, eco-solvent print, eyelets', hsn: '4911', w: 10, h: 4, unit: 'ft', mode: 'sqft', rate: 18 },
+  { label: 'Vinyl sticker', desc: 'Vinyl sticker', details: 'Printed vinyl with lamination', hsn: '3919', w: 3, h: 2, unit: 'ft', mode: 'sqft', rate: 45 },
+  { label: 'ACP board', desc: 'ACP sign board', details: '3 mm ACP with vinyl graphics, MS frame', hsn: '7610', w: 8, h: 3, unit: 'ft', mode: 'sqft', rate: 380 },
+  { label: 'LED letters', desc: 'LED channel letters', details: 'Acrylic face, SS returns, waterproof LED modules', hsn: '9405', w: 12, h: 2, unit: 'ft', mode: 'rft', rate: 1250 },
+  { label: 'Glow sign box', desc: 'Glow sign box (backlit)', details: 'Aluminium frame, backlit flex, LED tubes', hsn: '9405', w: 6, h: 3, unit: 'ft', mode: 'sqft', rate: 550 },
+  { label: 'Standee', desc: 'Roll-up standee', details: '6×3 ft with aluminium stand and carry bag', hsn: '4911', w: 0, h: 0, unit: 'ft', mode: 'pc', rate: 1800 },
+  { label: 'Installation', desc: 'Installation & fixing', details: 'Labour, scaffolding and fasteners', hsn: '995461', w: 0, h: 0, unit: 'ft', mode: 'pc', rate: 2500 },
+  { label: 'Design', desc: 'Graphic design', details: 'Artwork with 2 rounds of changes', hsn: '998391', w: 0, h: 0, unit: 'ft', mode: 'pc', rate: 1500 },
+  { label: 'Transport', desc: 'Transport & delivery', details: '', hsn: '996511', w: 0, h: 0, unit: 'ft', mode: 'pc', rate: 800 },
+];
+const UNIT_TO_FT = { ft: 1, in: 1 / 12, cm: 1 / 30.48, mm: 1 / 304.8, m: 3.28084 };
+const MODES = { sqft: 'per sq ft', rft: 'per running ft', pc: 'per piece' };
+
+const LS = { biz: 'signbay.business', list: 'signbay.invoices', current: 'signbay.current', seq: 'signbay.seq' };
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+const DEFAULT_BIZ = {
+  name: 'Signbay', tagline: 'Signs · Prints · Branding', logo: '',
+  address: 'Shop 4, Main Road\nYour City, State 000000', phone: '+91 00000 00000', email: 'hello@signbay.in', website: 'signbay.in',
+  gstin: '', state: 'Karnataka', pan: '',
+  bank: '', account_name: 'Signbay', account_no: '', ifsc: '', upi: '', signatory: 'For Signbay',
+  terms: 'Payment due within 15 days of the invoice date.\n50% advance on confirmation; balance on installation.\nWarranty on LED and electricals as per manufacturer. Physical damage is not covered.\nGoods once fabricated cannot be returned.',
+  prefix: 'SB',
+};
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const blankItem = () => ({ desc: '', details: '', hsn: '', w: '', h: '', unit: 'ft', mode: 'sqft', qty: 1, rate: '', gst: 18 });
+
+function nextNumber() {
+  const fy = financialYear(today());
+  const s = load(LS.seq, {});
+  const n = (s[fy] || 0) + 1;
+  return { no: `${biz.prefix || 'SB'}/${fy}/${String(n).padStart(3, '0')}`, fy, n };
+}
+function financialYear(dateStr) { // Indian FY: April–March, written 26-27
+  const [y, m] = dateStr.split('-').map(Number);
+  const start = m >= 4 ? y : y - 1;
+  return `${String(start).slice(2)}-${String(start + 1).slice(2)}`;
+}
+function blankInvoice() {
+  const d = today();
+  return { id: uid(), no: nextNumber().no, date: d, due: addDays(d, 15), po: '', site: '', status: 'unpaid',
+    client: { name: '', company: '', address: '', phone: '', email: '', gstin: '', state: biz.state },
+    items: [blankItem()], discount: { type: 'none', value: '' }, advance: '', notes: '', round: true };
+}
+
+let biz = { ...DEFAULT_BIZ, ...load(LS.biz, {}) };
+let inv = load(LS.current, null) || blankInvoice();
+let dirty = false;
+
+// ================= Maths =================
+const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+const r2 = n => Math.round(n * 100) / 100;
+function lineCalc(it) {
+  const f = UNIT_TO_FT[it.unit] || 1;
+  const w = num(it.w) * f, h = num(it.h) * f, qty = num(it.qty);
+  let measure = qty, measureLabel = '';
+  if (it.mode === 'sqft') { measure = r2(w * h) * qty; measureLabel = `${fmtN(r2(w * h * qty))} sq ft`; }
+  else if (it.mode === 'rft') { measure = r2(w) * qty; measureLabel = `${fmtN(r2(w * qty))} rft`; }
+  const amount = r2(measure * num(it.rate));
+  return { amount, measureLabel, area: r2(w * h) };
+}
+function calc() {
+  const lines = inv.items.map(it => ({ ...it, ...lineCalc(it) }));
+  const subtotal = r2(lines.reduce((s, l) => s + l.amount, 0));
+  let discount = 0;
+  if (inv.discount.type === 'percent') discount = r2(subtotal * Math.min(100, num(inv.discount.value)) / 100);
+  else if (inv.discount.type === 'flat') discount = Math.min(num(inv.discount.value), subtotal);
+  // Spread the discount across lines in proportion, so each GST rate is taxed on its discounted value
+  const factor = subtotal ? (subtotal - discount) / subtotal : 0;
+  const intra = !inv.client.state || inv.client.state === biz.state;
+  const groups = {};
+  for (const l of lines) {
+    const rate = num(l.gst), hsn = String(l.hsn || '').trim(), key = `${hsn}|${rate}`; // HSN-wise summary, as GST invoices need
+    const g = groups[key] || (groups[key] = { rate, hsn, taxable: 0 });
+    g.taxable += l.amount * factor;
+  }
+  const taxRows = Object.values(groups).filter(g => g.taxable > 0).sort((a, b) => a.rate - b.rate || a.hsn.localeCompare(b.hsn)).map(g => {
+    const taxable = r2(g.taxable), tax = r2(taxable * g.rate / 100);
+    return { rate: g.rate, taxable, hsn: g.hsn, cgst: intra ? r2(tax / 2) : 0, sgst: intra ? r2(tax - r2(tax / 2)) : 0, igst: intra ? 0 : tax, tax };
+  });
+  const taxable = r2(subtotal - discount);
+  const tax = r2(taxRows.reduce((s, t) => s + t.tax, 0));
+  let total = r2(taxable + tax), round = 0;
+  if (inv.round) { round = r2(Math.round(total) - total); total = r2(total + round); }
+  const advance = Math.min(num(inv.advance), total);
+  return { lines, subtotal, discount, taxable, taxRows, tax, round, total, advance, balance: r2(total - advance), intra };
+}
+
+// ================= Formatting =================
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nl = s => esc(s).replace(/\n/g, '<br>');
+const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtN = n => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const fmtDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+function words(amount) { // Indian numbering: lakh, crore
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const two = n => n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : '');
+  const three = n => (n >= 100 ? ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' : '') : '') + (n % 100 ? two(n % 100) : '');
+  const conv = n => {
+    if (n === 0) return 'Zero';
+    const parts = [];
+    const crore = Math.floor(n / 1e7); n %= 1e7;
+    const lakh = Math.floor(n / 1e5); n %= 1e5;
+    const thousand = Math.floor(n / 1e3); n %= 1e3;
+    if (crore) parts.push(conv(crore) + ' Crore');
+    if (lakh) parts.push(two(lakh) + ' Lakh');
+    if (thousand) parts.push(two(thousand) + ' Thousand');
+    if (n) parts.push(three(n));
+    return parts.join(' ');
+  };
+  const rupees = Math.floor(amount), paise = Math.round((amount - rupees) * 100);
+  return `Rupees ${conv(rupees)}${paise ? ` and ${two(paise)} Paise` : ''} Only`;
+}
+
+// ================= Editor =================
+const F = (path, label, attrs = '', cls = '') => {
+  const v = get(path);
+  return `<label class="f ${cls}">${label}<input data-p="${path}" value="${esc(v)}" ${attrs}></label>`;
+};
+const T = (path, label, attrs = '', cls = 'full') => `<label class="f ${cls}">${label}<textarea data-p="${path}" ${attrs}>${esc(get(path))}</textarea></label>`;
+const S = (path, label, opts, cls = '') => `<label class="f ${cls}">${label}<select data-p="${path}">${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(get(path)) === String(v) ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select></label>`;
+function get(path) { return path.split('.').reduce((o, k) => o?.[k], { biz, inv }) ?? ''; }
+function set(path, value) {
+  const keys = path.split('.'), last = keys.pop();
+  const obj = keys.reduce((o, k) => o[k], { biz, inv });
+  obj[last] = value;
+}
+
+function renderEditor() {
+  const c = calc();
+  document.getElementById('editor').innerHTML = `
+  <details class="sec" open><summary><span class="num-badge">1</span>Invoice</summary>
+    <div class="grid">
+      ${F('inv.no', 'Invoice number')}
+      ${S('inv.status', 'Status', [['unpaid', 'Unpaid'], ['partial', 'Partly paid'], ['paid', 'Paid'], ['draft', 'Draft / proforma']])}
+      ${F('inv.date', 'Invoice date', 'type="date"')}
+      ${F('inv.due', 'Due date', 'type="date"')}
+      ${F('inv.po', 'PO / work order no.', 'placeholder="Optional"')}
+      ${F('inv.site', 'Installation site', 'placeholder="Optional"')}
+    </div>
+  </details>
+  <details class="sec" open><summary><span class="num-badge">2</span>Bill to</summary>
+    <div class="grid">
+      ${F('inv.client.name', 'Client name', 'placeholder="Contact person"')}
+      ${F('inv.client.company', 'Company')}
+      ${T('inv.client.address', 'Billing address', 'rows="2"')}
+      ${F('inv.client.phone', 'Phone', 'type="tel"')}
+      ${F('inv.client.email', 'Email', 'type="email"')}
+      ${F('inv.client.gstin', 'Client GSTIN', 'placeholder="For B2B invoices" maxlength="15" style="text-transform:uppercase"')}
+      ${S('inv.client.state', 'Place of supply', STATES)}
+      <div class="hint full">${c.intra ? `Same state as Signbay (${esc(biz.state)}): GST is split into CGST + SGST.` : `Different state from Signbay (${esc(biz.state)}): IGST applies.`}</div>
+    </div>
+  </details>
+  <details class="sec" open><summary><span class="num-badge">3</span>Items <span class="hint" style="margin-left:6px">${inv.items.length} line${inv.items.length === 1 ? '' : 's'}</span></summary>
+    <div class="hint">Quick add:</div>
+    <div class="presets">${PRESETS.map((p, i) => `<button class="chip" data-preset="${i}">＋ ${esc(p.label)}</button>`).join('')}</div>
+    <div id="items">${inv.items.map(itemCard).join('')}</div>
+    <button class="btn sm" data-add>＋ Blank line</button>
+    <div class="grid" style="margin-top:14px">
+      <label class="f">Discount<div class="seg" data-seg="inv.discount.type">${[['none', 'None'], ['percent', '%'], ['flat', '₹']].map(([v, l]) => `<button type="button" data-v="${v}" class="${inv.discount.type === v ? 'on' : ''}">${l}</button>`).join('')}</div></label>
+      ${inv.discount.type === 'none' ? '<div></div>' : F('inv.discount.value', inv.discount.type === 'percent' ? 'Discount %' : 'Discount ₹', 'type="number" min="0" step="0.01"')}
+      ${F('inv.advance', 'Advance received ₹', 'type="number" min="0" step="0.01" placeholder="0"')}
+      <label class="f">Round off<select data-p="inv.round" data-bool><option value="1" ${inv.round ? 'selected' : ''}>Round to nearest ₹</option><option value="" ${inv.round ? '' : 'selected'}>Exact</option></select></label>
+      ${T('inv.notes', 'Note on this invoice', 'rows="2" placeholder="e.g. Work completed on 12 Dec at the Indiranagar outlet"')}
+    </div>
+  </details>
+  <details class="sec"><summary><span class="num-badge">4</span>Signbay details <span class="hint" style="margin-left:6px">saved for every invoice</span></summary>
+    <div class="grid">
+      ${F('biz.name', 'Business name')}
+      ${F('biz.tagline', 'Tagline')}
+      <div class="f full"><span style="font-size:12px;font-weight:600;color:var(--mut)">Logo</span><div class="logo-drop">${biz.logo ? `<img src="${esc(biz.logo)}" alt="Logo">` : ''}<input type="file" accept="image/*" id="logoIn" style="min-height:auto;padding:5px">${biz.logo ? '<button class="btn sm danger" data-rmlogo>Remove</button>' : ''}</div></div>
+      ${T('biz.address', 'Address', 'rows="2"')}
+      ${F('biz.phone', 'Phone')}
+      ${F('biz.email', 'Email')}
+      ${F('biz.website', 'Website')}
+      ${F('biz.gstin', 'GSTIN', 'maxlength="15" style="text-transform:uppercase"')}
+      ${S('biz.state', 'State', STATES)}
+      ${F('biz.pan', 'PAN', 'maxlength="10" style="text-transform:uppercase"')}
+      ${F('biz.prefix', 'Invoice prefix', 'maxlength="8"')}
+      ${F('biz.bank', 'Bank name')}
+      ${F('biz.account_name', 'Account name')}
+      ${F('biz.account_no', 'Account number')}
+      ${F('biz.ifsc', 'IFSC', 'style="text-transform:uppercase"')}
+      ${F('biz.upi', 'UPI ID', 'placeholder="signbay@upi"')}
+      ${F('biz.signatory', 'Signature line')}
+      ${T('biz.terms', 'Terms & conditions', 'rows="4"')}
+    </div>
+  </details>
+  <p class="hint" style="margin-top:14px">Everything is saved in this browser. Use 📂 Saved to open past invoices, or 🖨 Print / PDF and choose "Save as PDF".</p>`;
+}
+function itemCard(it, i) {
+  const lc = lineCalc(it);
+  const p = k => `inv.items.${i}.${k}`;
+  const sized = it.mode !== 'pc';
+  return `<div class="item" data-i="${i}">
+    <div class="top"><span class="idx">${i + 1}</span><input data-p="${p('desc')}" value="${esc(it.desc)}" placeholder="Description, e.g. ACP sign board" style="font-weight:600">
+      <button class="btn sm ghost" data-up="${i}" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn sm ghost danger" data-rm="${i}" title="Remove line">✕</button></div>
+    <input data-p="${p('details')}" value="${esc(it.details)}" placeholder="Specs: material, finish, lighting…" style="font-size:12.5px">
+    <div class="row r1">
+      <label class="f">Priced<select data-p="${p('mode')}">${Object.entries(MODES).map(([k, v]) => `<option value="${k}" ${it.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      ${sized ? `<label class="f">Width<input data-p="${p('w')}" type="number" min="0" step="any" value="${esc(it.w)}"></label>
+      ${it.mode === 'sqft' ? `<label class="f">Height<input data-p="${p('h')}" type="number" min="0" step="any" value="${esc(it.h)}"></label>` : '<div></div>'}
+      <label class="f">Unit<select data-p="${p('unit')}">${Object.keys(UNIT_TO_FT).map(u => `<option ${it.unit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>` : '<div></div><div></div><div></div>'}
+    </div>
+    <div class="row r2">
+      <label class="f">Qty<input data-p="${p('qty')}" type="number" min="0" step="any" value="${esc(it.qty)}"></label>
+      <label class="f">Rate ₹<input data-p="${p('rate')}" type="number" min="0" step="0.01" value="${esc(it.rate)}"></label>
+      <label class="f">HSN/SAC<input data-p="${p('hsn')}" value="${esc(it.hsn)}"></label>
+      <label class="f">GST %<select data-p="${p('gst')}">${[0, 5, 12, 18, 28].map(g => `<option ${Number(it.gst) === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+    </div>
+    <div class="amt"><span data-meas>${sized ? `${esc(lc.measureLabel)} × ${inr(it.rate)} ${MODES[it.mode]}` : `${fmtN(it.qty)} × ${inr(it.rate)}`}</span><b data-amt>${inr(lc.amount)}</b></div>
+  </div>`;
+}
+
+// ================= Invoice preview =================
+function renderSheet() {
+  const c = calc();
+  const cl = inv.client;
+  const bizLines = [nl(biz.address), [biz.phone, biz.email].filter(Boolean).map(esc).join(' · '), biz.website && esc(biz.website), biz.gstin && `GSTIN: <b style="color:#fff">${esc(biz.gstin.toUpperCase())}</b>`].filter(Boolean).join('<br>');
+  const title = inv.status === 'draft' ? 'Proforma' : 'Tax Invoice';
+  const stamp = { paid: ['Paid', '#15803d'], partial: ['Part paid', '#b45309'], draft: ['Proforma', '#5d6677'] }[inv.status];
+  const tax = c.taxRows;
+  const lines = c.lines.filter(l => l.desc || l.amount);
+  document.getElementById('sheet').innerHTML = `
+  <div class="s-head">
+    <div class="s-brand">${biz.logo ? `<img src="${esc(biz.logo)}" alt="">` : `<div class="s-logo">${esc((biz.name || 'S')[0].toUpperCase())}</div>`}
+      <div><h1>${esc(biz.name)}</h1>${biz.tagline ? `<div class="tag">${esc(biz.tagline)}</div>` : ''}<div class="addr">${bizLines}</div></div></div>
+    <div class="s-title"><div class="sub">${title === 'Tax Invoice' ? 'Original for recipient' : 'Not a tax invoice'}</div><h2>${title.toUpperCase()}</h2>
+      <table><tr><td>Invoice no.</td><td><b>${esc(inv.no)}</b></td></tr><tr><td>Date</td><td><b>${fmtDate(inv.date)}</b></td></tr><tr><td>Due date</td><td><b>${fmtDate(inv.due)}</b></td></tr>${inv.po ? `<tr><td>PO / WO</td><td><b>${esc(inv.po)}</b></td></tr>` : ''}</table></div>
+  </div>
+  ${stamp ? `<div class="stamp" style="color:${stamp[1]};border-color:${stamp[1]}">${stamp[0]}</div>` : ''}
+  <div class="s-body">
+    <div class="parties">
+      <div class="party"><h4>Bill to</h4><div class="n">${esc(cl.company || cl.name || 'Client name')}</div>
+        <div class="d">${[cl.company && cl.name && esc(cl.name), nl(cl.address), [cl.phone, cl.email].filter(Boolean).map(esc).join(' · '), cl.gstin && `GSTIN: <b>${esc(cl.gstin.toUpperCase())}</b>`].filter(Boolean).join('<br>')}</div></div>
+      <div class="party"><h4>Supply details</h4>
+        <div class="d">Place of supply: <b>${esc(cl.state || biz.state)}</b><br>Tax: <b>${c.intra ? 'CGST + SGST' : 'IGST'}</b>${inv.site ? `<br>Site: <b>${esc(inv.site)}</b>` : ''}${biz.pan ? `<br>Our PAN: ${esc(biz.pan.toUpperCase())}` : ''}</div></div>
+    </div>
+    <table class="lines">
+      <thead><tr><th style="width:26px">#</th><th>Description</th><th>HSN/SAC</th><th class="r">Size</th><th class="r">Qty</th><th class="r">Rate</th><th class="c">GST</th><th class="r">Amount</th></tr></thead>
+      <tbody>${lines.length ? lines.map((l, i) => {
+        const f = UNIT_TO_FT[l.unit] || 1;
+        const size = l.mode === 'sqft' ? `${fmtN(l.w)}×${fmtN(l.h)} ${esc(l.unit)}<div class="x">${fmtN(l.area)} sq ft each</div>` : l.mode === 'rft' ? `${fmtN(l.w)} ${esc(l.unit)}${l.unit !== 'ft' ? `<div class="x">${fmtN(r2(num(l.w) * f))} rft</div>` : ''}` : '—';
+        return `<tr><td>${i + 1}</td><td class="desc"><b>${esc(l.desc || 'Item')}</b>${l.details ? `<div class="x">${esc(l.details)}</div>` : ''}</td><td>${esc(l.hsn)}</td><td class="r">${size}</td><td class="r">${fmtN(l.qty)}</td>
+          <td class="r">${inr(l.rate)}<div class="x">${l.mode === 'sqft' ? '/sq ft' : l.mode === 'rft' ? '/rft' : '/pc'}</div></td><td class="c">${fmtN(l.gst)}%</td><td class="r"><b>${inr(l.amount)}</b></td></tr>`;
+      }).join('') : '<tr class="empty-row"><td colspan="8">Add items on the left — they appear here as you type.</td></tr>'}</tbody>
+    </table>
+    <div class="after">
+      <div>
+        <div class="words"><b>Amount in words</b>${esc(words(c.total))}</div>
+        ${tax.length ? `<table class="taxsum"><thead><tr><th>HSN/SAC</th><th>Rate</th><th>Taxable</th>${c.intra ? '<th>CGST</th><th>SGST</th>' : '<th>IGST</th>'}<th>Total tax</th></tr></thead><tbody>
+          ${tax.map(t => `<tr><td>${esc(t.hsn || '—')}</td><td>${t.rate}%</td><td>${inr(t.taxable)}</td>${c.intra ? `<td>${inr(t.cgst)}</td><td>${inr(t.sgst)}</td>` : `<td>${inr(t.igst)}</td>`}<td>${inr(t.tax)}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${inv.notes ? `<p style="font-size:11.5px;color:var(--mut);margin:10px 0 0"><b style="color:var(--text)">Note:</b> ${nl(inv.notes)}</p>` : ''}
+      </div>
+      <table class="totals">
+        <tr><td>Subtotal</td><td>${inr(c.subtotal)}</td></tr>
+        ${c.discount ? `<tr><td>Discount${inv.discount.type === 'percent' ? ` (${fmtN(inv.discount.value)}%)` : ''}</td><td>−${inr(c.discount)}</td></tr><tr><td>Taxable value</td><td>${inr(c.taxable)}</td></tr>` : ''}
+        ${c.intra ? `<tr><td>CGST</td><td>${inr(tax.reduce((s, t) => s + t.cgst, 0))}</td></tr><tr><td>SGST</td><td>${inr(tax.reduce((s, t) => s + t.sgst, 0))}</td></tr>` : `<tr><td>IGST</td><td>${inr(c.tax)}</td></tr>`}
+        ${c.round ? `<tr><td>Round off</td><td>${c.round > 0 ? '+' : '−'}${inr(Math.abs(c.round))}</td></tr>` : ''}
+        <tr class="grand"><td>Total</td><td>${inr(c.total)}</td></tr>
+        ${c.advance ? `<tr><td>Advance received</td><td>−${inr(c.advance)}</td></tr><tr class="bal"><td>Balance due</td><td>${inr(c.balance)}</td></tr>` : ''}
+      </table>
+    </div>
+    <div class="foot">
+      <div><h4>Payment details</h4><div class="t">${[biz.bank && `Bank: ${esc(biz.bank)}`, biz.account_name && `A/c name: ${esc(biz.account_name)}`, biz.account_no && `A/c no.: ${esc(biz.account_no)}`, biz.ifsc && `IFSC: ${esc(biz.ifsc.toUpperCase())}`, biz.upi && `UPI: <b>${esc(biz.upi)}</b>`].filter(Boolean).join('<br>') || '<span style="color:var(--faint)">Add bank / UPI details under “Signbay details”.</span>'}</div></div>
+      <div><h4>Terms &amp; conditions</h4><div class="t">${esc(biz.terms)}</div></div>
+      <div class="sign"><div class="space"></div><b>${esc(biz.signatory || `For ${biz.name}`)}</b><div class="who">Authorised signatory</div></div>
+    </div>
+  </div>
+  <div class="s-bottom"><span>Thank you for choosing <b>${esc(biz.name)}</b>. We make your brand visible.</span><span>${esc(inv.no)}</span></div>`;
+  fitSheet();
+}
+function fitSheet() {
+  const sheet = document.getElementById('sheet'), wrap = document.getElementById('preview');
+  const avail = wrap.clientWidth - (innerWidth > 980 ? 48 : 16);
+  const full = sheet.offsetWidth;
+  const k = Math.min(1, avail / full);
+  sheet.style.transform = k < 1 ? `scale(${k})` : '';
+  sheet.style.marginBottom = k < 1 ? `${-(sheet.offsetHeight * (1 - k))}px` : '';
+}
+
+// ================= Events =================
+const editor = document.getElementById('editor');
+function persist() { save(LS.biz, biz); save(LS.current, inv); dirty = true; }
+function refreshLine(i) {
+  const card = editor.querySelector(`.item[data-i="${i}"]`); if (!card) return;
+  const it = inv.items[i], lc = lineCalc(it);
+  card.querySelector('[data-amt]').textContent = inr(lc.amount);
+  card.querySelector('[data-meas]').textContent = it.mode !== 'pc' ? `${lc.measureLabel} × ${inr(it.rate)} ${MODES[it.mode]}` : `${fmtN(it.qty)} × ${inr(it.rate)}`;
+}
+editor.addEventListener('input', e => {
+  const p = e.target.dataset.p; if (!p) return;
+  set(p, e.target.hasAttribute('data-bool') ? !!e.target.value : e.target.value);
+  persist();
+  const m = p.match(/^inv\.items\.(\d+)\./); if (m) refreshLine(Number(m[1]));
+  renderSheet();
+});
+editor.addEventListener('change', e => {
+  const p = e.target.dataset.p;
+  if (p && (/\.(mode|unit)$/.test(p) || p === 'inv.client.state' || p === 'biz.state')) renderEditor(); // layout or hints change
+  if (e.target.id === 'logoIn' && e.target.files[0]) {
+    const file = e.target.files[0];
+    if (file.size > 600 * 1024) return toast('Please use a logo under 600 KB');
+    const rd = new FileReader();
+    rd.onload = () => { biz.logo = rd.result; persist(); renderEditor(); renderSheet(); };
+    rd.readAsDataURL(file);
+  }
+});
+editor.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.preset != null) { const pr = PRESETS[t.dataset.preset]; const { label, ...it } = pr; const empty = inv.items.length === 1 && !inv.items[0].desc && !inv.items[0].rate; inv.items = empty ? [] : inv.items; inv.items.push({ ...blankItem(), ...it, w: it.w || '', h: it.h || '' }); }
+  else if (t.hasAttribute('data-add')) inv.items.push(blankItem());
+  else if (t.dataset.rm != null) { inv.items.splice(Number(t.dataset.rm), 1); if (!inv.items.length) inv.items.push(blankItem()); }
+  else if (t.dataset.up != null) { const i = Number(t.dataset.up); [inv.items[i - 1], inv.items[i]] = [inv.items[i], inv.items[i - 1]]; }
+  else if (t.hasAttribute('data-rmlogo')) biz.logo = '';
+  else if (t.closest('[data-seg]')) { set(t.closest('[data-seg]').dataset.seg, t.dataset.v); }
+  else return;
+  persist(); renderEditor(); renderSheet();
+  if (t.dataset.preset != null || t.hasAttribute('data-add')) { const cards = editor.querySelectorAll('.item'); cards[cards.length - 1]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+});
+
+// Saved invoices
+function allSaved() { return load(LS.list, []); }
+function saveInvoice(quiet) {
+  const list = allSaved();
+  const c = calc();
+  const rec = { ...structuredClone(inv), total: c.total, balance: c.balance, savedAt: new Date().toISOString() };
+  const i = list.findIndex(x => x.id === inv.id);
+  if (i >= 0) list[i] = rec; else {
+    list.unshift(rec);
+    // Count this number in the financial year's sequence, so the next invoice gets the next number
+    const m = String(inv.no).match(/\/(\d{2}-\d{2})\/(\d+)$/);
+    if (m) { const s = load(LS.seq, {}); s[m[1]] = Math.max(s[m[1]] || 0, Number(m[2])); save(LS.seq, s); }
+  }
+  save(LS.list, list); dirty = false;
+  if (!quiet) toast(`Saved ${inv.no}`);
+}
+function openList() {
+  const list = allSaved();
+  const d = document.createElement('div');
+  d.className = 'drawer';
+  d.innerHTML = `<div class="panel"><h3>Saved invoices <button class="btn sm" data-x>✕</button></h3>
+    <input id="lq" placeholder="Search number or client…" style="margin-bottom:10px">
+    <div id="ll"></div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn sm" data-exp>⬇ Export backup (.json)</button><label class="btn sm" style="cursor:pointer">⬆ Import backup<input type="file" accept=".json,application/json" data-imp hidden></label></div></div>`;
+  const draw = q => {
+    const rows = list.filter(x => !q || `${x.no} ${x.client.name} ${x.client.company}`.toLowerCase().includes(q.toLowerCase()));
+    d.querySelector('#ll').innerHTML = rows.map(x => `<div class="inv-row" data-id="${x.id}"><b>${esc(x.no)}</b><b>${inr(x.total)}</b>
+      <span class="m">${esc(x.client.company || x.client.name || 'No client')} · ${fmtDate(x.date)}</span><span><span class="pill ${x.status}">${x.status === 'partial' ? 'part paid' : x.status}</span> <button class="btn sm ghost danger" data-del="${x.id}" title="Delete">🗑</button></span></div>`).join('') || '<p class="hint">No saved invoices yet. Press 💾 Save to keep one here.</p>';
+  };
+  draw('');
+  d.addEventListener('input', e => { if (e.target.id === 'lq') draw(e.target.value); });
+  d.addEventListener('change', e => {
+    if (!e.target.matches('[data-imp]') || !e.target.files[0]) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const data = JSON.parse(rd.result);
+        if (!Array.isArray(data.invoices)) throw new Error();
+        const byId = new Map(allSaved().map(x => [x.id, x]));
+        data.invoices.forEach(x => byId.set(x.id, x));
+        save(LS.list, [...byId.values()].sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || '')));
+        if (data.business) { biz = { ...DEFAULT_BIZ, ...data.business }; save(LS.biz, biz); }
+        if (data.seq) save(LS.seq, { ...load(LS.seq, {}), ...data.seq });
+        d.remove(); renderEditor(); renderSheet(); toast(`Imported ${data.invoices.length} invoice(s)`);
+      } catch { toast('That file is not a Signbay backup'); }
+    };
+    rd.readAsText(e.target.files[0]);
+  });
+  d.addEventListener('click', e => {
+    if (e.target === d || e.target.closest('[data-x]')) return d.remove();
+    const del = e.target.closest('[data-del]');
+    if (del) { e.stopPropagation(); if (!confirm('Delete this saved invoice?')) return; const i = list.findIndex(x => x.id === del.dataset.del); list.splice(i, 1); save(LS.list, list); draw(d.querySelector('#lq').value); return; }
+    if (e.target.closest('[data-exp]')) {
+      const blob = new Blob([JSON.stringify({ app: 'signbay-invoice', exported: new Date().toISOString(), business: biz, seq: load(LS.seq, {}), invoices: allSaved() }, null, 2)], { type: 'application/json' });
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `signbay-invoices-${today()}.json` });
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return;
+    }
+    const row = e.target.closest('[data-id]');
+    if (row) {
+      if (dirty && !confirm('Open this invoice? Unsaved changes to the current one will be lost.')) return;
+      const { total, balance, savedAt, ...rest } = list.find(x => x.id === row.dataset.id);
+      inv = structuredClone(rest); save(LS.current, inv); dirty = false; d.remove(); renderEditor(); renderSheet(); toast(`Opened ${inv.no}`);
+    }
+  });
+  document.body.append(d);
+}
+
+document.getElementById('bSave').onclick = () => saveInvoice();
+document.getElementById('bList').onclick = openList;
+document.getElementById('bPrint').onclick = () => { saveInvoice(true); document.title = `${inv.no.replace(/\//g, '-')} ${inv.client.company || inv.client.name || ''}`.trim(); print(); document.title = 'Signbay · Invoice Maker'; };
+document.getElementById('bNew').onclick = () => {
+  if (dirty && !confirm('Start a new invoice? Unsaved changes to this one will be lost.')) return;
+  inv = blankInvoice(); persist(); dirty = false; renderEditor(); renderSheet(); toast(`New invoice ${inv.no}`);
+};
+document.getElementById('bDup').onclick = () => {
+  const copy = structuredClone(inv);
+  inv = { ...copy, id: uid(), no: nextNumber().no, date: today(), due: addDays(today(), 15), status: 'unpaid', advance: '' };
+  persist(); renderEditor(); renderSheet(); toast(`Copied to ${inv.no}`);
+};
+document.querySelector('.mobile-tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-t]'); if (!b) return;
+  document.body.dataset.tab = b.dataset.t;
+  document.querySelectorAll('.mobile-tabs button').forEach(x => x.classList.toggle('on', x === b));
+  fitSheet(); scrollTo(0, 0);
+});
+addEventListener('resize', fitSheet);
+addEventListener('beforeprint', () => { const s = document.getElementById('sheet'); s.style.transform = ''; s.style.marginBottom = ''; });
+addEventListener('afterprint', fitSheet);
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveInvoice(); } });
+
+let tt;
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  const t = Object.assign(document.createElement('div'), { className: 'toast', textContent: msg });
+  document.body.append(t); clearTimeout(tt); tt = setTimeout(() => t.remove(), 2200);
+}
+
+renderEditor(); renderSheet();
+</script>
+</body>
+</html>
