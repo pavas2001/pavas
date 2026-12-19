@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a1e24">
+<title>CDR Viewer</title>
+<style>
+:root {
+  --ink: #1a1a18; --sub: #69707a; --line: #e3e6ea; --bg: #f4f5f7; --card: #fff;
+  --orange: #f1920e; --orange-soft: #fff4e3; --dark: #1a1e24; --danger: #c62828;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); }
+button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px; background: var(--dark); color: #fff; }
+.topbar h1 { font-size: 17px; margin: 0; margin-right: auto; }
+main { max-width: 760px; margin: 0 auto; padding: 14px 14px 20px; }
+
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 8px 14px; cursor: pointer; white-space: nowrap; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+.btn.dark { background: #2b313a; border-color: #3a414c; color: #fff; }
+.btn.sm { padding: 4px 10px; font-size: 13px; }
+.btn.block { width: 100%; padding: 11px 14px; }
+.btn:disabled { opacity: .45; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+.card h2 { font-size: 15px; margin: 2px 0 10px; display: flex; align-items: center; gap: 8px; }
+.card h2 .r { margin-left: auto; font-weight: 600; font-size: 13px; color: var(--sub); }
+
+/* Empty state */
+.empty { text-align: center; padding: 28px 18px 22px; }
+.empty .doc { width: 86px; height: 86px; margin: 4px auto 10px; border-radius: 22px; background: var(--orange-soft); display: flex; align-items: center; justify-content: center; }
+.empty h2 { display: block; font-size: 20px; margin: 6px 0 6px; }
+.empty p { color: var(--sub); margin: 4px auto 14px; max-width: 420px; }
+.tips { text-align: left; margin: 16px 0 0; padding: 12px 14px 12px 32px; background: var(--bg); border-radius: 10px; color: var(--sub); font-size: 13.5px; }
+.tips li + li { margin-top: 4px; }
+
+/* File header */
+.filehead { display: flex; align-items: center; gap: 12px; }
+.filehead .ic { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 11px; background: var(--orange-soft); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 11px; color: #a35f00; letter-spacing: .02em; }
+.filehead .t { flex: 1; }
+.filehead .nm { font-weight: 700; overflow-wrap: anywhere; }
+.filehead .kd { color: var(--sub); font-size: 13px; }
+
+/* Drawing view */
+.view-wrap { background: #2a2f37; border-radius: 14px; padding: 10px; margin-bottom: 12px; }
+.view { background: repeating-conic-gradient(#3a404a 0 25%, #333943 0 50%) 0 0 / 18px 18px; border-radius: 8px; overflow: auto; max-height: 70vh; min-height: 200px; display: grid; place-items: center; -webkit-overflow-scrolling: touch; }
+.view.white { background: #fff; }
+.view img { display: block; max-width: none; image-rendering: auto; box-shadow: 0 2px 10px rgba(0,0,0,.35); background: #fff; }
+.view .msg { color: #c9ced6; padding: 30px 18px; text-align: center; }
+.viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; color: #c9ced6; font-size: 13px; }
+.viewbar .sp { margin-right: auto; }
+.viewbar .btn { background: #3a414c; border-color: #4a525e; color: #fff; }
+.viewbar .btn.on { background: var(--orange); border-color: var(--orange); }
+.pages { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scroll-snap-type: x mandatory; }
+.pages button { flex: 0 0 auto; scroll-snap-align: start; border: 2px solid transparent; background: #3a414c; color: #fff; border-radius: 8px; padding: 4px; cursor: pointer; text-align: center; font-size: 12px; }
+.pages button.on { border-color: var(--orange); }
+.pages img { display: block; height: 54px; margin: 0 auto 3px; background: #fff; }
+
+.note { background: var(--orange-soft); border-radius: 10px; padding: 9px 12px; font-size: 13.5px; color: #6b4a12; margin-bottom: 12px; }
+.note.warn { background: #fdecea; color: #8a1c14; }
+
+.actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.actions .btn { padding: 11px 10px; white-space: normal; text-align: center; line-height: 1.2; }
+.actions .wide { grid-column: 1 / -1; }
+
+dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 5px 14px; margin: 0; font-size: 14px; }
+dt { color: var(--sub); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.fonts { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.fonts span { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 3px 9px; font-size: 13.5px; }
+.small { font-size: 13px; color: var(--sub); }
+
+/* Call log table */
+.tw { overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+th { position: sticky; top: 0; background: var(--bg); }
+td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.search { width: 100%; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; background: #fbfcfd; font-size: 16px; margin-bottom: 8px; }
+
+/* Modal and toast (same as the Letter Calculator) */
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 50; display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+.modal { background: #fff; border-radius: 16px; padding: 16px; width: min(480px, 100%); margin-bottom: env(safe-area-inset-bottom, 0px); }
+.modal h3 { margin: 0 0 6px; font-size: 17px; }
+.modal .opt { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 10px 12px; margin: 6px 0; cursor: pointer; }
+.modal .opt b { display: block; }
+.modal .opt span { color: var(--sub); font-size: 13px; }
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; background: #1a1e24; color: #fff; border-left: 4px solid var(--orange); border-radius: 8px; padding: 10px 14px; max-width: calc(100vw - 32px); font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+.toast a { color: #ffc46b; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <h1>CDR Viewer</h1>
+  <label class="btn primary sm" for="fileIn" id="openTop" hidden>Open file</label>
+</header>
+<input type="file" id="fileIn" hidden>
+
+<main>
+  <!-- Nothing open yet -->
+  <section class="card empty" id="empty">
+    <div class="doc" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="52" height="52"><path d="M14 6h26l12 12v40H14z" fill="#fff" stroke="#f1920e" stroke-width="3" stroke-linejoin="round"/><path d="M40 6v12h12" fill="none" stroke="#f1920e" stroke-width="3" stroke-linejoin="round"/><text x="33" y="46" text-anchor="middle" font-size="13" font-weight="800" fill="#1a1e24" font-family="system-ui,sans-serif">CDR</text></svg>
+    </div>
+    <h2>Open a CorelDRAW file</h2>
+    <p>See the pages, the CorelDRAW version and the fonts in a .cdr file, without CorelDRAW. Put the drawing into a quotation as a mockup.</p>
+    <label class="btn primary block" for="fileIn">Choose .cdr file</label>
+    <ul class="tips">
+      <li>From WhatsApp: open the chat's file, tap <b>⋮ › Save</b> (or Share › Files), then choose it here.</li>
+      <li>Works offline. The file stays on this phone.</li>
+      <li>Also opens .cdr files that are really PDF, SVG or images, and phone call logs (.cdr).</li>
+    </ul>
+  </section>
+
+  <!-- A file is open -->
+  <section id="opened" hidden>
+    <div class="card filehead">
+      <div class="ic" id="fIcon">CDR</div>
+      <div class="t"><div class="nm" id="fName"></div><div class="kd" id="fKind"></div></div>
+      <label class="btn sm" for="fileIn">Change</label>
+    </div>
+
+    <div id="drawing" hidden>
+      <div class="view-wrap">
+        <div class="view" id="view"></div>
+        <div class="pages" id="pages" hidden></div>
+        <div class="viewbar">
+          <span class="sp" id="vInfo"></span>
+          <button class="btn sm" data-z="fit" title="Fit the width">Fit</button>
+          <button class="btn sm" data-z="2">2×</button>
+          <button class="btn sm" data-z="4">4×</button>
+          <button class="btn sm" id="bgBtn" title="Background">⬜</button>
+        </div>
+      </div>
+      <div class="note" id="previewNote" hidden></div>
+      <div class="card">
+        <h2>Use this drawing</h2>
+        <div class="actions">
+          <button class="btn primary wide" id="btnQuote">Add to quotation as mockup</button>
+          <button class="btn" id="btnPng">Save image (PNG)</button>
+          <button class="btn" id="btnCopy">Copy details</button>
+          <button class="btn wide" id="btnRename" hidden></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="note warn" id="problem" hidden></div>
+
+    <div class="card" id="callsCard" hidden>
+      <h2>Calls <span class="r" id="callsCount"></span></h2>
+      <input class="search" id="callsSearch" type="search" placeholder="Search number, date, status…">
+      <div class="tw"><table id="callsTable"></table></div>
+      <p class="small" id="callsMore"></p>
+      <div class="actions"><button class="btn primary wide" id="btnCsv">Save as Excel / CSV</button></div>
+    </div>
+
+    <div class="card" id="fontsCard" hidden>
+      <h2>Fonts used <span class="r" id="fontsEmb"></span></h2>
+      <div class="fonts" id="fonts"></div>
+      <p class="small" style="margin:0">Install these fonts on the computer that cuts or prints this job, or ask the designer to convert text to curves.</p>
+    </div>
+
+    <div class="card">
+      <h2>File details</h2>
+      <dl id="details"></dl>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const latin1 = (u8, a, b) => { let s = ''; for (let i = a; i < b && i < u8.length; i++) s += String.fromCharCode(u8[i]); return s; };
+const utf8 = (u8) => new TextDecoder().decode(u8);
+const fmtBytes = (n) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} bytes`;
+const fmtDate = (s) => { const d = new Date(s); return s && !isNaN(d) ? d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : s || ''; };
+const PRODUCTS = { 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: '11', 12: '12', 13: 'X3', 14: 'X4', 15: 'X5', 16: 'X6', 17: 'X7', 18: 'X8', 19: '2017', 20: '2018', 21: '2019', 22: '2020', 23: '2021', 24: '2022', 25: '2023', 26: '2024', 27: '2025' };
+const product = (v) => PRODUCTS[v] ? `CorelDRAW ${PRODUCTS[v]}` : v ? `CorelDRAW (version ${v})` : 'CorelDRAW';
+const baseName = (n) => n.replace(/\.[^.]+$/, '') || 'drawing';
+
+function toast(html, ms = 4000) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = html;
+  document.body.append(t);
+  setTimeout(() => t.remove(), ms);
+}
+
+function download(blob, name) {
+  // Inside the app, signbay-native.js turns this into "saved to Documents/SIGNBAY" + the share sheet.
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+/* ================= Reading the file ================= */
+
+// ZIP container (CorelDRAW X4 and later)
+function readZip(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let e = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('the file is damaged (incomplete ZIP container)');
+  const entries = new Map();
+  let p = dv.getUint32(e + 16, true);
+  for (let n = dv.getUint16(e + 10, true); n > 0; n--) {
+    if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error('the file is damaged (bad ZIP directory)');
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = utf8(u8.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/');
+    entries.set(name, async () => {
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      const data = u8.subarray(start, start + csize);
+      if (method === 0) return data;
+      if (method !== 8) throw new Error(`unsupported compression in ${name}`);
+      if (typeof DecompressionStream === 'undefined') throw new Error('this phone\'s web view is too old to unpack the file; update "Android System WebView" from the Play Store');
+      const out = new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')));
+      return new Uint8Array(await out.arrayBuffer());
+    });
+    p += 46 + nl + xl + cl;
+  }
+  return entries;
+}
+
+// RIFF (CorelDRAW 3 to X3, and the main stream inside newer files)
+const isCdrRiff = (u8) => u8.length >= 12 && latin1(u8, 0, 4) === 'RIFF' && /^(CDR|cdr|CDT|cdt)$/.test(latin1(u8, 8, 11));
+function readRiff(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const ch = latin1(u8, 11, 12).toUpperCase();
+  let version = 0, preview = null, p = 12;
+  const end = Math.min(u8.length, 8 + dv.getUint32(4, true));
+  while (p + 8 <= end) {
+    const id = latin1(u8, p, p + 4), size = dv.getUint32(p + 4, true), d = p + 8;
+    if (id === 'vrsn' && !version && d + 2 <= end) {
+      const v = size < 8 ? dv.getUint16(d, true) : dv.getUint16(d + 8, true);
+      if (v >= 300 && v < 10000) version = Math.floor(v / 100);
+    }
+    if (id === 'DISP' && !preview) preview = dispToBmp(u8.subarray(d, Math.min(end, d + size)));
+    if (id === 'LIST') break;
+    p = d + size + (size & 1);
+  }
+  if (!version) version = ch >= '3' && ch <= '9' ? +ch : ch >= 'A' && ch <= 'Z' ? ch.charCodeAt(0) - 55 : 0;
+  return { version, template: latin1(u8, 8, 11).toUpperCase() === 'CDT', preview };
+}
+// Old files keep a small Windows bitmap preview in the DISP chunk
+function dispToBmp(d) {
+  for (const s of [0, 4, 2, 8]) {
+    if (d.length < s + 40) continue;
+    const dv = new DataView(d.buffer, d.byteOffset + s, d.length - s);
+    const hs = dv.getUint32(0, true), w = dv.getInt32(4, true), h = Math.abs(dv.getInt32(8, true)), bpp = dv.getUint16(14, true);
+    if (![40, 108, 124].includes(hs) || w <= 0 || h <= 0 || w > 10000 || h > 10000 || ![1, 4, 8, 16, 24, 32].includes(bpp)) continue;
+    let colors = dv.getUint32(32, true);
+    if (!colors && bpp <= 8) colors = 1 << bpp;
+    const head = new Uint8Array(14), hv = new DataView(head.buffer);
+    head[0] = 66; head[1] = 77;
+    hv.setUint32(2, 14 + d.length - s, true);
+    hv.setUint32(10, 14 + hs + colors * 4, true);
+    const out = new Uint8Array(14 + d.length - s);
+    out.set(head, 0); out.set(d.subarray(s), 14);
+    return { name: 'Preview', kind: 'thumbnail', page: 0, mime: 'image/bmp', data: out };
+  }
+  return null;
+}
+
+const decXml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+function xtag(xml, tag) {
+  const m = xml.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`));
+  if (!m) return [];
+  const li = [...m[1].matchAll(/<rdf:li[^>]*>([\s\S]*?)<\/rdf:li>/g)].map((x) => decXml(x[1].trim())).filter(Boolean);
+  return li.length ? li : /</.test(m[1]) ? [] : [decXml(m[1].trim())].filter(Boolean);
+}
+const attr = (tag, n) => decXml((tag.match(new RegExp(`\\s${n}="([^"]*)"`)) || [])[1] || '');
+const imgMime = (n) => ({ png: 'image/png', bmp: 'image/bmp', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif' })[n.split('.').pop().toLowerCase()] || '';
+
+// Call Detail Records: phone-system call logs that also use .cdr
+const ASTERISK = ['accountcode', 'src', 'dst', 'dcontext', 'clid', 'channel', 'dstchannel', 'lastapp', 'lastdata', 'start', 'answer', 'end', 'duration', 'billsec', 'disposition', 'amaflags', 'uniqueid', 'userfield'];
+function splitLine(line, d) {
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) { if ((c === '"' || c === '\\') && line[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
+    else if (c === '"' && cur === '') q = true;
+    else if (c === d) { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+function parseCalls(text) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
+  if (!lines.length) return null;
+  let best = null, score = 0;
+  for (const d of [',', ';', '\t', '|']) {
+    const counts = lines.slice(0, 50).map((l) => splitLine(l, d).length), c0 = counts[0];
+    const same = counts.filter((c) => c === c0).length;
+    if (c0 >= 3 && same >= counts.length * 0.6 && same * c0 > score) { best = d; score = same * c0; }
+  }
+  if (!best) return null;
+  let rows = lines.map((l) => splitLine(l, best).map((v) => v.trim()));
+  const width = Math.max(...rows.map((r) => r.length)), first = rows[0];
+  let columns, format = '';
+  if (first.every((v) => v && !/^[\d\s:.+\-/]+$/.test(v)) && first.some((v) => /\b(date|time|start|duration|src|dst|caller|called|from|to|number|status|disposition|id)\b/i.test(v.replace(/[_-]/g, ' ')))) { columns = first; rows = rows.slice(1); }
+  else if (width === ASTERISK.length) { columns = ASTERISK; format = 'Asterisk'; }
+  else columns = Array.from({ length: width }, (_, i) => `Column ${i + 1}`);
+  return { columns, rows: rows.map((r) => columns.map((_, i) => r[i] ?? '')), format };
+}
+
+async function identify(u8, fileName) {
+  const info = { fileName, size: u8.length, kind: 'unknown', label: 'Unrecognised file', version: 0, metadata: {}, previews: [], pageCount: null, problem: '' };
+  if (u8.length < 8) { info.problem = 'The file is empty or cut short. Ask for it to be sent again.'; return info; }
+  const head = latin1(u8, 0, 4);
+  if (head === 'PK\x03\x04') {
+    try {
+      const z = readZip(u8);
+      const main = ['content/root.dat', 'content/riffData.cdr'].find((n) => z.has(n));
+      if (!main) { info.label = 'ZIP archive'; info.problem = 'This is a ZIP file with no CorelDRAW drawing inside.'; return info; }
+      info.kind = 'cdr';
+      info.container = 'X4 or later';
+      const r = await z.get(main)();
+      if (isCdrRiff(r)) { const h = readRiff(r); info.version = h.version; info.template = h.template; }
+      const meta = z.has('META-INF/metadata.xml') ? utf8(await z.get('META-INF/metadata.xml')()) : '';
+      if (meta) {
+        const one = (t) => xtag(meta, t).join(', ');
+        info.metadata = {
+          title: one('dc:title'), author: one('dc:creator'), lastAuthor: one('crl:LastAuthor'),
+          created: one('xmp:CreateDate'), modified: one('xmp:ModifyDate'), savedWith: one('cdr:ProductName'),
+          build: one('cdr:BuildNumber'), fonts: xtag(meta, 'cdrinfo:FontsUsed'), fontsEmbedded: one('cdrinfo:FontsEmbedded'),
+        };
+        if (!info.version) info.version = Math.floor((+one('cdr:AppVersion') || 0) / 100);
+      }
+      if (!info.version && main === 'content/riffData.cdr') info.version = 14;
+      const cont = z.has('META-INF/container.xml') ? utf8(await z.get('META-INF/container.xml')()) : '';
+      const seen = new Set();
+      for (const m of cont.matchAll(/<rootfile\b[^>]*>/g)) {
+        const kind = attr(m[0], 'crl:file-kind'), path = attr(m[0], 'full-path');
+        if ((kind !== 'thumbnail' && kind !== 'page') || !z.has(path) || !imgMime(path)) continue;
+        const idx = +attr(m[0], 'crl:index') || 0, cap = (attr(m[0], 'crl:caption').match(/^:\[([^\]]*)\]/) || [])[1];
+        info.previews.push({ name: kind === 'thumbnail' ? 'Whole drawing' : cap || `Page ${idx}`, kind, page: idx, mime: imgMime(path), data: await z.get(path)() });
+        seen.add(path);
+        if (kind === 'page') info.pageCount = Math.max(info.pageCount || 0, idx || 1);
+      }
+      for (const [n, read] of z) {
+        if (seen.has(n) || !imgMime(n) || !/^(previews|metadata\/thumbnails)\//i.test(n)) continue;
+        const thumb = /thumb/i.test(n);
+        info.previews.push({ name: thumb ? 'Whole drawing' : n.split('/').pop(), kind: thumb ? 'thumbnail' : 'page', page: 0, mime: imgMime(n), data: await read() });
+      }
+      if (!info.pageCount && z.has('content/dataFileList.dat')) {
+        const pages = utf8(await z.get('content/dataFileList.dat')()).split(/\r?\n/).filter((l) => /^page\d+\.dat$/i.test(l.trim())).length;
+        if (pages) info.pageCount = pages;
+      }
+    } catch (err) {
+      info.kind = 'unknown';
+      info.label = 'Damaged file';
+      info.problem = `Could not read this file: ${err.message}. Ask for it to be sent again.`;
+      return info;
+    }
+  } else if (isCdrRiff(u8)) {
+    info.kind = 'cdr';
+    info.container = 'X3 or earlier';
+    const h = readRiff(u8);
+    info.version = h.version;
+    info.template = h.template;
+    if (h.preview) info.previews.push(h.preview);
+  } else {
+    const start = latin1(u8, 0, 8);
+    const text = utf8(u8.subarray(0, 4096)).replace(/^﻿/, '').trimStart();
+    if (/^(<\?xml|<svg|<!DOCTYPE svg|<!--)/.test(text) && /<svg[\s>]/i.test(text)) Object.assign(info, { kind: 'svg', label: 'SVG drawing (saved with a .cdr name)', ext: 'svg', mime: 'image/svg+xml' });
+    else if (start.startsWith('%PDF-')) Object.assign(info, { kind: 'pdf', label: 'PDF file (saved with a .cdr name)', ext: 'pdf', mime: 'application/pdf' });
+    else if (start.startsWith('\x89PNG')) Object.assign(info, { kind: 'image', label: 'PNG image (saved with a .cdr name)', ext: 'png', mime: 'image/png' });
+    else if (start.startsWith('\xff\xd8\xff')) Object.assign(info, { kind: 'image', label: 'JPEG image (saved with a .cdr name)', ext: 'jpg', mime: 'image/jpeg' });
+    else if (start.startsWith('GIF8')) Object.assign(info, { kind: 'image', label: 'GIF image (saved with a .cdr name)', ext: 'gif', mime: 'image/gif' });
+    else if (start.startsWith('%!PS')) Object.assign(info, { kind: 'eps', label: 'EPS file (saved with a .cdr name)', ext: 'eps', mime: 'application/postscript' });
+    else if (start.startsWith('RIFF') && latin1(u8, 8, 11) === 'CMX') Object.assign(info, { kind: 'cmx', label: 'Corel CMX exchange file' });
+    else if (!u8.subarray(0, 65536).includes(0) && (info.calls = parseCalls(utf8(u8)))) Object.assign(info, { kind: 'calls', label: 'Phone call log (Call Detail Records)' });
+    else info.problem = 'This is not a CorelDRAW drawing. It may be damaged, or a different kind of file with a .cdr name.';
+  }
+  if (info.kind === 'cdr') {
+    info.label = `${product(info.version)} ${info.template ? 'template' : 'drawing'}`;
+    if (!info.previews.length) info.problem = 'This drawing has no preview saved inside it (the designer may have turned previews off when saving). Open it in CorelDRAW, or ask for a PDF.';
+  }
+  if (info.kind === 'cmx' || info.kind === 'eps') info.problem = 'This kind of file can\'t be shown on the phone. Open it in CorelDRAW, or ask for a PDF.';
+  return info;
+}
+
+/* ================= Showing it ================= */
+const S = { info: null, u8: null, pages: [], page: 0, zoom: 'fit', white: false, urls: [] };
+
+function imageSize(url) {
+  return new Promise((ok) => {
+    const img = new Image();
+    img.onload = () => ok({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = () => ok({ w: 0, h: 0 });
+    img.src = url;
+  });
+}
+
+async function openFile(file) {
+  if (!file) return;
+  toast('Opening…', 1500);
+  let u8;
+  try { u8 = new Uint8Array(await file.arrayBuffer()); }
+  catch (e) { return toast('Could not read the file: ' + esc(e.message || e)); }
+  S.urls.forEach((u) => URL.revokeObjectURL(u));
+  S.urls = [];
+  const info = await identify(u8, file.name || 'drawing.cdr');
+  S.info = info; S.u8 = u8; S.page = 0; S.zoom = 'fit';
+  const url = (blob) => { const u = URL.createObjectURL(blob); S.urls.push(u); return u; };
+
+  // The pictures we can show: each page preview, else the whole-drawing preview, else the file itself.
+  if (info.kind === 'cdr') {
+    const pages = info.previews.filter((p) => p.kind === 'page').sort((a, b) => a.page - b.page);
+    const thumb = info.previews.find((p) => p.kind === 'thumbnail');
+    // The whole-drawing preview is cropped to the artwork, so it is usually the clearest: show it first.
+    S.pages = [thumb, ...pages].filter(Boolean).map((p) => ({ name: p.name, url: url(new Blob([p.data], { type: p.mime })) }));
+  } else if (info.kind === 'svg' || info.kind === 'image') {
+    S.pages = [{ name: 'Drawing', url: url(new Blob([u8], { type: info.mime })), vector: info.kind === 'svg' }];
+  } else S.pages = [];
+  for (const p of S.pages) Object.assign(p, await imageSize(p.url));
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
+  render();
+}
+
+function render() {
+  const i = S.info;
+  $('#empty').hidden = true;
+  $('#opened').hidden = false;
+  $('#openTop').hidden = false;
+  $('#fName').textContent = i.fileName;
+  $('#fKind').textContent = `${i.label} · ${fmtBytes(i.size)}`;
+  $('#fIcon').textContent = i.kind === 'calls' ? 'CALLS' : i.kind === 'cdr' ? 'CDR' : (i.ext || '?').toUpperCase();
+
+  $('#problem').hidden = !i.problem && i.kind !== 'pdf';
+  $('#problem').textContent = i.kind === 'pdf' ? 'This file is a PDF that was given a .cdr name. Tap "Save as PDF" below to open it in your PDF app or send it on.' : i.problem;
+
+  // drawing
+  const hasPic = S.pages.length > 0;
+  $('#drawing').hidden = !hasPic && i.kind !== 'pdf';
+  $('#btnQuote').hidden = $('#btnPng').hidden = !hasPic;
+  $('#btnCopy').hidden = i.kind === 'pdf';
+  $('#btnRename').hidden = !i.ext;
+  $('#btnRename').textContent = i.ext ? `Save as ${i.ext.toUpperCase()} (correct file type)` : '';
+  $('#btnRename').classList.toggle('primary', i.kind === 'pdf');
+  $('.view-wrap').hidden = !hasPic;
+  if (hasPic) {
+    const pg = $('#pages');
+    pg.hidden = S.pages.length < 2;
+    pg.innerHTML = S.pages.map((p, n) => `<button data-p="${n}" class="${n === S.page ? 'on' : ''}"><img src="${p.url}" alt="">${esc(p.name)}</button>`).join('');
+    showPage();
+  }
+  const small = i.kind === 'cdr' && hasPic;
+  $('#previewNote').hidden = !small;
+  if (small) {
+    const w = Math.max(...S.pages.map((p) => p.w || 0));
+    $('#previewNote').innerHTML = `This is the preview CorelDRAW saved inside the file (${w} px wide), so small text can look soft. For full detail and exact colours, open the file in CorelDRAW, or in CDR Studio on a computer.${i.pageCount > 1 ? ` The drawing has <b>${i.pageCount} pages</b>.` : ''}`;
+  }
+
+  // calls
+  $('#callsCard').hidden = i.kind !== 'calls';
+  if (i.kind === 'calls') { $('#callsSearch').value = ''; drawCalls(); }
+
+  // fonts
+  const m = i.metadata || {};
+  $('#fontsCard').hidden = !(m.fonts && m.fonts.length);
+  if (m.fonts && m.fonts.length) {
+    $('#fonts').innerHTML = m.fonts.map((f) => `<span>${esc(f)}</span>`).join('');
+    $('#fontsEmb').textContent = m.fontsEmbedded === 'true' ? 'Embedded in file' : m.fontsEmbedded === 'false' ? 'Not embedded' : '';
+  }
+
+  // details
+  const rows = [
+    ['Type', i.label],
+    i.kind === 'cdr' && ['File format', i.container],
+    ['Pages', i.pageCount],
+    ['Title', m.title], ['Designer', m.author], ['Last saved by', m.lastAuthor !== m.author ? m.lastAuthor : ''],
+    ['Saved with', m.savedWith && m.build ? `${m.savedWith} (build ${m.build})` : m.savedWith],
+    ['Created', fmtDate(m.created)], ['Last changed', fmtDate(m.modified)],
+    i.calls && ['Calls', i.calls.rows.length.toLocaleString('en-IN')], i.calls?.format && ['Layout', i.calls.format],
+    ['File size', fmtBytes(i.size)],
+  ].filter((r) => r && r[1] !== '' && r[1] != null);
+  $('#details').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  scrollTo({ top: 0 });
+}
+
+function showPage() {
+  const p = S.pages[S.page];
+  const view = $('#view');
+  view.classList.toggle('white', S.white);
+  const img = new Image();
+  img.alt = p.name;
+  img.src = p.url;
+  const avail = Math.max(120, view.clientWidth - 20);
+  const nat = p.w || avail;
+  const fitW = p.vector ? avail : Math.min(avail, Math.max(nat, avail * 0.9));
+  const w = S.zoom === 'fit' ? fitW : fitW * Number(S.zoom);
+  img.style.width = `${Math.round(w)}px`;
+  if (p.w && p.h) img.style.height = `${Math.round(w * p.h / p.w)}px`;
+  img.style.margin = '10px';
+  view.replaceChildren(img);
+  document.querySelectorAll('#pages button').forEach((b) => b.classList.toggle('on', +b.dataset.p === S.page));
+  document.querySelectorAll('.viewbar [data-z]').forEach((b) => b.classList.toggle('on', b.dataset.z === String(S.zoom)));
+  $('#vInfo').textContent = `${S.pages.length > 1 ? `${p.name} · ` : ''}${p.vector ? 'Vector' : p.w ? `${p.w} × ${p.h} px` : ''}`;
+}
+
+$('#pages').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) { S.page = +b.dataset.p; showPage(); } });
+document.querySelectorAll('.viewbar [data-z]').forEach((b) => { b.onclick = () => { S.zoom = b.dataset.z; showPage(); }; });
+$('#bgBtn').onclick = () => { S.white = !S.white; showPage(); };
+addEventListener('resize', () => S.pages.length && !$('#drawing').hidden && showPage());
+
+/* ---- calls table */
+function drawCalls() {
+  const c = S.info.calls, q = $('#callsSearch').value.trim().toLowerCase();
+  const rows = q ? c.rows.filter((r) => r.some((v) => v.toLowerCase().includes(q))) : c.rows;
+  const shown = rows.slice(0, 300);
+  $('#callsCount').textContent = `${c.rows.length.toLocaleString('en-IN')} total`;
+  $('#callsTable').innerHTML = `<thead><tr>${c.columns.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${shown.map((r) => `<tr>${r.map((v) => `<td${/^-?\d+(\.\d+)?$/.test(v) ? ' class="n"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('#callsMore').textContent = !rows.length ? 'No calls match.' : rows.length > shown.length ? `Showing the first 300 of ${rows.length.toLocaleString('en-IN')}. Save as Excel / CSV to see them all.` : '';
+}
+$('#callsSearch').oninput = drawCalls;
+$('#btnCsv').onclick = () => {
+  const c = S.info.calls;
+  const cell = (v) => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const csv = '﻿' + [c.columns, ...c.rows].map((r) => r.map((v) => cell(String(v))).join(',')).join('\r\n') + '\r\n';
+  download(new Blob([csv], { type: 'text/csv' }), `${baseName(S.info.fileName)}.csv`);
+};
+
+/* ---- actions */
+// Current picture as a PNG (vectors are drawn at up to 2400 px wide, like the Quotation Maker keeps them)
+function pagePng(maxW = 2400) {
+  const p = S.pages[S.page];
+  return new Promise((ok, bad) => {
+    const img = new Image();
+    img.onload = () => {
+      let w = img.naturalWidth || p.w || 1200, h = img.naturalHeight || p.h || 800;
+      const k = p.vector ? Math.min(maxW / w, 8) : Math.min(1, maxW / w);
+      w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const g = cv.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+      g.drawImage(img, 0, 0, w, h);
+      cv.toBlob((b) => b ? ok({ blob: b, w, h }) : bad(new Error('the picture is too large')), 'image/png');
+    };
+    img.onerror = () => bad(new Error('the picture could not be drawn'));
+    img.src = p.url;
+  });
+}
+
+$('#btnPng').onclick = async () => {
+  try {
+    const { blob } = await pagePng();
+    const p = S.pages[S.page];
+    download(blob, `${baseName(S.info.fileName)}${S.pages.length > 1 ? '-' + p.name.replace(/[^\w-]+/g, '-').toLowerCase() : ''}.png`);
+  } catch (e) { toast('Could not save the image: ' + esc(e.message || e)); }
+};
+
+$('#btnRename').onclick = () => download(new Blob([S.u8], { type: S.info.mime }), `${baseName(S.info.fileName)}.${S.info.ext}`);
+
+$('#btnCopy').onclick = async () => {
+  const i = S.info, m = i.metadata || {};
+  const lines = [`📄 ${i.fileName}`, i.label, i.pageCount ? `Pages: ${i.pageCount}` : '', m.author ? `Designer: ${m.author}` : '', m.modified ? `Last changed: ${fmtDate(m.modified)}` : '',
+    m.fonts?.length ? `Fonts: ${m.fonts.join(', ')}${m.fontsEmbedded === 'true' ? ' (embedded)' : ''}` : '', `Size: ${fmtBytes(i.size)}`].filter(Boolean);
+  const text = lines.join('\n');
+  try { await navigator.clipboard.writeText(text); toast('Details copied. Paste them in WhatsApp.'); }
+  catch { prompt('Copy this text:', text); }
+};
+
+/* ---- add to the Quotation Maker (same phone, same app storage) */
+function openQuoteDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('signbay-quotation', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('quotes', { keyPath: 'id' }); r.result.createObjectStore('meta', { keyPath: 'key' }); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+const req = (db, store, mode, fn) => new Promise((res, rej) => { const t = db.transaction(store, mode); const q = fn(t.objectStore(store)); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); });
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const num = (v) => Number(v) || 0;
+async function nextQuoteNo(db, quotes) {
+  const m = await req(db, 'meta', 'readonly', (s) => s.get('numbering'));
+  const N = { prefix: '', next: 0, ...(m && m.value) };
+  const nums = quotes.map((q) => String(q.quoteNo)).filter((s) => !N.prefix || s.startsWith(N.prefix))
+    .map((s) => parseInt(s.slice((N.prefix || '').length).replace(/\D/g, ''), 10)).filter(Number.isFinite);
+  const n = nums.length ? Math.max(num(N.next), Math.max(...nums) + 1) : (num(N.next) || 700611);
+  N.next = n + 1;
+  await req(db, 'meta', 'readwrite', (s) => s.put({ key: 'numbering', value: N }));
+  return (N.prefix || '') + n;
+}
+const blobToDataUrl = (b) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => bad(r.error); r.readAsDataURL(b); });
+
+async function addToQuote(target) {
+  const png = await pagePng();
+  const image = { src: await blobToDataUrl(png.blob), w: png.w, h: png.h, size: 100, caption: '' };
+  const db = await openQuoteDB();
+  const quotes = await req(db, 'quotes', 'readonly', (s) => s.getAll());
+  let q = target && quotes.find((x) => x.id === target);
+  if (q) {
+    q.images = q.images || [];
+    q.images.push(image);
+  } else {
+    const t = await req(db, 'meta', 'readonly', (s) => s.get('template'));
+    q = { ...(t && t.value ? JSON.parse(JSON.stringify(t.value)) : {}), id: uid(), quoteNo: await nextQuoteNo(db, quotes), date: today(), client: '',
+      items: [{ name: '', note: '', sub: '', qty: 1, unit: 'Set', rate: 0, amount: '' }], projects: [], images: [image], discount: 0, gstMode: 'excluded', gstRate: 18, created: Date.now() };
+  }
+  if (q.show) q.show.mockup = true;
+  q.updated = Date.now();
+  await req(db, 'quotes', 'readwrite', (s) => s.put(q));
+  await req(db, 'meta', 'readwrite', (s) => s.put({ key: 'last', id: q.id }));
+  db.close();
+  return { q, png };
+}
+
+$('#btnQuote').onclick = async () => {
+  let quotes = [], last = null;
+  try {
+    const db = await openQuoteDB();
+    quotes = (await req(db, 'quotes', 'readonly', (s) => s.getAll())).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    last = (await req(db, 'meta', 'readonly', (s) => s.get('last')))?.id;
+    db.close();
+  } catch (e) { return toast('Could not open the quotations: ' + esc(e.message || e)); }
+  const recent = [...quotes.filter((q) => q.id === last), ...quotes.filter((q) => q.id !== last)].slice(0, 4);
+  const p = S.pages[S.page];
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><h3>Add to quotation</h3><p class="small" style="margin:0 0 6px">“${esc(p.name)}” goes on the quotation's Mockup page.</p>
+    <button class="opt" data-q="new"><b>＋ New quotation</b><span>Gets the next quotation number</span></button>
+    ${recent.map((q) => `<button class="opt" data-q="${esc(q.id)}"><b>No. ${esc(q.quoteNo)} · ${esc(q.client || 'No client yet')}</b><span>${(q.images || []).length} mockup image${(q.images || []).length === 1 ? '' : 's'} now</span></button>`).join('')}
+    <button class="btn" data-q="cancel" style="width:100%;margin-top:4px">Cancel</button></div>`;
+  bg.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-q]');
+    if (ev.target === bg || b?.dataset.q === 'cancel') return bg.remove();
+    if (!b) return;
+    bg.remove();
+    try {
+      const { q, png } = await addToQuote(b.dataset.q === 'new' ? null : b.dataset.q);
+      const soft = !p.vector && png.w < 800 ? ' The preview is small, so it may look soft in the PDF.' : '';
+      toast(`Added to quotation ${esc(q.quoteNo)}.${soft} <a href="quotation.html">Open Quotation Maker ›</a>`, 9000);
+    } catch (e) { toast('Could not add it: ' + esc(e.message || e)); }
+  });
+  document.body.append(bg);
+};
+
+/* ---- opening */
+$('#fileIn').onchange = () => { const f = $('#fileIn').files[0]; $('#fileIn').value = ''; openFile(f); };
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f) openFile(f); });
+window.SignbayCdr = { openFile, identify };
+}
+</script>
+</body>
+</html>

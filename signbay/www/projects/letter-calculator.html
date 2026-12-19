@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a1e24">
+<script src="../signbay-native.js"></script>
+<title>Letter Calculator</title>
+<style>
+:root {
+  --ink: #1a1a18; --sub: #69707a; --line: #e3e6ea; --bg: #f4f5f7; --card: #fff;
+  --orange: #f1920e; --orange-soft: #fff4e3; --dark: #1a1e24; --danger: #c62828;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+button, input, select { font: inherit; color: inherit; }
+
+.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px; background: var(--dark); color: #fff; }
+.topbar h1 { font-size: 17px; margin: 0; margin-right: auto; }
+main { max-width: 760px; margin: 0 auto; padding: 14px 14px 20px; }
+
+/* Sign preview */
+.board-wrap { background: #2a2f37; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+.board { position: relative; background: linear-gradient(#22262d, #171a1f); border: 2px solid #3b414b; border-radius: 6px; padding: 14px 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 110px; justify-content: center; overflow: hidden; }
+.board .ln { font-family: 'Barlow', 'Arial Black', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,.45), 0 0 2px #fff; white-space: nowrap; line-height: 1.05; letter-spacing: .02em; text-align: center; }
+.board .ln.lit-off { text-shadow: 0 2px 0 #000; color: #e9e9e9; }
+.board .ln.gold { color: #e8c271; text-shadow: 0 1px 0 #6b5216; }
+.board .ln.steel { color: #d7dbe0; text-shadow: 0 1px 0 #4c525a; }
+.board .empty { color: #8a919b; font-size: 14px; }
+.dims { display: flex; justify-content: space-between; color: #c9ced6; font-size: 12.5px; margin-top: 8px; gap: 8px; flex-wrap: wrap; }
+.dims b { color: #fff; }
+
+/* Cards */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+.card h2 { font-size: 15px; margin: 2px 0 10px; display: flex; align-items: center; gap: 8px; }
+.card h2 .r { margin-left: auto; font-weight: 700; }
+.line-card { border-left: 4px solid var(--orange); }
+.line-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.line-head .n { background: var(--orange); color: #fff; font-weight: 700; font-size: 12px; border-radius: 5px; padding: 1px 7px; }
+.line-head .amt { margin-left: auto; font-weight: 700; font-size: 16px; }
+.f { display: block; margin: 6px 0; }
+.f > span { display: block; font-size: 12px; color: var(--sub); margin-bottom: 3px; }
+.f input, .f select { width: 100%; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; background: #fbfcfd; font-size: 16px; }
+.f input:focus, .f select:focus { outline: 2px solid rgba(241,146,14,.35); border-color: var(--orange); background: #fff; }
+.f input.big { font-weight: 700; letter-spacing: .03em; }
+.row2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.row3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.math { font-size: 13px; color: var(--sub); background: var(--bg); border-radius: 8px; padding: 6px 10px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.math b { color: var(--ink); }
+.check { display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; font-weight: 600; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--orange); }
+.sub-box[hidden] { display: none; }
+
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 8px 14px; cursor: pointer; white-space: nowrap; font-weight: 600; }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+.btn.dark { background: #2b313a; border-color: #3a414c; color: #fff; }
+.btn.ghost { background: transparent; }
+.btn.danger { color: var(--danger); }
+.btn.sm { padding: 4px 10px; font-size: 13px; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Totals */
+table.sum { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+table.sum td { padding: 5px 0; border-bottom: 1px solid #eef0f3; }
+table.sum td:last-child { text-align: right; white-space: nowrap; font-weight: 600; }
+table.sum tr.total td { border-bottom: 0; font-size: 18px; font-weight: 800; padding-top: 10px; }
+table.sum tr.total td:last-child { color: var(--orange); }
+
+/* Rates */
+details.card > summary { cursor: pointer; font-weight: 700; list-style: none; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::before { content: '▸ '; color: var(--orange); }
+details.card[open] > summary::before { content: '▾ '; }
+.rate-row { display: grid; grid-template-columns: minmax(0,1fr) 96px 34px; gap: 6px; align-items: center; margin: 6px 0; }
+.rate-row input { border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; background: #fbfcfd; font-size: 15px; width: 100%; }
+.note { font-size: 12.5px; color: var(--sub); margin: 6px 0; }
+
+/* Bottom bar */
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -4px 18px rgba(0,0,0,.06); }
+.bar-in { max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+.bar .tot { margin-right: auto; line-height: 1.15; }
+.bar .tot small { display: block; color: var(--sub); font-size: 12px; }
+.bar .tot b { font-size: 22px; font-variant-numeric: tabular-nums; }
+
+/* Dialog */
+.modal-bg { position: fixed; inset: 0; z-index: 50; background: rgba(20,24,30,.55); display: flex; align-items: flex-end; justify-content: center; }
+.modal { background: #fff; width: min(560px, 100%); border-radius: 16px 16px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); max-height: 85vh; overflow: auto; }
+.modal h3 { margin: 0 0 6px; }
+.opt { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 12px 14px; margin: 8px 0; cursor: pointer; }
+.opt b { display: block; }
+.opt span { color: var(--sub); font-size: 13px; }
+.opt:hover { border-color: var(--orange); }
+#toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; background: var(--dark); color: #fff; border-left: 4px solid var(--orange); border-radius: 8px; padding: 10px 14px; max-width: calc(100vw - 32px); box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+#toast a { color: var(--orange); font-weight: 700; }
+@media (min-width: 700px) { .modal-bg { align-items: center; } .modal { border-radius: 16px; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <h1>Letter Calculator</h1>
+  <button class="btn dark sm" id="btnReset" title="Start a new calculation">New</button>
+</header>
+
+<main>
+  <div class="board-wrap">
+    <div class="board" id="board"></div>
+    <div class="dims" id="dims"></div>
+  </div>
+
+  <div id="lines"></div>
+  <button class="btn" id="addLine" style="width:100%;margin-bottom:12px">＋ Add another line of letters</button>
+
+  <section class="card">
+    <h2>Extras</h2>
+    <label class="check"><input type="checkbox" id="frameOn"> Metal frame / backing board</label>
+    <div class="sub-box" id="frameBox">
+      <div class="row3">
+        <label class="f"><span>Width (inch)</span><input type="number" inputmode="decimal" id="frameW"></label>
+        <label class="f"><span>Height (inch)</span><input type="number" inputmode="decimal" id="frameH"></label>
+        <label class="f"><span>Rate / sq.ft</span><input type="number" inputmode="decimal" id="frameRate"></label>
+      </div>
+      <div class="note">Size is worked out from the letters with 3 inch margin. Change it if you know the exact size.</div>
+      <div class="math" id="frameMath"></div>
+    </div>
+    <div class="row2">
+      <label class="f"><span>SMPS / power supply (nos)</span><input type="number" inputmode="numeric" id="smpsQty"></label>
+      <label class="f"><span>Rate per SMPS</span><input type="number" inputmode="decimal" id="smpsRate"></label>
+    </div>
+    <div class="row2">
+      <label class="f"><span>Fixing / installation</span><input type="number" inputmode="decimal" id="install"></label>
+      <label class="f"><span>Transportation</span><input type="number" inputmode="decimal" id="transport"></label>
+    </div>
+    <div class="row2">
+      <label class="f"><span>Discount (amount)</span><input type="number" inputmode="decimal" id="discount"></label>
+      <label class="f"><span>GST %</span><select id="gst"><option value="0">Not included</option><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option><option value="28">28%</option></select></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Summary</h2>
+    <table class="sum" id="sum"></table>
+  </section>
+
+  <details class="card" id="ratesCard">
+    <summary>Letter rates (per inch of letter height)</summary>
+    <p class="note">Price of one letter = height in inches × rate per inch. Spaces are not counted. Change the rates to your own; they are saved on this phone.</p>
+    <div id="rates"></div>
+    <div class="btns" style="margin-top:8px">
+      <button class="btn sm" id="addRate">＋ Add letter type</button>
+      <button class="btn sm ghost" id="resetRates">Reset to example rates</button>
+    </div>
+  </details>
+</main>
+
+<div class="bar">
+  <div class="bar-in">
+    <div class="tot"><small id="barSub">Total</small><b id="barTotal">0</b></div>
+    <button class="btn" id="btnCopy">Copy</button>
+    <button class="btn primary" id="btnQuote">Add to quotation</button>
+  </div>
+</div>
+
+<script>
+{
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (v) => { const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return Number.isFinite(n) ? n : 0; };
+const money = (n) => Math.round(n).toLocaleString('en-IN');
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* Example rates: change them in "Letter rates"; they are kept on the phone. */
+const EXAMPLE_RATES = [
+  { id: 'acr-led', name: 'Acrylic Led Letter', note: '(Front & Side Are Acrylic)', rate: 95, look: 'lit' },
+  { id: 'acr', name: 'Acrylic Letter (Non-lit)', note: '', rate: 45, look: 'lit-off' },
+  { id: 'ss-led', name: 'SS Back-lit Led Letter', note: '(Stainless Steel)', rate: 150, look: 'steel' },
+  { id: 'ss', name: 'SS Letter', note: '(Stainless Steel)', rate: 110, look: 'steel' },
+  { id: 'gold', name: 'Gold Finish SS Letter', note: '', rate: 170, look: 'gold' },
+  { id: 'acp', name: 'ACP Cut Letter', note: '', rate: 30, look: 'lit-off' },
+  { id: 'foam', name: '3D Foam / Sunboard Letter', note: '', rate: 22, look: 'lit-off' },
+];
+const DEFAULT_STATE = () => ({
+  lines: [{ text: '', height: 12, type: 'acr-led' }],
+  frameOn: false, frameW: '', frameH: '', frameRate: 350,
+  smpsQty: '', smpsRate: 1200, install: '', transport: '', discount: '', gst: '0',
+});
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('signbay-letters:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('signbay-letters:' + k, JSON.stringify(v)); } catch { /* not saved */ } },
+};
+let RATES = store.get('rates', clone(EXAMPLE_RATES));
+let S = { ...DEFAULT_STATE(), ...store.get('state', {}) };
+const rateOf = (id) => RATES.find((r) => r.id === id) || RATES[0] || { name: 'Letter', rate: 0, note: '', look: 'lit' };
+
+/* ---- the sums */
+const letterCount = (t) => [...String(t || '')].filter((c) => c.trim() !== '').length;
+const spaceCount = (t) => (String(t || '').trim().match(/\s+/g) || []).length;
+// rough finished width: capital letter ≈ 0.75 × height wide, a space ≈ 0.35 × height
+const lineWidth = (l) => num(l.height) * (0.75 * letterCount(l.text) + 0.35 * spaceCount(l.text));
+function calc() {
+  const lines = S.lines.map((l) => {
+    const r = rateOf(l.type);
+    const count = letterCount(l.text), h = num(l.height);
+    return { ...l, r, count, h, perLetter: h * r.rate, amount: count * h * r.rate, width: lineWidth(l) };
+  });
+  const lettersTotal = lines.reduce((s, l) => s + l.amount, 0);
+  const tallest = Math.max(0, ...lines.map((l) => l.h));
+  const autoW = Math.ceil(Math.max(0, ...lines.map((l) => l.width)) + 6);
+  const autoH = Math.ceil(lines.reduce((s, l) => s + l.h, 0) + Math.max(0, lines.length - 1) * tallest * 0.4 + 6);
+  const fw = num(S.frameW) || autoW, fh = num(S.frameH) || autoH;
+  const frameSqft = (fw * fh) / 144;
+  const frame = S.frameOn ? frameSqft * num(S.frameRate) : 0;
+  const smps = num(S.smpsQty) * num(S.smpsRate);
+  const extras = frame + smps + num(S.install) + num(S.transport);
+  const sub = lettersTotal + extras;
+  const taxable = sub - num(S.discount);
+  const gst = (taxable * num(S.gst)) / 100;
+  return { lines, lettersTotal, autoW, autoH, fw, fh, frameSqft, frame, smps, sub, taxable, gst, total: taxable + gst };
+}
+
+/* ---- drawing */
+function drawLines() {
+  $('#lines').innerHTML = S.lines.map((l, i) => `
+    <section class="card line-card" data-i="${i}">
+      <div class="line-head"><span class="n">Line ${i + 1}</span>
+        ${S.lines.length > 1 ? `<button class="btn sm ghost danger" data-del="${i}" title="Remove this line">Remove</button>` : ''}
+        <span class="amt" data-amt="${i}"></span></div>
+      <label class="f"><span>Letters / name on the sign</span><input class="big" data-k="text" value="${esc(l.text)}" placeholder="e.g. GROUND ZERO" autocapitalize="characters"></label>
+      <div class="row2">
+        <label class="f"><span>Letter height (inch)</span><input type="number" inputmode="decimal" data-k="height" value="${esc(l.height)}"></label>
+        <label class="f"><span>Letter type</span><select data-k="type">${RATES.map((r) => `<option value="${esc(r.id)}" ${r.id === l.type ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+      </div>
+      <div class="math" data-math="${i}"></div>
+    </section>`).join('');
+}
+function drawRates() {
+  $('#rates').innerHTML = RATES.map((r, i) => `<div class="rate-row">
+      <input data-rk="name" data-ri="${i}" value="${esc(r.name)}" aria-label="Letter type name">
+      <input data-rk="rate" data-ri="${i}" type="number" inputmode="decimal" value="${esc(r.rate)}" aria-label="Rate per inch">
+      <button class="btn sm ghost danger" data-rdel="${i}" title="Remove" ${RATES.length < 2 ? 'disabled' : ''}>✕</button></div>`).join('');
+}
+function update() {
+  const C = calc();
+  C.lines.forEach((l, i) => {
+    const a = $(`[data-amt="${i}"]`); if (a) a.textContent = '₹ ' + money(l.amount);
+    const m = $(`[data-math="${i}"]`);
+    if (m) m.innerHTML = l.count
+      ? `<b>${l.count}</b> letters × <b>${l.h}"</b> × ₹${esc(l.r.rate)}/inch = <b>₹ ${money(l.amount)}</b> <span style="white-space:nowrap">(₹${money(l.perLetter)} per letter)</span>`
+      : 'Type the letters to count them.';
+  });
+  // sign preview, scaled to fit the board
+  const board = $('#board');
+  const shown = C.lines.filter((l) => l.count);
+  if (!shown.length) board.innerHTML = '<div class="empty">Type the letters below to see the sign</div>';
+  else {
+    const boardW = board.clientWidth - 24;
+    const maxIn = Math.max(...shown.map((l) => l.width || 1));
+    const pxPerIn = Math.min(boardW / maxIn, 90 / Math.max(...shown.map((l) => l.h || 1)));
+    board.innerHTML = shown.map((l) => `<div class="ln ${esc(l.r.look || 'lit')}" style="font-size:${Math.max(9, l.h * pxPerIn)}px">${esc(String(l.text).trim())}</div>`).join('');
+    // shrink any line that still overflows
+    for (const d of board.children) { let fs = parseFloat(d.style.fontSize); while (d.scrollWidth > boardW && fs > 8) { fs -= 1; d.style.fontSize = fs + 'px'; } }
+  }
+  const letters = C.lines.reduce((s, l) => s + l.count, 0);
+  $('#dims').innerHTML = `<span><b>${letters}</b> letters</span><span>about <b>${C.autoW - 6}"</b> wide (${((C.autoW - 6) / 12).toFixed(1)} ft)</span>`;
+  // frame
+  $('#frameBox').hidden = !S.frameOn;
+  $('#frameW').placeholder = C.autoW; $('#frameH').placeholder = C.autoH;
+  $('#frameMath').innerHTML = `${C.fw}" × ${C.fh}" = <b>${C.frameSqft.toFixed(2)} sq.ft</b> × ₹${money(num(S.frameRate))} = <b>₹ ${money(C.frame)}</b>`;
+  // summary
+  const rows = C.lines.filter((l) => l.count).map((l) => [`${esc(l.r.name)} <span class="note">(${esc(String(l.text).trim())}, ${l.h}")</span>`, l.amount]);
+  if (S.frameOn) rows.push([`Metal frame (${C.frameSqft.toFixed(2)} sq.ft)`, C.frame]);
+  if (C.smps) rows.push([`SMPS × ${num(S.smpsQty)}`, C.smps]);
+  if (num(S.install)) rows.push(['Fixing / installation', num(S.install)]);
+  if (num(S.transport)) rows.push(['Transportation', num(S.transport)]);
+  if (num(S.discount)) rows.push(['Discount', -num(S.discount)]);
+  if (num(S.gst)) rows.push([`GST ${num(S.gst)}%`, C.gst]);
+  $('#sum').innerHTML = (rows.length ? rows : [['Nothing added yet', 0]]).map(([a, b]) => `<tr><td>${a}</td><td>${b < 0 ? '− ' : ''}₹ ${money(Math.abs(b))}</td></tr>`).join('')
+    + `<tr class="total"><td>Total</td><td>₹ ${money(C.total)}</td></tr>`;
+  $('#barTotal').textContent = '₹ ' + money(C.total);
+  $('#barSub').textContent = num(S.gst) ? `Total incl. GST ${num(S.gst)}%` : 'Total (GST not included)';
+  store.set('state', S);
+  return C;
+}
+function fillExtras() {
+  for (const k of ['frameW', 'frameH', 'frameRate', 'smpsQty', 'smpsRate', 'install', 'transport', 'discount']) $('#' + k).value = S[k] ?? '';
+  $('#frameOn').checked = !!S.frameOn; $('#gst').value = String(S.gst || '0');
+}
+function redraw() { drawLines(); drawRates(); fillExtras(); update(); }
+
+/* ---- messages */
+function toast(html, ms = 4500) {
+  let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.append(t); }
+  t.innerHTML = html; clearTimeout(toast.t); toast.t = setTimeout(() => t.remove(), ms);
+}
+
+/* ---- events */
+$('#lines').addEventListener('input', (ev) => {
+  const card = ev.target.closest('[data-i]'); const k = ev.target.dataset.k; if (!card || !k) return;
+  S.lines[+card.dataset.i][k] = ev.target.value; update();
+});
+$('#lines').addEventListener('click', (ev) => {
+  const d = ev.target.dataset.del; if (d === undefined) return;
+  S.lines.splice(+d, 1); redraw();
+});
+$('#addLine').onclick = () => {
+  const last = S.lines.at(-1) || {};
+  S.lines.push({ text: '', height: Math.round(num(last.height) * 0.5) || 6, type: last.type || RATES[0].id });
+  redraw(); $(`[data-i="${S.lines.length - 1}"] [data-k=text]`).focus();
+};
+document.querySelector('main').addEventListener('input', (ev) => {
+  const id = ev.target.id; if (!id || !(id in DEFAULT_STATE())) return;
+  S[id] = ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value; update();
+});
+$('#gst').addEventListener('change', (ev) => { S.gst = ev.target.value; update(); });
+$('#rates').addEventListener('input', (ev) => {
+  const i = ev.target.dataset.ri; if (i === undefined) return;
+  const k = ev.target.dataset.rk; RATES[+i][k] = k === 'rate' ? num(ev.target.value) : ev.target.value;
+  store.set('rates', RATES);
+  if (k === 'name') $$sel(); update();
+});
+function $$sel() { // refresh the type names in each line without losing typing focus elsewhere
+  document.querySelectorAll('[data-k=type]').forEach((s) => { const v = s.value; s.innerHTML = RATES.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join(''); s.value = v; });
+}
+$('#rates').addEventListener('click', (ev) => {
+  const i = ev.target.dataset.rdel; if (i === undefined || RATES.length < 2) return;
+  const gone = RATES.splice(+i, 1)[0];
+  S.lines.forEach((l) => { if (l.type === gone.id) l.type = RATES[0].id; });
+  store.set('rates', RATES); redraw();
+});
+$('#addRate').onclick = () => { RATES.push({ id: uid(), name: 'New letter type', note: '', rate: 0, look: 'lit' }); store.set('rates', RATES); redraw(); $('#ratesCard').open = true; };
+$('#resetRates').onclick = () => { RATES = clone(EXAMPLE_RATES); store.set('rates', RATES); S.lines.forEach((l) => { if (!RATES.some((r) => r.id === l.type)) l.type = RATES[0].id; }); redraw(); toast('Example rates restored.'); };
+$('#btnReset').onclick = () => { S = DEFAULT_STATE(); S.lines[0].type = RATES[0].id; redraw(); window.scrollTo(0, 0); $('[data-k=text]').focus(); };
+$('#ratesCard').addEventListener('toggle', drawRates);
+window.addEventListener('resize', update);
+
+/* ---- copy a summary (for WhatsApp etc.) */
+function summaryText(C) {
+  const out = ['SIGNBAY – Letter estimate'];
+  for (const l of C.lines.filter((x) => x.count)) out.push(`${l.r.name}: ${String(l.text).trim()} – ${l.count} letters × ${l.h}" = ₹${money(l.amount)}`);
+  if (S.frameOn) out.push(`Metal frame ${C.fw}" × ${C.fh}" (${C.frameSqft.toFixed(2)} sq.ft) = ₹${money(C.frame)}`);
+  if (C.smps) out.push(`SMPS × ${num(S.smpsQty)} = ₹${money(C.smps)}`);
+  if (num(S.install)) out.push(`Fixing / installation = ₹${money(num(S.install))}`);
+  if (num(S.transport)) out.push(`Transportation = ₹${money(num(S.transport))}`);
+  if (num(S.discount)) out.push(`Discount = −₹${money(num(S.discount))}`);
+  if (num(S.gst)) out.push(`GST ${num(S.gst)}% = ₹${money(C.gst)}`);
+  out.push(`Total: ₹${money(C.total)}${num(S.gst) ? '' : ' (GST not included)'}`);
+  return out.join('\n');
+}
+$('#btnCopy').onclick = async () => {
+  const text = summaryText(calc());
+  try { await navigator.clipboard.writeText(text); toast('Copied. Paste it in WhatsApp or anywhere.'); }
+  catch { prompt('Copy this text:', text); }
+};
+
+/* ---- send to the Quotation Maker (same phone, same app storage) */
+function openQuoteDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('signbay-quotation', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('quotes', { keyPath: 'id' }); r.result.createObjectStore('meta', { keyPath: 'key' }); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+const req = (db, store, mode, fn) => new Promise((res, rej) => { const t = db.transaction(store, mode); const q = fn(t.objectStore(store)); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); });
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+// quotation lines: one item per letter line, plus each extra
+function quoteItems(C) {
+  const items = C.lines.filter((l) => l.count).map((l) => ({
+    name: l.r.name, note: l.r.note || '', sub: `(${String(l.text).trim()}) ${l.h}" Height, ${l.count} Letters`,
+    qty: 1, unit: 'Set', rate: Math.round(l.amount), amount: '',
+  }));
+  if (S.frameOn && C.frame) items.push({ name: 'Metal Frame', note: '', sub: `${C.fw}" x ${C.fh}" (${C.frameSqft.toFixed(2)} Sq.ft)`, qty: +C.frameSqft.toFixed(2), unit: 'Sq.ft', rate: num(S.frameRate), amount: '' });
+  if (C.smps) items.push({ name: 'SMPS', note: '', sub: '', qty: num(S.smpsQty), unit: 'Nos', rate: num(S.smpsRate), amount: '' });
+  if (num(S.install)) items.push({ name: 'Fixing / Installation', note: '', sub: '', qty: 1, unit: 'Job', rate: num(S.install), amount: '' });
+  if (num(S.transport)) items.push({ name: 'Transportation', note: '', sub: '', qty: 1, unit: 'Job', rate: num(S.transport), amount: '' });
+  return items;
+}
+async function nextQuoteNo(db, quotes) {
+  const m = await req(db, 'meta', 'readonly', (s) => s.get('numbering'));
+  const N = { prefix: '', next: 0, ...(m && m.value) };
+  const nums = quotes.map((q) => String(q.quoteNo)).filter((s) => !N.prefix || s.startsWith(N.prefix))
+    .map((s) => parseInt(s.slice((N.prefix || '').length).replace(/\D/g, ''), 10)).filter(Number.isFinite);
+  const n = nums.length ? Math.max(num(N.next), Math.max(...nums) + 1) : (num(N.next) || 700611);
+  N.next = n + 1;
+  await req(db, 'meta', 'readwrite', (s) => s.put({ key: 'numbering', value: N }));
+  return (N.prefix || '') + n;
+}
+async function addToQuote(target, C) {
+  const db = await openQuoteDB();
+  const quotes = await req(db, 'quotes', 'readonly', (s) => s.getAll());
+  const items = quoteItems(C);
+  let q = target && quotes.find((x) => x.id === target);
+  if (q) {
+    q.items = (q.items || []).filter((it) => it.name || num(it.rate)); // drop the empty starter row
+    q.items.push(...items);
+  } else {
+    const t = await req(db, 'meta', 'readonly', (s) => s.get('template'));
+    q = { ...(t && t.value ? clone(t.value) : {}), id: uid(), quoteNo: await nextQuoteNo(db, quotes), date: today(), client: '', items, projects: [], images: [], discount: num(S.discount), gstMode: num(S.gst) ? 'add' : 'excluded', gstRate: num(S.gst) || 18, created: Date.now() };
+  }
+  // the letter types also become the "Proposed projects" on the introduction page
+  q.projects = q.projects || [];
+  for (const l of C.lines.filter((x) => x.count)) { const p = l.r.name.toUpperCase(); if (!q.projects.includes(p)) q.projects.push(p); }
+  q.updated = Date.now();
+  await req(db, 'quotes', 'readwrite', (s) => s.put(q));
+  await req(db, 'meta', 'readwrite', (s) => s.put({ key: 'last', id: q.id }));
+  db.close();
+  return q;
+}
+$('#btnQuote').onclick = async () => {
+  const C = calc();
+  if (!C.lines.some((l) => l.count)) return toast('Type the letters first.');
+  let quotes = [], last = null;
+  try {
+    const db = await openQuoteDB();
+    quotes = (await req(db, 'quotes', 'readonly', (s) => s.getAll())).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    last = (await req(db, 'meta', 'readonly', (s) => s.get('last')))?.id;
+    db.close();
+  } catch (e) { return toast('Could not open the quotations: ' + esc(e.message || e)); }
+  const recent = [...quotes.filter((q) => q.id === last), ...quotes.filter((q) => q.id !== last)].slice(0, 4);
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><h3>Add to quotation</h3><p class="note">Each line of letters becomes an item with its price${S.frameOn || C.smps || num(S.install) || num(S.transport) ? ', and each extra is added too' : ''}.</p>
+    <button class="opt" data-q="new"><b>＋ New quotation</b><span>Gets the next quotation number</span></button>
+    ${recent.map((q) => `<button class="opt" data-q="${esc(q.id)}"><b>No. ${esc(q.quoteNo)} · ${esc(q.client || 'No client yet')}</b><span>${(q.items || []).filter((i) => i.name).length} items now</span></button>`).join('')}
+    <button class="btn ghost" data-q="cancel" style="width:100%;margin-top:4px">Cancel</button></div>`;
+  bg.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-q]');
+    if (ev.target === bg || b?.dataset.q === 'cancel') return bg.remove();
+    if (!b) return;
+    bg.remove();
+    try {
+      const q = await addToQuote(b.dataset.q === 'new' ? null : b.dataset.q, C);
+      toast(`Added to quotation ${esc(q.quoteNo)}. <a href="quotation.html">Open Quotation Maker ›</a>`, 8000);
+    } catch (e) { toast('Could not add it: ' + esc(e.message || e)); }
+  });
+  document.body.append(bg);
+};
+
+redraw();
+}
+</script>
+</body>
+</html>

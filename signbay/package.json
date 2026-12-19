@@ -1,0 +1,21 @@
+{
+  "name": "signbay-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SIGNBAY Android app: the Quotation Maker and future SIGNBAY projects, all working offline.",
+  "scripts": {
+    "add-project": "node scripts/add-project.js",
+    "check": "node scripts/check-projects.js",
+    "sync": "node scripts/check-projects.js && cap sync android",
+    "android": "node scripts/check-projects.js && cap sync android && cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0"
+  }
+}
