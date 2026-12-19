@@ -269,6 +269,7 @@ table.est td.num { font-family: Arial, 'Barlow', sans-serif; }
   <button class="btn dark" id="zoomOut" title="Zoom out">−</button>
   <button class="btn dark" id="zoomFit" title="Fit to screen">Fit</button>
   <button class="btn dark" id="zoomIn" title="Zoom in">＋</button>
+  <button class="btn dark" id="btnInvoice" title="Make a tax invoice from this quotation in the Invoice Maker">🧮 Convert to invoice</button>
   <button class="btn dark" id="btnPrint" title="Open the print dialog">🖨 Print</button>
   <button class="btn primary" id="btnPdf" title="Download this quotation as a PDF file">⬇ Save as PDF</button>
 </header>
@@ -1628,6 +1629,11 @@ function bindEvents() {
   const ready = async () => { if (document.activeElement?.blur) document.activeElement.blur(); clearTimeout(renderTimer); renderPreview(); await save(); };
   $('#btnPdf').onclick = async () => { await ready(); makePdf(); };
   $('#btnPrint').onclick = async () => { await ready(); window.print(); };
+  $('#btnInvoice').onclick = async () => { // the Invoice Maker reads this quotation from the same storage
+    if (!(Q.items || []).some((it) => String(it.name || '').trim() || num(it.rate) || String(it.amount ?? '').trim())) return notify('Add the items first.');
+    await ready();
+    location.href = 'invoice-maker.html?fromQuote=' + encodeURIComponent(Q.id);
+  };
   $('#zoomIn').onclick = () => { zoom = Math.min(3, (zoom ?? currentFit()) * 1.15); applyZoom(); };
   $('#zoomOut').onclick = () => { zoom = Math.max(0.25, (zoom ?? currentFit()) / 1.15); applyZoom(); };
   $('#zoomFit').onclick = () => { zoom = null; applyZoom(); };

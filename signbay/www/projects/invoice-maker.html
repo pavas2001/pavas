@@ -669,14 +669,29 @@ async function openQuotes() {
   d.addEventListener('click', e => {
     if (e.target === d || e.target.closest('[data-x]')) return d.remove();
     const row = e.target.closest('[data-qid]'); if (!row) return;
-    const q = quotes.find(x => x.id === row.dataset.qid);
-    const done = made.get(String(q.quoteNo));
-    if (done && !confirm(`Quotation ${q.quoteNo} was already made into invoice ${done}. Make another invoice from it?`)) return;
-    if (dirty && !confirm('Make a new invoice from this quotation? Unsaved changes to the current document will be lost.')) return;
-    inv = quoteToInvoice(q); persist(); dirty = true; d.remove(); renderEditor(); renderSheet();
-    toast(`Invoice ${inv.no} made from quotation ${q.quoteNo}. Check it, then 💾 Save.`);
+    if (convertQuote(quotes.find(x => x.id === row.dataset.qid), dirty)) d.remove();
   });
   document.body.append(d);
+}
+function convertQuote(q, unsaved) {
+  const done = allSaved().find(x => x.quoteRef && String(x.quoteRef) === String(q.quoteNo));
+  if (done && !confirm(`Quotation ${q.quoteNo} was already made into invoice ${done.no}. Make another invoice from it?`)) return false;
+  if (unsaved && !confirm(`Make a new invoice from quotation ${q.quoteNo}? Unsaved changes to the current document (${inv.no}) will be lost.`)) return false;
+  inv = quoteToInvoice(q); persist(); dirty = true; renderEditor(); renderSheet();
+  toast(`Invoice ${inv.no} made from quotation ${q.quoteNo}. Check it, then 💾 Save.`);
+  return true;
+}
+// opened by "Convert to invoice" in the Quotation Maker: invoice-maker.html?fromQuote=<id>
+async function convertFromLink() {
+  const id = new URLSearchParams(location.search).get('fromQuote'); if (!id) return;
+  history.replaceState(null, '', location.pathname); // a reload must not convert it again
+  let q;
+  try { q = (await loadQuotes()).find(x => x.id === id); } catch (e) { return toast('Could not open the quotation: ' + (e.message || e)); }
+  if (!q) return toast('That quotation was not found. Use 🧾 From quotation to pick one.');
+  const kept = allSaved().find(x => x.id === inv.id);
+  const hasWork = inv.client.name || inv.client.company || inv.items.some(it => it.desc || num(it.rate));
+  const unsaved = hasWork && (!kept || JSON.stringify({ ...kept, total: 0, balance: 0, savedAt: 0 }) !== JSON.stringify({ ...inv, total: 0, balance: 0, savedAt: 0 }));
+  convertQuote(q, unsaved);
 }
 document.getElementById('bFromQ').onclick = openQuotes;
 document.getElementById('editor').addEventListener('click', e => { if (e.target.closest('[data-fromq]')) openQuotes(); });
@@ -756,6 +771,7 @@ function toast(msg) {
   document.body.append(t); clearTimeout(tt); tt = setTimeout(() => t.remove(), 2200);
 }
 renderEditor(); renderSheet();
+convertFromLink();
 </script>
 </body>
 </html>
