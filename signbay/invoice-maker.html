@@ -6,9 +6,10 @@
 <title>Signbay · Invoice Maker</title>
 <style>
 :root{
-  --ink:#14213d; --ink-2:#2b3a5c; --amber:#ffb703; --amber-deep:#f59e0b; --amber-soft:#fff4d6;
-  --bg:#eef0f4; --panel:#ffffff; --line:#dde1e8; --line-2:#c6ccd6; --text:#1a1f2b; --mut:#5d6677; --faint:#8a93a3;
-  --ok:#15803d; --ok-soft:#e5f5eb; --bad:#c2410c; --radius:10px;
+  /* Same palette as the Pixberry quotation page (server/quotes.js) */
+  --ink:#6b2fa0; --ink-2:#521f7d; --amber:#6b2fa0; --amber-deep:#521f7d; --amber-soft:#f1e8f8; --accent:#e0457b;
+  --bg:#f4f2f7; --panel:#ffffff; --line:#e3dfe8; --line-2:#cdc6d6; --text:#1d1b20; --mut:#5b5663; --faint:#8a8492;
+  --ok:#1f8a4c; --ok-soft:#e3f4ea; --bad:#c62a3a; --radius:10px;
   --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 *{box-sizing:border-box}
@@ -16,16 +17,16 @@ html,body{margin:0;height:100%}
 body{font:14px/1.45 var(--font);color:var(--text);background:var(--bg)}
 button,input,select,textarea{font:inherit;color:inherit}
 /* ---------- App bar ---------- */
-.bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:10px 18px;background:var(--ink);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:10px 18px;background:#fff;color:var(--text);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.15)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:.01em;margin-right:auto}
-.mark{width:32px;height:32px;border-radius:8px;background:var(--amber);display:grid;place-items:center;color:var(--ink);font-weight:900;font-size:16px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
-.brand small{font-weight:500;color:#aab4c8;font-size:13px}
+.mark{width:32px;height:32px;display:block}
+.brand small{font-weight:500;color:var(--mut);font-size:13px}
 .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:#fff;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer;white-space:nowrap}
 .btn:hover{border-color:var(--ink-2)}
-.bar .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.25)}
-.bar .btn:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.5)}
-.bar .btn.pri,.btn.pri{background:var(--amber);color:var(--ink);border-color:var(--amber)}
-.bar .btn.pri:hover,.btn.pri:hover{background:var(--amber-deep);border-color:var(--amber-deep)}
+.bar .btn{background:#fff;color:var(--text);border-color:var(--line-2)}
+.bar .btn:hover{background:var(--amber-soft);border-color:var(--ink)}
+.bar .btn.pri,.btn.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.bar .btn.pri:hover,.btn.pri:hover{background:var(--ink-2);border-color:var(--ink-2);color:#fff}
 .btn.sm{padding:4px 9px;font-size:12.5px}
 .btn.ghost{border-color:transparent;background:transparent}
 .btn.danger{color:var(--bad)}
@@ -38,13 +39,13 @@ details.sec>summary{list-style:none;cursor:pointer;display:flex;align-items:cent
 details.sec>summary::-webkit-details-marker{display:none}
 details.sec>summary::after{content:"▾";margin-left:auto;color:var(--faint);transition:transform .15s}
 details.sec:not([open])>summary::after{transform:rotate(-90deg)}
-.num-badge{width:22px;height:22px;border-radius:6px;background:var(--amber-soft);color:#9a6200;display:grid;place-items:center;font-size:12px;font-weight:800}
+.num-badge{width:22px;height:22px;border-radius:6px;background:var(--amber-soft);color:var(--ink);display:grid;place-items:center;font-size:12px;font-weight:800}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding-bottom:14px}
 .grid .full{grid-column:1/-1}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
 input,select,textarea{width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--line-2);border-radius:8px;background:#fff;font-size:14px;font-weight:400;color:var(--text)}
 textarea{min-height:64px;resize:vertical}
-input:focus,select:focus,textarea:focus{outline:2px solid var(--amber);outline-offset:0;border-color:var(--amber-deep)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--ink);outline-offset:0;border-color:var(--ink)}
 .hint{font-size:11.5px;color:var(--faint);font-weight:400}
 .seg{display:flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden}
 .seg button{flex:1;border:0;background:#fff;padding:7px 6px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--mut)}
@@ -64,58 +65,45 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--amber);outline-o
 .chip:hover{border-style:solid;border-color:var(--amber-deep);background:var(--amber-soft)}
 .logo-drop{display:flex;align-items:center;gap:10px}
 .logo-drop img{max-height:40px;max-width:120px;border:1px solid var(--line);border-radius:6px;padding:2px;background:#fff}
-/* ---------- Invoice sheet (A4) ---------- */
-.sheet{width:210mm;flex-shrink:0;min-height:297mm;background:#fff;box-shadow:0 6px 30px rgba(20,33,61,.15);position:relative;display:flex;flex-direction:column;color:#1a1f2b;font-size:12.5px;transform-origin:top center}
-.s-head{background:var(--ink);color:#fff;padding:26px 34px 22px;display:flex;justify-content:space-between;gap:24px;position:relative}
-.s-head::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:6px;background:repeating-linear-gradient(-45deg,var(--amber) 0 14px,var(--ink) 14px 28px)}
-.s-brand{display:flex;gap:14px;align-items:flex-start}
-.s-brand img{max-height:58px;max-width:150px;background:#fff;border-radius:6px;padding:4px}
-.s-logo{width:54px;height:54px;border-radius:10px;background:var(--amber);color:var(--ink);display:grid;place-items:center;font-weight:900;font-size:26px;flex-shrink:0}
-.s-brand h1{margin:0;font-size:24px;letter-spacing:.02em}
-.s-brand .tag{color:var(--amber);font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
-.s-brand .addr{color:#c3cbdb;font-size:11.5px;margin-top:6px;line-height:1.5}
-.s-title{text-align:right}
-.s-title h2{margin:0;font-size:30px;letter-spacing:.14em;font-weight:900;color:#fff}
-.s-title .sub{color:var(--amber);font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
-.s-title table{margin:10px 0 0 auto;border-collapse:collapse;font-size:12px}
-.s-title td{padding:1px 0 1px 14px;color:#c3cbdb}
-.s-title td b{color:#fff}
-.s-body{padding:28px 34px 20px;flex:1;display:flex;flex-direction:column}
-.parties{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px}
-.party{border-left:3px solid var(--amber);padding:2px 0 2px 12px}
-.party h4{margin:0 0 4px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
-.party .n{font-weight:800;font-size:14px}
-.party .d{color:var(--mut);font-size:11.5px;line-height:1.5}
-table.lines{width:100%;border-collapse:collapse}
-table.lines th{background:var(--amber-soft);color:#7a4d00;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;text-align:left;padding:8px 7px;border-bottom:2px solid var(--amber)}
-table.lines td{padding:8px 7px;border-bottom:1px solid #edf0f4;vertical-align:top}
-table.lines .r{text-align:right;white-space:nowrap}
-table.lines .c{text-align:center}
-table.lines .desc b{font-size:12.5px}
-table.lines .desc .x{color:var(--mut);font-size:11px;margin-top:1px}
-.after{display:grid;grid-template-columns:1fr 280px;gap:24px;margin-top:16px;align-items:start}
-.words{background:#f6f7f9;border-radius:8px;padding:10px 12px;font-size:11.5px}
-.words b{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-bottom:2px}
-.taxsum{width:100%;border-collapse:collapse;margin-top:10px;font-size:10.5px}
-.taxsum th,.taxsum td{border:1px solid #e4e7ec;padding:4px 6px;text-align:right}
-.taxsum th{background:#f6f7f9;font-weight:700;color:var(--mut)}
+/* ---------- Invoice sheet (A4): same design as the Pixberry quotation page ---------- */
+.sheet{width:210mm;flex-shrink:0;min-height:297mm;background:#fff;box-shadow:0 2px 20px rgba(30,10,50,.08);border-radius:14px;padding:40px 44px 28px;display:flex;flex-direction:column;color:#1d1b20;font-size:12.5px;line-height:1.45;transform-origin:top center}
+.s-head{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;border-bottom:3px solid #6b2fa0;padding-bottom:14px}
+.s-brand{display:flex;gap:14px;align-items:flex-start}.s-brand img{max-height:56px;max-width:160px;display:block;flex-shrink:0}
+.s-brand h1{margin:0;font-size:22px}
+.s-brand .tag{color:#6b2fa0;font-weight:600;font-size:12px;margin-top:1px}
+.mut{color:#5b5663}.sm{font-size:12.5px}
+.s-title{text-align:right;flex-shrink:0}
+.s-title h2{margin:0;font-size:26px;letter-spacing:.08em;color:#6b2fa0;text-transform:uppercase}
+.s-title .sub{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#8a8492;font-weight:600}
+.kv{border-collapse:collapse;margin:6px 0 0 auto}.kv td{padding:1px 0}.kv td:first-child{color:#5b5663;padding-right:12px}
+.stamp{display:inline-block;margin-top:10px;transform:rotate(-6deg);border:3px solid;border-radius:8px;padding:2px 12px;font-weight:800;font-size:18px;text-transform:uppercase;letter-spacing:.1em;opacity:.8}
+.s-body{flex:1;display:flex;flex-direction:column}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:16px 0 14px}
+.meta h3{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8a8492}
+table.lines{width:100%;border-collapse:collapse;margin-top:4px}
+table.lines th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#5b5663;border-bottom:1px solid #cdc6d6;padding:6px}
+table.lines td{border-bottom:1px solid #ece8f0;padding:7px 6px;vertical-align:top}
+table.lines .r,table.lines th.r{text-align:right;white-space:nowrap}
+table.lines .c,table.lines th.c{text-align:center}
+.det{font-size:12px;color:#5b5663}
+.after{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px;margin-top:14px;align-items:start}
+.box{background:#f7f6f9;border-radius:10px;padding:10px 12px;margin-top:10px}.box:first-child{margin-top:0}
+.box h3{margin:0 0 4px;font-size:13px}
+.taxsum{width:100%;border-collapse:collapse;font-size:11.5px}
+.taxsum th,.taxsum td{padding:2px 4px;text-align:right;border-bottom:1px solid #ece8f0}
+.taxsum th{color:#5b5663;font-weight:600}
 .taxsum td:first-child,.taxsum th:first-child{text-align:left}
-.totals{width:100%;border-collapse:collapse}
-.totals td{padding:5px 8px}
-.totals td:last-child{text-align:right;white-space:nowrap}
-.totals .grand td{background:var(--ink);color:#fff;font-weight:800;font-size:15px;padding:9px 8px}
-.totals .grand td:first-child{border-radius:6px 0 0 6px}.totals .grand td:last-child{border-radius:0 6px 6px 0;color:var(--amber)}
-.totals .bal td{font-weight:800;font-size:13px;border-top:1px dashed var(--line-2)}
-.foot{display:grid;grid-template-columns:1fr 1fr 190px;gap:18px;margin-top:auto;padding-top:22px}
-.foot h4{margin:0 0 4px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
-.foot .t{font-size:11px;color:var(--mut);line-height:1.5;white-space:pre-line}
+.tot{width:100%;border-collapse:collapse}.tot td{padding:3px 6px}.tot td:last-child{text-align:right;white-space:nowrap}
+.tot .grand td{font-weight:800;font-size:18px;border-top:2px solid #1d1b20;padding-top:8px}
+.tot .bal td{font-weight:800;font-size:14px;color:#6b2fa0;border-top:1px dashed #cdc6d6}
+.foot{display:grid;grid-template-columns:1fr 1.3fr 170px;gap:14px;margin-top:auto;padding-top:16px;align-items:start}
+.foot .box{margin-top:0;height:100%}
+.foot .t{font-size:11.5px;line-height:1.4;color:#5b5663;white-space:pre-line}
 .sign{text-align:center;align-self:end}
-.sign .space{height:46px;border-bottom:1px solid var(--line-2);margin-bottom:4px}
-.sign .who{font-size:11px;color:var(--mut)}
-.s-bottom{background:var(--ink);color:#c3cbdb;font-size:10.5px;padding:8px 34px;display:flex;justify-content:space-between;gap:10px}
-.s-bottom b{color:var(--amber)}
-.stamp{position:absolute;top:190px;right:40px;transform:rotate(-10deg);border:3px solid;border-radius:8px;padding:3px 14px;font-weight:900;font-size:22px;letter-spacing:.14em;opacity:.8;text-transform:uppercase}
-.empty-row td{color:var(--faint);text-align:center;padding:24px}
+.sign .space{height:40px;border-bottom:1px solid #cdc6d6;margin-bottom:4px}
+.sign .who{font-size:11.5px;color:#5b5663}
+.s-footer{margin-top:10px;text-align:center;color:#5b5663}
+.empty-row td{color:#8a8492;text-align:center;padding:24px}
 /* ---------- Drawer (saved invoices) ---------- */
 .drawer{position:fixed;inset:0;background:rgba(10,15,30,.45);z-index:50;display:flex;justify-content:flex-end}
 .drawer .panel{width:min(440px,100%);background:#fff;height:100%;overflow:auto;padding:18px}
@@ -124,7 +112,7 @@ table.lines .desc .x{color:var(--mut);font-size:11px;margin-top:1px}
 .inv-row:hover{border-color:var(--amber-deep);background:var(--amber-soft)}
 .inv-row .m{font-size:12px;color:var(--mut)}
 .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700}
-.pill.paid{background:var(--ok-soft);color:var(--ok)}.pill.unpaid{background:#fdeee6;color:var(--bad)}.pill.partial{background:var(--amber-soft);color:#9a6200}.pill.draft{background:#eef0f4;color:var(--mut)}
+.pill.paid{background:var(--ok-soft);color:var(--ok)}.pill.unpaid{background:#fdeee6;color:var(--bad)}.pill.partial{background:#fff1d9;color:#b26a00}.pill.draft{background:#eef0f4;color:var(--mut)}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;font-weight:600;z-index:60;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .mobile-tabs{display:none}
 @media (max-width:980px){
@@ -150,13 +138,14 @@ table.lines .desc .x{color:var(--mut);font-size:11px;margin-top:1px}
   .app{display:block;height:auto}
   .preview{padding:0;overflow:visible;display:block!important}
   .sheet{box-shadow:none;transform:none!important;margin:0!important;width:210mm;min-height:297mm}
-  .s-head,.s-bottom,.totals .grand td,table.lines th,.words,.taxsum th,.s-logo{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sheet{border-radius:0;padding:10mm 14mm 8mm;min-height:296mm!important}
+  .box,.stamp{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
 </head>
 <body data-tab="edit">
 <header class="bar">
-  <div class="brand"><div class="mark">S</div><div>Signbay <small>Invoice Maker</small></div></div>
+  <div class="brand"><img class="mark" id="markImg" alt=""><div>Signbay <small>Invoice Maker</small></div></div>
   <button class="btn hide-sm" id="bNew" title="Start a new invoice">＋ New</button>
   <button class="btn hide-sm" id="bDup" title="Copy this invoice as a new one">⧉ Duplicate</button>
   <button class="btn" id="bList" title="Saved invoices">📂<span class="lbl"> Saved</span></button>
@@ -186,6 +175,8 @@ const PRESETS = [
   { label: 'Design', desc: 'Graphic design', details: 'Artwork with 2 rounds of changes', hsn: '998391', w: 0, h: 0, unit: 'ft', mode: 'pc', rate: 1500 },
   { label: 'Transport', desc: 'Transport & delivery', details: '', hsn: '996511', w: 0, h: 0, unit: 'ft', mode: 'pc', rate: 800 },
 ];
+// The same logo as the quotation pages (public/assets/icon.svg), inlined so this file works on its own
+const DEFAULT_LOGO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#6b2fa0"/><circle cx="24" cy="36" r="11" fill="#e0457b"/><circle cx="40" cy="36" r="11" fill="#f2a7c3"/><circle cx="32" cy="24" r="11" fill="#fff"/><path d="M32 8c3 4 8 5 12 4-2 4-7 6-12 5" fill="#8fd18f"/></svg>');
 const UNIT_TO_FT = { ft: 1, in: 1 / 12, cm: 1 / 30.48, mm: 1 / 304.8, m: 3.28084 };
 const MODES = { sqft: 'per sq ft', rft: 'per running ft', pc: 'per piece' };
 
@@ -398,58 +389,61 @@ function itemCard(it, i) {
 function renderSheet() {
   const c = calc();
   const cl = inv.client;
-  const bizLines = [nl(biz.address), [biz.phone, biz.email].filter(Boolean).map(esc).join(' · '), biz.website && esc(biz.website), biz.gstin && `GSTIN: <b style="color:#fff">${esc(biz.gstin.toUpperCase())}</b>`].filter(Boolean).join('<br>');
-  const title = inv.status === 'draft' ? 'Proforma' : 'Tax Invoice';
-  const stamp = { paid: ['Paid', '#15803d'], partial: ['Part paid', '#b45309'], draft: ['Proforma', '#5d6677'] }[inv.status];
+  const logo = biz.logo || DEFAULT_LOGO;
+  const bizLines = [nl(biz.address), [biz.phone, biz.email, biz.website].filter(Boolean).map(esc).join(' · '), biz.gstin && `GSTIN: ${esc(biz.gstin.toUpperCase())}`].filter(Boolean).join('<br>');
+  const title = inv.status === 'draft' ? 'Proforma invoice' : 'Tax invoice';
+  const STAMP = { paid: ['Paid', '#1f8a4c'], partial: ['Part paid', '#b26a00'], draft: ['Proforma', '#8a8492'] };
+  const stamp = STAMP[inv.status];
   const tax = c.taxRows;
   const lines = c.lines.filter(l => l.desc || l.amount);
+  const byRate = Object.values(tax.reduce((m, t) => { const g = m[t.rate] || (m[t.rate] = { rate: t.rate, cgst: 0, sgst: 0, igst: 0 }); g.cgst = r2(g.cgst + t.cgst); g.sgst = r2(g.sgst + t.sgst); g.igst = r2(g.igst + t.igst); return m; }, {}));
+  const row = (l, v, cls = '') => `<tr class="${cls}"><td>${l}</td><td>${v}</td></tr>`;
+  const pay = [biz.bank && `Bank: ${esc(biz.bank)}`, biz.account_name && `A/c name: ${esc(biz.account_name)}`, biz.account_no && `A/c no.: ${esc(biz.account_no)}`, biz.ifsc && `IFSC: ${esc(biz.ifsc.toUpperCase())}`, biz.upi && `UPI: <b>${esc(biz.upi)}</b>`].filter(Boolean).join('<br>');
   document.getElementById('sheet').innerHTML = `
-  <div class="s-head">
-    <div class="s-brand">${biz.logo ? `<img src="${esc(biz.logo)}" alt="">` : `<div class="s-logo">${esc((biz.name || 'S')[0].toUpperCase())}</div>`}
-      <div><h1>${esc(biz.name)}</h1>${biz.tagline ? `<div class="tag">${esc(biz.tagline)}</div>` : ''}<div class="addr">${bizLines}</div></div></div>
-    <div class="s-title"><div class="sub">${title === 'Tax Invoice' ? 'Original for recipient' : 'Not a tax invoice'}</div><h2>${title.toUpperCase()}</h2>
-      <table><tr><td>Invoice no.</td><td><b>${esc(inv.no)}</b></td></tr><tr><td>Date</td><td><b>${fmtDate(inv.date)}</b></td></tr><tr><td>Due date</td><td><b>${fmtDate(inv.due)}</b></td></tr>${inv.po ? `<tr><td>PO / WO</td><td><b>${esc(inv.po)}</b></td></tr>` : ''}</table></div>
-  </div>
-  ${stamp ? `<div class="stamp" style="color:${stamp[1]};border-color:${stamp[1]}">${stamp[0]}</div>` : ''}
+  <header class="s-head">
+    <div class="s-brand"><img src="${esc(logo)}" alt=""><div><h1>${esc(biz.name)}</h1>${biz.tagline ? `<div class="tag">${esc(biz.tagline)}</div>` : ''}<div class="mut sm" style="margin-top:4px">${bizLines}</div></div></div>
+    <div class="s-title"><div class="sub">${inv.status === 'draft' ? 'Not a tax invoice' : 'Original for recipient'}</div><h2>${title}</h2>
+      <table class="kv sm"><tr><td>Number</td><td><b>${esc(inv.no)}</b></td></tr><tr><td>Date</td><td>${fmtDate(inv.date)}</td></tr><tr><td>Due date</td><td><b>${fmtDate(inv.due)}</b></td></tr>${inv.po ? `<tr><td>PO / WO</td><td>${esc(inv.po)}</td></tr>` : ''}</table>
+      ${stamp ? `<div class="stamp" style="color:${stamp[1]};border-color:${stamp[1]}">${stamp[0]}</div>` : ''}</div>
+  </header>
   <div class="s-body">
-    <div class="parties">
-      <div class="party"><h4>Bill to</h4><div class="n">${esc(cl.company || cl.name || 'Client name')}</div>
-        <div class="d">${[cl.company && cl.name && esc(cl.name), nl(cl.address), [cl.phone, cl.email].filter(Boolean).map(esc).join(' · '), cl.gstin && `GSTIN: <b>${esc(cl.gstin.toUpperCase())}</b>`].filter(Boolean).join('<br>')}</div></div>
-      <div class="party"><h4>Supply details</h4>
-        <div class="d">Place of supply: <b>${esc(cl.state || biz.state)}</b><br>Tax: <b>${c.intra ? 'CGST + SGST' : 'IGST'}</b>${inv.site ? `<br>Site: <b>${esc(inv.site)}</b>` : ''}${biz.pan ? `<br>Our PAN: ${esc(biz.pan.toUpperCase())}` : ''}</div></div>
+    <div class="meta">
+      <div><h3>Billed to</h3><b>${esc(cl.company || cl.name || 'Client name')}</b>${cl.company && cl.name ? `<br>${esc(cl.name)}` : ''}
+        <div class="mut sm">${[nl(cl.address), esc(cl.phone), esc(cl.email), cl.gstin && `GSTIN: ${esc(cl.gstin.toUpperCase())}`].filter(Boolean).join('<br>')}</div></div>
+      <div><h3>Supply details</h3><div class="sm">Place of supply: <b>${esc(cl.state || biz.state)}</b><br>Tax: ${c.intra ? 'CGST + SGST' : 'IGST'}${inv.site ? `<br>Site: ${esc(inv.site)}` : ''}${biz.pan ? `<br><span class="mut">Our PAN: ${esc(biz.pan.toUpperCase())}</span>` : ''}</div></div>
     </div>
     <table class="lines">
-      <thead><tr><th style="width:26px">#</th><th>Description</th><th>HSN/SAC</th><th class="r">Size</th><th class="r">Qty</th><th class="r">Rate</th><th class="c">GST</th><th class="r">Amount</th></tr></thead>
+      <thead><tr><th style="width:30px">#</th><th>Description</th><th>HSN/SAC</th><th class="r">Size</th><th class="r">Qty</th><th class="r">Rate</th><th class="c">GST</th><th class="r">Amount</th></tr></thead>
       <tbody>${lines.length ? lines.map((l, i) => {
         const f = UNIT_TO_FT[l.unit] || 1;
-        const size = l.mode === 'sqft' ? `${fmtN(l.w)}×${fmtN(l.h)} ${esc(l.unit)}<div class="x">${fmtN(l.area)} sq ft each</div>` : l.mode === 'rft' ? `${fmtN(l.w)} ${esc(l.unit)}${l.unit !== 'ft' ? `<div class="x">${fmtN(r2(num(l.w) * f))} rft</div>` : ''}` : '—';
-        return `<tr><td>${i + 1}</td><td class="desc"><b>${esc(l.desc || 'Item')}</b>${l.details ? `<div class="x">${esc(l.details)}</div>` : ''}</td><td>${esc(l.hsn)}</td><td class="r">${size}</td><td class="r">${fmtN(l.qty)}</td>
-          <td class="r">${inr(l.rate)}<div class="x">${l.mode === 'sqft' ? '/sq ft' : l.mode === 'rft' ? '/rft' : '/pc'}</div></td><td class="c">${fmtN(l.gst)}%</td><td class="r"><b>${inr(l.amount)}</b></td></tr>`;
-      }).join('') : '<tr class="empty-row"><td colspan="8">Add items on the left — they appear here as you type.</td></tr>'}</tbody>
+        const size = l.mode === 'sqft' ? `${fmtN(l.w)}×${fmtN(l.h)} ${esc(l.unit)}<div class="det">${fmtN(l.area)} sq ft each</div>` : l.mode === 'rft' ? `${fmtN(l.w)} ${esc(l.unit)}${l.unit !== 'ft' ? `<div class="det">${fmtN(r2(num(l.w) * f))} rft</div>` : ''}` : '—';
+        return `<tr><td class="mut">${i + 1}</td><td>${esc(l.desc || 'Item')}${l.details ? `<div class="det">${esc(l.details)}</div>` : ''}</td><td class="mut">${esc(l.hsn)}</td><td class="r">${size}</td><td class="r">${fmtN(l.qty)}</td>
+          <td class="r">${inr(l.rate)}<div class="det">${l.mode === 'sqft' ? 'per sq ft' : l.mode === 'rft' ? 'per rft' : 'each'}</div></td><td class="c">${fmtN(l.gst)}%</td><td class="r">${inr(l.amount)}</td></tr>`;
+      }).join('') : '<tr class="empty-row"><td colspan="8">Add items on the left. They appear here as you type.</td></tr>'}</tbody>
     </table>
     <div class="after">
       <div>
-        <div class="words"><b>Amount in words</b>${esc(words(c.total))}</div>
-        ${tax.length ? `<table class="taxsum"><thead><tr><th>HSN/SAC</th><th>Rate</th><th>Taxable</th>${c.intra ? '<th>CGST</th><th>SGST</th>' : '<th>IGST</th>'}<th>Total tax</th></tr></thead><tbody>
-          ${tax.map(t => `<tr><td>${esc(t.hsn || '—')}</td><td>${t.rate}%</td><td>${inr(t.taxable)}</td>${c.intra ? `<td>${inr(t.cgst)}</td><td>${inr(t.sgst)}</td>` : `<td>${inr(t.igst)}</td>`}<td>${inr(t.tax)}</td></tr>`).join('')}</tbody></table>` : ''}
-        ${inv.notes ? `<p style="font-size:11.5px;color:var(--mut);margin:10px 0 0"><b style="color:var(--text)">Note:</b> ${nl(inv.notes)}</p>` : ''}
+        <div class="box"><h3>Amount in words</h3><div class="sm">${esc(words(c.total))}</div></div>
+        ${tax.length ? `<div class="box"><h3>Tax summary</h3><table class="taxsum"><thead><tr><th>HSN/SAC</th><th>Rate</th><th>Taxable</th>${c.intra ? '<th>CGST</th><th>SGST</th>' : '<th>IGST</th>'}<th>Tax</th></tr></thead><tbody>
+          ${tax.map(t => `<tr><td>${esc(t.hsn || '—')}</td><td>${t.rate}%</td><td>${inr(t.taxable)}</td>${c.intra ? `<td>${inr(t.cgst)}</td><td>${inr(t.sgst)}</td>` : `<td>${inr(t.igst)}</td>`}<td>${inr(t.tax)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${inv.notes ? `<div class="box"><h3>Notes</h3><div class="sm">${nl(inv.notes)}</div></div>` : ''}
       </div>
-      <table class="totals">
-        <tr><td>Subtotal</td><td>${inr(c.subtotal)}</td></tr>
-        ${c.discount ? `<tr><td>Discount${inv.discount.type === 'percent' ? ` (${fmtN(inv.discount.value)}%)` : ''}</td><td>−${inr(c.discount)}</td></tr><tr><td>Taxable value</td><td>${inr(c.taxable)}</td></tr>` : ''}
-        ${c.intra ? `<tr><td>CGST</td><td>${inr(tax.reduce((s, t) => s + t.cgst, 0))}</td></tr><tr><td>SGST</td><td>${inr(tax.reduce((s, t) => s + t.sgst, 0))}</td></tr>` : `<tr><td>IGST</td><td>${inr(c.tax)}</td></tr>`}
-        ${c.round ? `<tr><td>Round off</td><td>${c.round > 0 ? '+' : '−'}${inr(Math.abs(c.round))}</td></tr>` : ''}
-        <tr class="grand"><td>Total</td><td>${inr(c.total)}</td></tr>
-        ${c.advance ? `<tr><td>Advance received</td><td>−${inr(c.advance)}</td></tr><tr class="bal"><td>Balance due</td><td>${inr(c.balance)}</td></tr>` : ''}
+      <table class="tot">
+        ${row('Subtotal', inr(c.subtotal))}
+        ${c.discount ? row(`Discount${inv.discount.type === 'percent' ? ` (${fmtN(inv.discount.value)}%)` : ''}`, `−${inr(c.discount)}`) + row('Taxable value', inr(c.taxable)) : ''}
+        ${c.intra ? byRate.map(t => row(`CGST ${t.rate / 2}%`, inr(t.cgst)) + row(`SGST ${t.rate / 2}%`, inr(t.sgst))).join('') : byRate.map(t => row(`IGST ${t.rate}%`, inr(t.igst))).join('')}
+        ${c.round ? row('Round off', `${c.round > 0 ? '' : '−'}${inr(Math.abs(c.round))}`) : ''}
+        ${row('Total', inr(c.total), 'grand')}
+        ${c.advance ? row('Advance received', `−${inr(c.advance)}`) + row('Balance due', inr(c.balance), 'bal') : ''}
       </table>
     </div>
     <div class="foot">
-      <div><h4>Payment details</h4><div class="t">${[biz.bank && `Bank: ${esc(biz.bank)}`, biz.account_name && `A/c name: ${esc(biz.account_name)}`, biz.account_no && `A/c no.: ${esc(biz.account_no)}`, biz.ifsc && `IFSC: ${esc(biz.ifsc.toUpperCase())}`, biz.upi && `UPI: <b>${esc(biz.upi)}</b>`].filter(Boolean).join('<br>') || '<span style="color:var(--faint)">Add bank / UPI details under “Signbay details”.</span>'}</div></div>
-      <div><h4>Terms &amp; conditions</h4><div class="t">${esc(biz.terms)}</div></div>
+      <div class="box"><h3>Payment details</h3><div class="t">${pay || '<span style="color:#8a8492">Add bank / UPI details under “Signbay details”.</span>'}</div></div>
+      <div class="box"><h3>Terms &amp; conditions</h3><div class="t">${esc(biz.terms)}</div></div>
       <div class="sign"><div class="space"></div><b>${esc(biz.signatory || `For ${biz.name}`)}</b><div class="who">Authorised signatory</div></div>
     </div>
-  </div>
-  <div class="s-bottom"><span>Thank you for choosing <b>${esc(biz.name)}</b>. We make your brand visible.</span><span>${esc(inv.no)}</span></div>`;
+    <div class="s-footer">Thank you for your business. We look forward to working with you again!</div>
+  </div>`;
   fitSheet();
 }
 function fitSheet() {
@@ -598,6 +592,7 @@ function toast(msg) {
   document.body.append(t); clearTimeout(tt); tt = setTimeout(() => t.remove(), 2200);
 }
 
+document.getElementById('markImg').src = DEFAULT_LOGO;
 renderEditor(); renderSheet();
 </script>
 </body>
