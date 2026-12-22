@@ -34,6 +34,9 @@ async function call(method, url, body, { as = 'admin', key } = {}) {
 }
 
 test.before(async () => {
+  // Cubes only raise requests while the café is open, so keep it open whatever time the tests run
+  const allDay = {}; for (let d = 0; d < 7; d++) allDay[d] = { open: '00:00', close: '23:59', closed: false };
+  U.setSetting('hours', allDay);
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -210,7 +213,7 @@ test('secondsUntilNextOpen finds the next opening across hours and holidays', ()
     const allOpen = {}; for (let d = 0; d < 7; d++) allOpen[d] = { open: '00:00', close: '23:59', closed: false };
     U.setSetting('hours', allOpen); U.setSetting('holidays', []);
     assert.equal(U.isOpenNow().open, true);
-    assert.equal(U.secondsUntilNextOpen(), 0);
+    assert.equal(U.secondsUntilNextOpen(new Date('2026-01-07T06:30:00Z')), 0); // a fixed midday in India: the closing minute itself (23:59) counts as closed here
 
     // closed every day of the week → nothing found in the lookahead window
     const allClosed = {}; for (let d = 0; d < 7; d++) allClosed[d] = { open: '09:00', close: '18:00', closed: true };

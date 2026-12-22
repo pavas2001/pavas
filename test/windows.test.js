@@ -66,6 +66,14 @@ test('closing-watch.js does nothing while the café is open', () => {
   const backupDir = path.join(dir, 'open-backups');
   const env = { PIXBERRY_DB: dbFile, PIXBERRY_BACKUP_DIR: backupDir, ADMIN_PASSWORD: 'open-test-pw-123' };
   execFileSync(node, ['--disable-warning=ExperimentalWarning', path.join(__dirname, '..', 'scripts', 'seed.js')], { env: { PATH: process.env.PATH, ...env } });
+
+  // open all day, every day, so the result doesn't depend on when the tests run
+  execFileSync(node, ['--disable-warning=ExperimentalWarning', '-e', `
+    const U = require(${JSON.stringify(path.join(__dirname, '..', 'server', 'util.js'))});
+    const open = {}; for (let d = 0; d < 7; d++) open[d] = { open: '00:00', close: '23:59', closed: false };
+    U.setSetting('hours', open);
+  `], { env: { PATH: process.env.PATH, ...env } });
+
   const out = run('closing-watch.js', env);
   assert.match(out, /Still open/);
   assert.ok(!fs.existsSync(backupDir) || fs.readdirSync(backupDir).length === 0);

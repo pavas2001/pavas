@@ -15,7 +15,7 @@ npm run cube -- <key> water   # simulate a Signal Cube
 
 Node 22.13+ is required (built-in `node:sqlite`). There is no build step, linter or formatter.
 
-**Tests depend on the time of day.** The seeded café is open 08:00–22:00 Asia/Kolkata (23:00 Fri/Sat). Outside those hours, 5 tests fail because the café counts as closed: four cube tests in `signal.test.js` and "does nothing while the café is open" in `windows.test.js`. Check the IST time before treating these as a regression.
+Tests must pass at any time of day. The seeded café is only open 08:00–22:00 Asia/Kolkata (23:00 Fri/Sat), so a test that depends on it being open or closed must set the `hours` setting itself.
 
 Tests seed a temporary database, start the real app and call it over HTTP. `PIXBERRY_DB` must be set before requiring anything in `server/`, because `db.js` opens the database on load.
 
