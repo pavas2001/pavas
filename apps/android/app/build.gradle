@@ -7,8 +7,8 @@ android {
         applicationId 'in.pixberry.app'
         minSdk 24
         targetSdk 34
-        versionCode 41
-        versionName '4.3'
+        versionCode 42
+        versionName '4.4'
     }
     signingConfigs {
         // The signing key comes from the build machine (GitHub secret PIXBERRY_KEYSTORE); see .github/workflows/apps.yml

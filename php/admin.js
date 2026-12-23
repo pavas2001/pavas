@@ -653,6 +653,31 @@
     if (!port.readable && !port.writable) await port.open({ baudRate: Number(baud) || 9600 });
     const w = port.writable.getWriter(); try { await w.write(bytes); } finally { w.releaseLock(); }
   }
+  // Bluetooth printers: classic Bluetooth through the PIXBN Android app; Bluetooth LE (BLE) printers through Chrome / Edge (Web Bluetooth)
+  const appBt = () => !!(window.PixberryApp && window.PixberryApp.btPrint);
+  const BT_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ae30-0000-1000-8000-00805f9b34fb', '0000fee7-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb'];
+  const btDevs = {};   // Web Bluetooth devices picked since this page opened (browsers forget them on reload)
+  async function btChar(dev) {
+    const gatt = dev.gatt.connected ? dev.gatt : await dev.gatt.connect();
+    for (const sv of BT_SERVICES) { let s; try { s = await gatt.getPrimaryService(sv); } catch { continue; }
+      for (const ch of await s.getCharacteristics()) if (ch.properties.writeWithoutResponse || ch.properties.write) return ch; }
+    throw new Error("This Bluetooth device doesn't take print data. Choose the printer again, or use the PIXBN Android app for classic Bluetooth printers.");
+  }
+  async function sendBt(sel, bytes) {
+    if (!sel) throw new Error('No Bluetooth printer chosen. Open Printer setup and press Connect printer.');
+    if (appBt()) return new Promise((res, rej) => { const id = ++usbSeq; usbWait[id] = { res, rej };
+      window.PixberryApp.btPrint(id, b64(bytes), sel.address);
+      setTimeout(() => { if (usbWait[id]) { delete usbWait[id]; rej(new Error('The Bluetooth printer did not answer. Check it is on and near this device.')); } }, 40000); });
+    if (!navigator.bluetooth) throw new Error('Bluetooth printing needs Chrome or Edge, or the PIXBN Android app.');
+    let dev = btDevs[sel.id];
+    if (!dev && navigator.bluetooth.getDevices) { try { dev = (await navigator.bluetooth.getDevices()).find(d => d.id === sel.id); if (dev) btDevs[sel.id] = dev; } catch { /* not offered */ } }
+    if (!dev) throw new Error('The browser needs the Bluetooth printer chosen again after the page reloads. Open Printer setup and press Connect printer.');
+    let ch;
+    try { ch = await btChar(dev); } catch (e) { if (/doesn't take/.test(e.message)) throw e; throw new Error('The Bluetooth printer is off or out of range. Switch it on, keep it near this device and print again.'); }
+    const n = ch.properties.writeWithoutResponse ? 180 : 100;
+    for (let i = 0; i < bytes.length; i += n) { const part = bytes.slice(i, i + n);
+      if (ch.properties.writeWithoutResponse) { await ch.writeValueWithoutResponse(part); await new Promise(r => setTimeout(r, 20)); } else await ch.writeValue(part); }
+  }
   const cdev = c => c.dev && c.dev.via === c.mode ? c.dev : null;
   const b64 = bytes => { let out = ''; for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(out); };
   // Wi-Fi printer: queue the ticket; the print agent in the café (hub / Windows bridge) prints it. Waits up to ~15 s for the result.
@@ -675,7 +700,7 @@
     }
     throw new Error('The Wi-Fi printer is slow to answer. The ticket is still queued.');
   }
-  async function sendTo(c, bytes, label = '') { if (c.mode === 'usb') return sendUsb(cdev(c), bytes); if (c.mode === 'serial') return sendSerial(cdev(c), c.baud, bytes); if (c.mode === 'wifi') return sendWifi(c, bytes, label); }
+  async function sendTo(c, bytes, label = '') { if (c.mode === 'bt') return sendBt(cdev(c), bytes); if (c.mode === 'usb') return sendUsb(cdev(c), bytes); if (c.mode === 'serial') return sendSerial(cdev(c), c.baud, bytes); if (c.mode === 'wifi') return sendWifi(c, bytes, label); }
   // send a ticket to the café printer: Wi-Fi printers straight away, USB / browser printers through the print station
   const stationName = () => (ME.print_shared && ME.print_shared.station_name) || 'the counter';
   async function pollJob(id, station) {
@@ -2443,7 +2468,7 @@
 
   // =========================================================== PRINTER SETUP (this device)
   function printers() {
-    const v = prn(), canUsb = !!navigator.usb || appUsb(), canSerial = !!navigator.serial, admin = ME.areas.includes('setup');
+    const v = prn(), canUsb = !!navigator.usb || appUsb(), canSerial = !!navigator.serial, canBt = !!navigator.bluetooth || appBt(), admin = ME.areas.includes('setup');
     let canShare = !!ME.print_shared && !isStation();
     const sample = { number: 128, created_at: new Date().toISOString(), kind: 'dine_in', table: 'T4', customer: 'Test print', phone: '', paid: false, kot: 1, discount: 0, note: 'Printer test',
       items: [{ name: 'Cappuccino', qty: 2, price: 160, kot: 1, note: 'less sugar' }, { name: 'Paneer tikka wrap', qty: 1, price: 199, kot: 1 }], payments: [] };
@@ -2456,12 +2481,12 @@
       return `<div class="card" data-pk="${kind}"><div class="card-h"><h2>${title}</h2><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-ptest="${kind}">${icon('print')} Print test</button>${x ? '<button class="btn sm danger" data-pxdel="1">Remove</button>' : ''}</span></div>
         ${x ? `<label>Section name<input data-pf="name" maxlength="30" value="${esc(c.name)}" placeholder="e.g. Bar, Cold drinks, Hot drinks"></label>
           <div><div class="hint" style="margin-bottom:6px">Menu categories printed here</div><div class="row" style="gap:6px">${CATS.map(ct => `<label class="chipck"><input type="checkbox" data-pcat="${esc(ct)}" ${(c.cats || []).includes(ct) ? 'checked' : ''}> ${esc(ct)}</label>`).join('') || '<span class="faint">Add dishes with categories in Menu first.</span>'}</div></div>` : ''}
-        <div class="seg" role="group" aria-label="How to print">${[...(canShare && !x ? [['shared', 'Café printer']] : []), ['browser', 'Browser print'], ['usb', 'USB direct'], ['wifi', 'Network (LAN / Wi-Fi)'], ['serial', 'USB serial']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="seg" role="group" aria-label="How to print">${[...(canShare && !x ? [['shared', 'Café printer']] : []), ['browser', 'Browser print'], ['usb', 'USB direct'], ['wifi', 'Network (LAN / Wi-Fi)'], ['bt', 'Bluetooth'], ['serial', 'USB serial']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         ${c.mode === 'shared' ? `<p class="hint" style="margin:0">Prints on the café's ${kind === 'bill' ? 'bill' : 'kitchen'} printer${ME.print_shared[kind].mode === 'wifi' ? ' (Wi-Fi)' : ` connected to <b>${esc(stationName())}</b>. Keep PIXBN open on ${esc(stationName())}`}. Nothing to set up on this device.${kind === 'kot' && ME.print_shared.extra.length ? ` Items for ${ME.print_shared.extra.map(e => esc(e.name)).join(', ')} go to their own printers.` : ''}</p>` : c.mode === 'browser' ? `<p class="hint" style="margin:0">Uses the computer's print dialog with the installed printer driver. The bill layout comes from Customize. Works on every browser and printer.</p>` : `
           ${c.mode === 'wifi' ? `<label>Printer's network address<input data-pf="ip" value="${esc(c.ip || '')}" placeholder="192.168.1.50:9100" inputmode="decimal" autocomplete="off"></label>
             <p class="hint" style="margin:0">Hold the printer's FEED button while switching it on to print its self-test page: it shows the IP address. Port is usually 9100. Works for printers on a LAN cable or Wi-Fi. ${window.PixberryApp && window.PixberryApp.netPrint ? '<b>In this Android app, tickets go straight to the printer: no print agent needed.</b>' : 'From a browser, a print agent in the café sends the tickets (see below). In the PIXBN Android app, no agent is needed.'}</p>`
-          : (c.mode === 'usb' ? canUsb : canSerial) ? `<div class="row"><span class="grow"><b>${cdev(c) ? esc(devName(c.dev)) : 'No printer chosen'}</b>${cdev(c) ? (devs.some(d => devKey(d) === devKey(c.dev)) ? ' <span class="chip ok">Allowed</span>' : ' <span class="chip alert">Not plugged in / not allowed</span>') : ''}</span>
-            <button class="btn sm violet" data-pconn="1">${cdev(c) ? 'Change printer' : 'Connect printer'}</button></div>` : `<p class="banner warn" style="margin:0">${c.mode === 'usb' ? 'Direct USB needs Chrome or Edge, or the PIXBN Android app (update it from Setup → Download app).' : 'USB serial needs Chrome or Edge on a computer.'}</p>`}
+          : (c.mode === 'usb' ? canUsb : c.mode === 'bt' ? canBt : canSerial) ? `${c.mode === 'bt' ? `<p class="hint" style="margin:0">${appBt() ? 'First pair the printer in Android <b>Settings → Bluetooth</b> (PIN is often 0000 or 1234), then press Connect printer and pick it.' : 'For Bluetooth LE (BLE) thermal printers. Switch the printer on, press Connect printer and pick it. After the page reloads, press Connect once more. Classic Bluetooth printers work in the PIXBN Android app.'}</p>` : ''}<div class="row"><span class="grow"><b>${cdev(c) ? esc(devName(c.dev)) : 'No printer chosen'}</b>${cdev(c) && c.mode === 'bt' ? (appBt() || btDevs[c.dev.id] ? ' <span class="chip ok">Ready</span>' : ' <span class="chip alert">Press Connect after reload</span>') : cdev(c) ? (devs.some(d => devKey(d) === devKey(c.dev)) ? ' <span class="chip ok">Allowed</span>' : ' <span class="chip alert">Not plugged in / not allowed</span>') : ''}</span>
+            <button class="btn sm violet" data-pconn="1">${cdev(c) ? 'Change printer' : 'Connect printer'}</button></div>` : `<p class="banner warn" style="margin:0">${c.mode === 'bt' ? 'Bluetooth printing needs Chrome or Edge (Android, Windows, Mac), or the PIXBN Android app. In the Windows app, pair the printer in Windows Settings and use Browser print.' : c.mode === 'usb' ? 'Direct USB needs Chrome or Edge, or the PIXBN Android app (update it from Setup → Download app).' : 'USB serial needs Chrome or Edge on a computer.'}</p>`}
           ${c.mode === 'serial' ? `<label>Speed (baud)<select data-pf="baud">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${Number(c.baud) === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>` : ''}
           <div class="g2"><label>Paper<select data-pf="cols"><option value="32" ${Number(c.cols) === 32 ? 'selected' : ''}>58 mm (32 letters a line)</option><option value="42" ${Number(c.cols) === 42 ? 'selected' : ''}>80 mm small font (42)</option><option value="48" ${Number(c.cols) === 48 ? 'selected' : ''}>80 mm (48 letters a line)</option></select></label>
             <label>Copies<select data-pf="copies">${[1, 2, 3].map(n => `<option ${Number(c.copies) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -2503,7 +2528,7 @@
           <div><b>Windows says the printer is busy / can't be claimed?</b> Windows' own driver is holding it. Either use Browser print, or switch that printer to the WinUSB driver with the free tool Zadig (then only the browser uses it).</div>
           <div><b>USB serial (COM):</b> for printers that appear as a COM port (CH340 / Prolific cables). Pick the port and the speed printed on the printer's self-test page (often 9600 or 115200).</div>
           <div><b>Wi-Fi printer:</b> works from any phone, tablet or PC. A browser can't reach a network printer by itself, so one small helper in the café sends the tickets: the <b>PIXBN hub</b> (if you use table cubes) or the free <b>Windows print bridge</b> on the counter PC. Both need your PIXBN site on normal paid hosting.</div>
-          <div><b>Bluetooth printers:</b> use Browser print with the printer's driver or app.</div></div></div></div>`;
+          <div><b>Bluetooth printers:</b> choose <b>Bluetooth</b>. In the PIXBN Android app, pair the printer in Android Settings → Bluetooth first, then Connect printer: works with almost every 58/80 mm Bluetooth thermal printer. In Chrome or Edge, Bluetooth LE (BLE) printers connect directly. On Windows you can also pair the printer in Windows and use Browser print.</div></div></div></div>`;
       if ($('#agentCard')) drawAgent();
       if ($('#stSt')) drawStation();
       $('#scBaud').onchange = $('#scAsk').onchange = () => store.set('pb.scale', { ...scaleCfg(), baud: Number($('#scBaud').value), ask: $('#scAsk').value });
@@ -2562,7 +2587,20 @@
       const m = e.target.closest('[data-pm]'); if (m) { c.mode = m.dataset.pm; save(); draw(); return; }
       if (e.target.closest('[data-pconn]')) {
         try {
-          if (c.mode === 'usb' && appUsb()) {   // Android app: pick from what is plugged in
+          if (c.mode === 'bt' && appBt()) {   // Android app: printers paired in Android's Bluetooth settings
+            const list = JSON.parse(window.PixberryApp.btList());
+            if (list.error) { toast(list.error, 'bad'); return; }
+            if (!list.length) { toast('No paired Bluetooth printer. Pair it in Android Settings → Bluetooth first (PIN is often 0000 or 1234).', 'bad'); return; }
+            list.sort((a, b) => b.printer - a.printer);
+            const pick = list.length === 1 ? list[0] : await new Promise(res => { const m = modal(`<h2>Choose the Bluetooth printer</h2><div class="grid">${list.map((d, i) => `<button class="btn lg" data-pk2="${i}">${esc(d.name)} <span class="faint">${d.printer ? '(printer)' : esc(d.address)}</span></button>`).join('')}</div><button class="btn ghost" data-close>Cancel</button>`);
+              m.el.addEventListener('click', ev => { const b2 = ev.target.closest('[data-pk2]'); if (b2) { m.close(); res(list[Number(b2.dataset.pk2)]); } }); });
+            if (!pick) return;
+            c.dev = { via: 'bt', address: pick.address, name: pick.name };
+          } else if (c.mode === 'bt') {
+            const d = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BT_SERVICES });
+            btDevs[d.id] = d; await btChar(d);
+            c.dev = { via: 'bt', id: d.id, name: d.name || 'Bluetooth printer' };
+          } else if (c.mode === 'usb' && appUsb()) {   // Android app: pick from what is plugged in
             const list = JSON.parse(window.PixberryApp.usbList());
             if (!list.length) { toast('No USB device found. Plug in the printer (on a phone, with a USB-OTG cable) and try again.', 'bad'); return; }
             const pick = list.length === 1 ? list[0] : await new Promise(res => { const m = modal(`<h2>Choose the printer</h2><div class="grid">${list.map((d, i) => `<button class="btn lg" data-pk2="${i}">${esc(d.name)} <span class="faint">(${d.vendorId.toString(16)}:${d.productId.toString(16)})</span></button>`).join('')}</div><button class="btn ghost" data-close>Cancel</button>`);

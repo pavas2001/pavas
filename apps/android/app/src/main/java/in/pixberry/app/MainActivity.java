@@ -5,6 +5,10 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothSocket;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
 import android.hardware.usb.UsbConstants;
@@ -246,6 +250,42 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    // ---------- Bluetooth receipt printers (classic Bluetooth, serial port profile): pair the printer in Android's Bluetooth settings first ----------
+    private static final java.util.UUID SPP = java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
+    private static final int BT_REQ = 7;
+    private final Object btLock = new Object();
+    private BluetoothAdapter bt() { BluetoothManager m = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE); return m == null ? null : m.getAdapter(); }
+    private boolean btAllowed() {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) return true;
+        runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, BT_REQ));
+        return false;
+    }
+    @SuppressLint("MissingPermission")
+    private void btSend(int id, String addr, byte[] data) {
+        new Thread(() -> {
+            synchronized (btLock) {   // one ticket at a time: a printer takes one Bluetooth connection
+                BluetoothAdapter a = bt();
+                if (a == null) { usbDone(id, false, "This device has no Bluetooth."); return; }
+                if (!a.isEnabled()) { usbDone(id, false, "Bluetooth is off. Turn it on and print again."); return; }
+                if (!BluetoothAdapter.checkBluetoothAddress(addr)) { usbDone(id, false, "Choose the Bluetooth printer again in Printer setup."); return; }
+                BluetoothDevice d = a.getRemoteDevice(addr);
+                try { a.cancelDiscovery(); } catch (Exception ignored) { }
+                BluetoothSocket sk = null;
+                try {
+                    try { sk = d.createRfcommSocketToServiceRecord(SPP); sk.connect(); }
+                    catch (Exception first) { try { if (sk != null) sk.close(); } catch (Exception ignored) { } sk = d.createInsecureRfcommSocketToServiceRecord(SPP); sk.connect(); }
+                    java.io.OutputStream o = sk.getOutputStream();
+                    for (int off = 0; off < data.length; off += 512) { o.write(data, off, Math.min(512, data.length - off)); o.flush(); try { Thread.sleep(20); } catch (InterruptedException ignored) { } }
+                    try { Thread.sleep(Math.min(3000, 400 + data.length / 20)); } catch (InterruptedException ignored) { }   // let the printer take the last bytes before closing
+                    usbDone(id, true, null);
+                } catch (Exception e) {
+                    usbDone(id, false, "The Bluetooth printer did not answer. Check it is on, charged and near this device, and that no other phone is connected to it.");
+                } finally { try { if (sk != null) sk.close(); } catch (Exception ignored) { } }
+            }
+        }).start();
+    }
+
     private static boolean isLanIp(String h) {
         if (h == null || !h.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return false;
         String[] p = h.split("\\."); int a = Integer.parseInt(p[0]), b = Integer.parseInt(p[1]);
@@ -304,6 +344,27 @@ public class MainActivity extends Activity {
                     usbDone(id, false, "The printer at " + host + ":" + port + " did not answer. Check it is on, the cable is in, and this phone is on the café Wi-Fi.");
                 }
             }).start();
+        }
+        // Bluetooth printers paired with this phone / tablet (Android Settings → Bluetooth)
+        @SuppressLint("MissingPermission")
+        @JavascriptInterface public String btList() {
+            JSONArray a = new JSONArray();
+            BluetoothAdapter ad = bt();
+            if (ad == null) return "{\"error\":\"This device has no Bluetooth.\"}";
+            if (!btAllowed()) return "{\"error\":\"Allow PIXBN to use nearby devices (Bluetooth), then try again.\"}";
+            if (!ad.isEnabled()) return "{\"error\":\"Bluetooth is off. Turn it on, then try again.\"}";
+            try {
+                for (BluetoothDevice d : ad.getBondedDevices()) {
+                    int cls = 0; try { cls = d.getBluetoothClass() != null ? d.getBluetoothClass().getMajorDeviceClass() : 0; } catch (Exception ignored) { }
+                    a.put(new JSONObject().put("address", d.getAddress()).put("name", d.getName() != null ? d.getName() : d.getAddress())
+                        .put("printer", cls == android.bluetooth.BluetoothClass.Device.Major.IMAGING));
+                }
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+        @JavascriptInterface public void btPrint(int id, String b64, String address) {
+            if (!btAllowed()) { usbDone(id, false, "Allow PIXBN to use nearby devices (Bluetooth), then print again."); return; }
+            btSend(id, address, Base64.decode(b64, Base64.DEFAULT));
         }
         @JavascriptInterface public boolean isApp() { return true; }
         @JavascriptInterface public void connectCode(String code) {

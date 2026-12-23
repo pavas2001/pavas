@@ -410,7 +410,7 @@ case 'print_shared_save':   // admin: share this device's printers with every st
     if (empty($b['on'])) { save_settings(['print_shared' => null]); audit('Café printers', 'Stopped sharing printers'); out(['print_shared' => null]); }
     $clean = function ($c, bool $kot) {
         $c = is_array($c) ? $c : [];
-        $mode = in_array($c['mode'] ?? '', ['browser', 'usb', 'wifi', 'serial'], true) ? $c['mode'] : 'browser';
+        $mode = in_array($c['mode'] ?? '', ['browser', 'usb', 'wifi', 'bt', 'serial'], true) ? $c['mode'] : 'browser';
         $ip = trim((string)($c['ip'] ?? ''));
         if ($mode === 'wifi' && !preg_match('/^(10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d{1,5})?$/', $ip)) fail('Enter the Wi-Fi printer\'s local address (e.g. 192.168.1.50:9100) before sharing.');
         return ['mode' => $mode, 'ip' => $mode === 'wifi' ? $ip : '', 'cols' => in_array((int)($c['cols'] ?? 48), [32, 42, 48], true) ? (int)$c['cols'] : 48, 'cut' => !empty($c['cut']),
