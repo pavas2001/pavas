@@ -538,11 +538,12 @@
     bill: { mode: 'browser', dev: null, ip: '', baud: 9600, cols: 48, cut: true, drawer: false, qr: true, copies: 1, rupee: 'Rs.' },
     kot: { mode: 'browser', dev: null, ip: '', baud: 9600, cols: 48, cut: true, big: true, copies: 1, rupee: 'Rs.' },
     extra: [],   // more KOT printers, each for some menu categories (e.g. cold drinks → bar printer)
+    lib: [],     // printers saved on this device by name; each bill / KOT / section printer can use one as its default
     auto: { kot: store.get('pb.autoKot', false), kot_confirm: store.get('pb.autoKot', false), kot_incoming: false, bill: false },
   };
   // café printers shared by the admin: one device (the print station) prints for every staff phone / tablet / PC
   const isStation = () => { const sh = ME && ME.print_shared, sid = store.get('pb.station', ''); return !!(sh && sid && (!sh.station || sh.station === sid)); };
-  const prn = () => { const v = store.get('pb.printers', {}), r = { bill: { ...PRN_DEFAULT.bill, ...(v.bill || {}) }, kot: { ...PRN_DEFAULT.kot, ...(v.kot || {}) }, extra: (v.extra || []).map(e => ({ ...PRN_DEFAULT.kot, name: 'KOT printer', cats: [], ...e })), auto: { ...PRN_DEFAULT.auto, ...(v.auto || {}) } };
+  const prn = () => { const v = store.get('pb.printers', {}), r = { bill: { ...PRN_DEFAULT.bill, ...(v.bill || {}) }, kot: { ...PRN_DEFAULT.kot, ...(v.kot || {}) }, extra: (v.extra || []).map(e => ({ ...PRN_DEFAULT.kot, name: 'KOT printer', cats: [], ...e })), auto: { ...PRN_DEFAULT.auto, ...(v.auto || {}) }, lib: Array.isArray(v.lib) ? v.lib : [] };
     const sh = ME && ME.print_shared, st = isStation();
     for (const k of ['bill', 'kot']) { if (sh && !st && !(v[k] && v[k].mode)) r[k].mode = 'shared'; if (r[k].mode === 'shared' && (!sh || st)) r[k].mode = 'browser'; }
     return r; };
@@ -679,6 +680,7 @@
       if (ch.properties.writeWithoutResponse) { await ch.writeValueWithoutResponse(part); await new Promise(r => setTimeout(r, 20)); } else await ch.writeValue(part); }
   }
   const cdev = c => c.dev && c.dev.via === c.mode ? c.dev : null;
+  const PM_NAME = { browser: 'Browser print', usb: 'USB direct', wifi: 'Network', bt: 'Bluetooth', serial: 'USB serial', shared: 'Café printer' };
   const b64 = bytes => { let out = ''; for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(out); };
   // Wi-Fi printer: queue the ticket; the print agent in the café (hub / Windows bridge) prints it. Waits up to ~15 s for the result.
   async function sendWifi(c, bytes, label) {
@@ -1184,7 +1186,7 @@
       const sd = t.closest('[data-sdel]'); if (sd) { const idx = Number(sd.dataset.sdel), l = S.order.items[idx]; if (!confirm(`Remove ${l.qty} × ${l.name} from bill #${S.order.number}?`)) return;
         S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: 0 } }); printVoid(S.order, S.order.voided); ITEMS = await api('items'); drawTiles(); drawTicket(); toast('Item removed from the bill'); return; }
       const add = t.closest('[data-add]'); if (add) { addItem(Number(add.dataset.add)); return; }
-      const cat = t.closest('[data-c]'); if (cat) { S.cat = cat.dataset.c; $$('#pcats button').forEach(b => b.classList.toggle('on', b === cat)); drawTiles(); return; }
+      const cat = t.closest('[data-c]'); if (cat) { S.cat = cat.dataset.c; if (S.cat && S.q) { S.q = ''; if ($('#pq')) $('#pq').value = ''; } $$('#pcats button').forEach(b => b.classList.toggle('on', b === cat)); drawTiles(); return; }
       const k = t.closest('[data-kind]'); if (k) { S.kind = k.dataset.kind; store.set('pb.posKind', S.kind); S.order = null; S.parcelAmt = null; S.parcelLbl = ''; S.pShow = false; if (S.kind === 'dine_in') S.order = tables.find(x => x.label === S.table)?.order || null; drawTicket(); return; }
       const nq = t.closest('[data-nq]'); if (nq) { const id = Number(nq.dataset.nq), c = S.cart.get(id); c.qty += Number(nq.dataset.d); if (c.qty <= 0) S.cart.delete(id); drawTiles(); drawTicket(); return; }
       const sq = t.closest('[data-sq]'); if (sq) { const idx = Number(sq.dataset.sq); const nqv = S.order.items[idx].qty + Number(sq.dataset.d); S.order = await api('order_lines', { id: S.order.id, qtys: { [idx]: nqv } }); printVoid(S.order, S.order.voided); ITEMS = await api('items'); drawTiles(); drawTicket(); if (nqv <= 0) toast('Item removed from the bill'); return; }
@@ -1219,7 +1221,9 @@
         setParcel(v === '' ? null : Math.max(0, Math.min(1000, Number(v) || 0)), $('#pplbl').value).catch(err => toast(err.message, 'bad')); }
     });
     v.addEventListener('input', e => {
-      if (e.target.id === 'pq') { S.q = e.target.value; drawTiles(); }
+      if (e.target.id === 'pq') { S.q = e.target.value;   // searching looks through the whole menu: the category goes back to All
+        if (S.q.trim() && S.cat) { S.cat = ''; $$('#pcats button').forEach(b => b.classList.toggle('on', b.dataset.c === '')); }
+        drawTiles(); }
       if (e.target.id === 'pdisc') { S.discVal = Math.max(0, Number(e.target.value) || 0); const pos = e.target.selectionStart; drawTicket(); const d = $('#pdisc'); d.focus(); try { d.setSelectionRange(pos, pos); } catch { /* number input */ } }
     });
     $('#pq').addEventListener('keydown', e => { if (e.key === 'Enter') { const first = visible().find(i => !i.sold_out && !(i.stock !== null && i.stock <= 0)); if (first) { $(`[data-add="${first.id}"]`)?.click(); e.target.select(); } } });
@@ -2481,6 +2485,8 @@
       return `<div class="card" data-pk="${kind}"><div class="card-h"><h2>${title}</h2><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-ptest="${kind}">${icon('print')} Print test</button>${x ? '<button class="btn sm danger" data-pxdel="1">Remove</button>' : ''}</span></div>
         ${x ? `<label>Section name<input data-pf="name" maxlength="30" value="${esc(c.name)}" placeholder="e.g. Bar, Cold drinks, Hot drinks"></label>
           <div><div class="hint" style="margin-bottom:6px">Menu categories printed here</div><div class="row" style="gap:6px">${CATS.map(ct => `<label class="chipck"><input type="checkbox" data-pcat="${esc(ct)}" ${(c.cats || []).includes(ct) ? 'checked' : ''}> ${esc(ct)}</label>`).join('') || '<span class="faint">Add dishes with categories in Menu first.</span>'}</div></div>` : ''}
+        <div class="row" style="gap:8px;align-items:flex-end"><label class="grow">Default printer<select data-puse="1"><option value="">${c.mode === 'shared' ? 'Café printer (shared)' : 'Set up here (below)'}</option>${v.lib.map(L => `<option value="${esc(L.id)}" ${c.use === L.id ? 'selected' : ''}>${esc(L.name)} · ${PM_NAME[L.mode] || L.mode}</option>`).join('')}</select></label>
+          ${c.mode !== 'browser' && c.mode !== 'shared' && !c.use ? '<button class="btn sm" data-psave="1">Save as printer</button>' : ''}</div>
         <div class="seg" role="group" aria-label="How to print">${[...(canShare && !x ? [['shared', 'Café printer']] : []), ['browser', 'Browser print'], ['usb', 'USB direct'], ['wifi', 'Network (LAN / Wi-Fi)'], ['bt', 'Bluetooth'], ['serial', 'USB serial']].map(([k, l]) => `<button data-pm="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         ${c.mode === 'shared' ? `<p class="hint" style="margin:0">Prints on the café's ${kind === 'bill' ? 'bill' : 'kitchen'} printer${ME.print_shared[kind].mode === 'wifi' ? ' (Wi-Fi)' : ` connected to <b>${esc(stationName())}</b>. Keep PIXBN open on ${esc(stationName())}`}. Nothing to set up on this device.${kind === 'kot' && ME.print_shared.extra.length ? ` Items for ${ME.print_shared.extra.map(e => esc(e.name)).join(', ')} go to their own printers.` : ''}</p>` : c.mode === 'browser' ? `<p class="hint" style="margin:0">Uses the computer's print dialog with the installed printer driver. The bill layout comes from Customize. Works on every browser and printer.</p>` : `
           ${c.mode === 'wifi' ? `<label>Printer's network address<input data-pf="ip" value="${esc(c.ip || '')}" placeholder="192.168.1.50:9100" inputmode="decimal" autocomplete="off"></label>
@@ -2495,6 +2501,11 @@
           ${kind === 'bill' ? `<label class="check"><input type="checkbox" data-pc2="drawer" ${c.drawer ? 'checked' : ''}> Open the cash drawer when a paid bill prints</label>
             <label class="check"><input type="checkbox" data-pc2="qr" ${c.qr ? 'checked' : ''}> Print the UPI pay QR on unpaid bills</label>` : `<label class="check"><input type="checkbox" data-pc2="big" ${c.big ? 'checked' : ''}> Big item text (easy to read in the kitchen)</label>`}`}
       </div>`; };
+    const usedBy = id => [['bill', 'Bill'], ['kot', 'KOT'], ...v.extra.map((e, i) => ['x' + i, e.name])].filter(([k]) => cfgOf(k).use === id).map(([, l]) => l);
+    const libCard = () => `<div class="card"><div class="card-h"><div><h2>My printers</h2><p class="hint" style="margin:0">Save each printer once (USB direct, network, USB serial or Bluetooth), then pick it as the <b>Default printer</b> for the bill, the KOT or a food section. Changing a saved printer updates everywhere it is used.</p></div></div>
+      ${v.lib.length ? `<div class="tbl"><table><tbody>${v.lib.map(L => { const u = usedBy(L.id); return `<tr><td><b>${esc(L.name)}</b></td><td class="muted">${PM_NAME[L.mode] || L.mode}${L.mode === 'wifi' ? ' · ' + esc(L.ip || '') : L.dev ? ' · ' + esc(devName(L.dev)) : ''}</td>
+        <td>${u.length ? u.map(x => `<span class="chip ok">Default: ${esc(x)}</span>`).join(' ') : '<span class="faint">Not used</span>'}</td><td class="r"><button class="btn sm ghost" data-plren="${esc(L.id)}">Rename</button> <button class="btn sm danger" data-pldel="${esc(L.id)}">Remove</button></td></tr>`; }).join('')}</tbody></table></div>`
+        : '<p class="hint" style="margin:0">No saved printers yet. Set up a printer in the Bill or KOT card below and press <b>Save as printer</b>.</p>'}</div>`;
     const draw = () => {
       canShare = !!ME.print_shared && !isStation();
       const sh = ME.print_shared, here = isStation();
@@ -2507,6 +2518,7 @@
               ${admin ? `<div class="row"><button class="btn violet" id="shUpd">Share my printer changes</button><button class="btn danger" id="shOff">Stop sharing</button></div><p class="hint" style="margin:0">After changing a printer below, press <b>Share my printer changes</b> so other devices know about new Wi-Fi addresses or food sections.</p>` : ''}`
           : `<p class="hint" style="margin:0">The café printers are on <b>${esc(sh.station_name)}</b>. Choose <b>Café printer</b> for the bill and KOT below to print there from this device.</p>
               ${admin ? `<div class="row"><button class="btn" id="shMove">Make this device the print station</button><button class="btn danger" id="shOff">Stop sharing</button></div>` : ''}`}</div>
+        ${libCard()}
         <div class="g2">${box('bill')}${box('kot')}</div>
         ${v.kot.mode === 'shared' ? '' : `<div class="card"><div class="card-h"><div><h2>More KOT printers by food section</h2><p class="hint" style="margin:0">e.g. food to the kitchen printer, cold drinks to printer B, hot drinks to printer C. Each section gets only its own items; everything else goes to the main KOT printer.</p></div><button class="btn violet" id="pxadd">${icon('plus')} Add KOT printer</button></div></div>
         ${v.extra.length ? `<div class="g2">${v.extra.map((_, i) => box('x' + i)).join('')}</div>` : ''}`}
@@ -2560,7 +2572,11 @@
       try { CATS = [...new Set((await api('items')).map(i => i.cat))]; } catch { /* keep */ }
       try { serialList = navigator.serial ? (await navigator.serial.getPorts()).map(p => { const i = p.getInfo(); return { vendorId: i.usbVendorId, productId: i.usbProductId, serialNumber: '', name: 'COM port' }; }) : []; } catch { serialList = []; }
       draw(); };
-    const save = () => { prnSave(v); };
+    const CONN = ['mode', 'dev', 'ip', 'baud', 'cols', 'cut', 'copies', 'rupee'];
+    const allCfg = () => [v.bill, v.kot, ...v.extra];
+    // a box that uses a saved printer: copy its connection changes to the saved printer and to every other box using it
+    const sync = c => { const L = c.use && v.lib.find(x => x.id === c.use); if (!L) return; CONN.forEach(k => { L[k] = c[k]; }); allCfg().forEach(o => { if (o !== c && o.use === L.id) CONN.forEach(k => { o[k] = L[k]; }); }); };
+    const save = () => { allCfg().forEach(o => { if (o.use && !v.lib.some(x => x.id === o.use)) o.use = ''; }); prnSave(v); };
     refresh();
     every(() => { if ($('#agentCard')) drawAgent(); if ($('#stSt')) drawStation(); }, 10000);
     cleanup.push(() => { $('#view').onclick = null; $('#view').onchange = null; });
@@ -2571,8 +2587,12 @@
       if (f.dataset.pcat) { const ct = f.dataset.pcat; c.cats = f.checked ? [...new Set([...(c.cats || []), ct])] : (c.cats || []).filter(z => z !== ct);
         v.extra.forEach(e => { if (e !== c && f.checked) e.cats = (e.cats || []).filter(z => z !== ct); }); save(); draw(); toast('Saved on this device', 'ok'); return; }
       if (f.dataset.pf === 'name') { c.name = f.value.trim() || 'KOT printer'; save(); draw(); return; }
+      if (f.dataset.puse !== undefined) { const L = v.lib.find(x => x.id === f.value);
+        if (L) { CONN.forEach(k => { c[k] = L[k]; }); c.use = L.id; toast(`${L.name} is now the default ${box.dataset.pk === 'bill' ? 'bill' : box.dataset.pk === 'kot' ? 'KOT' : c.name} printer`, 'ok'); } else c.use = '';
+        save(); draw(); return; }
       if (f.dataset.pf) { c[f.dataset.pf] = ['cols', 'copies', 'baud'].includes(f.dataset.pf) ? Number(f.value) : f.value.trim(); save(); if (f.dataset.pf === 'ip') toast('Printer address saved on this device', 'ok'); }
-      if (f.dataset.pc2) { c[f.dataset.pc2] = f.checked; save(); }
+      if (f.dataset.pc2) { c[f.dataset.pc2] = f.checked; }
+      sync(c); save();
     };
     let kArm = false;
     $('#view').onclick = guard(async e => {
@@ -2581,10 +2601,17 @@
       if (e.target.closest('#shOn') || e.target.closest('#shMove')) { await share(shareBody({})); for (const k of ['bill', 'kot']) if (v[k].mode === 'shared') v[k].mode = 'browser'; save(); toast(`Shared. All staff devices now print on ${stationName()}.`, 'ok'); draw(); return; }
       if (e.target.closest('#shUpd')) { await share(shareBody({ keep_station: true })); toast('Printer changes shared with all staff devices', 'ok'); draw(); return; }
       if (e.target.closest('#shOff')) { if (!confirm('Stop sharing the café printers? Staff devices go back to their own printer settings (browser print).')) return; await share({ on: false }); for (const k of ['bill', 'kot']) if (v[k].mode === 'shared') v[k].mode = 'browser'; save(); toast('Stopped sharing', 'ok'); draw(); return; }
+      const pl = e.target.closest('[data-pldel],[data-plren]');
+      if (pl) { const L = v.lib.find(x => x.id === (pl.dataset.pldel || pl.dataset.plren)); if (!L) return;
+        if (pl.dataset.plren) { const nm = (prompt('New name', L.name) || '').trim().slice(0, 30); if (nm) L.name = nm; }
+        else { if (!confirm(`Remove ${L.name}? Printers using it keep its settings.`)) return; v.lib = v.lib.filter(x => x !== L); allCfg().forEach(o => { if (o.use === L.id) o.use = ''; }); }
+        save(); draw(); return; }
       if (e.target.closest('#pxadd')) { v.extra.push({ ...PRN_DEFAULT.kot, name: `KOT printer ${String.fromCharCode(66 + v.extra.length)}`, cats: [] }); save(); draw(); return; }
       const box = e.target.closest('[data-pk]'); if (!box) return; const kind = box.dataset.pk, c = cfgOf(kind);
       if (e.target.closest('[data-pxdel]')) { if (!confirm(`Remove ${c.name}? Its items will print on the main KOT printer.`)) return; v.extra.splice(Number(kind.slice(1)), 1); save(); draw(); return; }
-      const m = e.target.closest('[data-pm]'); if (m) { c.mode = m.dataset.pm; save(); draw(); return; }
+      const m = e.target.closest('[data-pm]'); if (m) { if (c.mode !== m.dataset.pm) c.use = ''; c.mode = m.dataset.pm; save(); draw(); return; }
+      if (e.target.closest('[data-psave]')) { const nm = (prompt('Name this printer (e.g. Counter Bluetooth, Kitchen Wi-Fi)', `${kind === 'bill' ? 'Bill' : kind === 'kot' ? 'Kitchen' : c.name} ${PM_NAME[c.mode] || ''}`.trim()) || '').trim().slice(0, 30); if (!nm) return;
+        const L = { id: 'p' + Date.now().toString(36), name: nm }; CONN.forEach(k => { L[k] = c[k]; }); v.lib.push(L); c.use = L.id; save(); draw(); toast(`Saved ${nm}. Pick it as the Default printer for the bill, KOT or a section.`, 'ok'); return; }
       if (e.target.closest('[data-pconn]')) {
         try {
           if (c.mode === 'bt' && appBt()) {   // Android app: printers paired in Android's Bluetooth settings
@@ -2608,7 +2635,7 @@
             c.dev = { via: 'usb', vendorId: pick.vendorId, productId: pick.productId, serialNumber: '', name: pick.name };
           } else if (c.mode === 'usb') { const d = await navigator.usb.requestDevice({ filters: [] }); c.dev = { via: 'usb', vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || '', name: d.productName || '' }; }
           else { const p2 = await navigator.serial.requestPort(); const i = p2.getInfo(); c.dev = { via: 'serial', vendorId: i.usbVendorId, productId: i.usbProductId, serialNumber: '', name: 'COM port' + (i.usbVendorId ? ` (${i.usbVendorId.toString(16)}:${i.usbProductId.toString(16)})` : '') }; }
-          save(); toast('Printer connected. Press Print test.', 'ok');
+          sync(c); save(); toast('Printer connected. Press Print test.', 'ok');
         } catch (err) { if (!/No device selected|No port selected|cancel/i.test(err.message)) toast(err.message, 'bad'); }
         refresh(); return;
       }
