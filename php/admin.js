@@ -1752,7 +1752,7 @@
       $('#mbar').value = i.barcode || ''; $('#msold').value = i.sold_by || 'unit';
       $('#mt').textContent = 'Edit dish'; $('#msave').textContent = 'Save changes'; $('#mcancel').hidden = false; $('#photoRow').hidden = false; $('#photoHint').hidden = true; $('#mpic').innerHTML = pic(i); $('#mphotoDel').hidden = !i.photo; $('#mname').focus(); };
     let arm = null;
-    $('#mq').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+    $('#mq').oninput = e => { q = e.target.value.trim().toLowerCase(); if (q && fc) { fc = ''; store.set('pb.menuCat', fc); } draw(); };   // searching looks through all categories
     $('#ml').onclick = guard(async e => {
       const fcl = e.target.closest('[data-fc]'); if (fcl) { e.preventDefault(); pickCat(fcl.dataset.fc); $('#mcf').focus(); return; }
       const s = e.target.closest('[data-sold]'), ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
