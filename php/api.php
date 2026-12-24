@@ -261,6 +261,7 @@ switch ($a) {
 case 'menu':
     $t = table_by_token(); $s = settings();
     $items = array_map('item_row', q("SELECT * FROM pb_items WHERE qr_state != 'hidden' ORDER BY cat, sort, name")->fetchAll());
+    $off = cats_off_now(); if ($off) $items = array_values(array_filter($items, fn($i) => !isset($off[$i['cat']])));   // timed menus: only what is served now
     foreach ($items as &$it) { $it['sold_out'] = $it['sold_out'] || $it['qr'] === 'out' || ($it['stock'] !== null && $it['stock'] <= 0); unset($it['stock'], $it['low_stock'], $it['qr']); } unset($it);
     $counter = $t['kind'] === 'counter';
     $why = !feature('qr_ordering') ? 'Ordering from this menu is switched off. Please order with the staff.'
@@ -274,7 +275,7 @@ case 'menu':
          'ordering' => ['enabled' => $why === '', 'why' => $why, 'confirm' => feature('qr_confirm'), 'prepay' => $counter],
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'parcel' => $t['kind'] === 'counter' && parcel_charge('takeaway', [['qty' => 1]]) > 0 ? parcel_cfg() : null,
          'geofence' => ['enabled' => (bool)$s['geofence'], 'radius_m' => (int)$s['radius_m'], 'configured' => $s['lat'] !== null],
-         'items' => $items]);
+         'menus_now' => menus_now(), 'items' => $items]);
 
 case 'locate':
     table_by_token(); throttle('locate', 30, 60);
@@ -301,6 +302,10 @@ case 'order':   // a guest's QR order waits in "Table orders" until a waiter con
         if (q('SELECT 1 FROM pb_qr_orders WHERE utr = ?', [$utr])->fetchColumn()) fail('This UPI transaction ID was already used for another order.', 409);
     }
     [$lines, $subtotal] = price_lines((array)($b['items'] ?? []), 1, true);
+    if ($off = cats_off_now()) foreach ($lines as $l) {   // a dish from a menu that has ended (the guest's page was open from earlier)
+        $c = (string)q('SELECT cat FROM pb_items WHERE id = ?', [$l['id']])->fetchColumn();
+        if (isset($off[$c])) fail($l['name'] . ' is served only at these times: ' . $off[$c] . '. Please remove it and order again.', 409);
+    }
     [, , $total] = bill($subtotal, 0, bill_lines(['parcel' => parcel_charge($counter ? 'takeaway' : 'dine_in', $lines)], $lines));
     $key = token(16);
     $dev = preg_match('/^[A-Za-z0-9_-]{8,40}$/', (string)($b['device'] ?? '')) ? (string)$b['device'] : null;   // random id kept on the guest's phone
@@ -508,7 +513,7 @@ case 'me':
     $s = settings();
     out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(), 'disc_limit' => disc_limit($u['role']), 'fy' => fy_label(), 'aggregators' => aggregators(),
          'gst' => ['rate' => (float)$s['gst'], 'mode' => $s['gst_mode'], 'on' => (bool)$s['gst_on']], 'upi_id' => $s['upi_id'], 'today' => date('Y-m-d'), 'parcel' => parcel_cfg(), 'quick' => can_quick($u), 'quick_cfg' => quick_cfg(),
-         'license' => license_state(), 'ui' => ui_public(), 'print_shared' => shared_printers($u), 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
+         'license' => license_state(), 'ui' => ui_public(), 'print_shared' => shared_printers($u), 'menu_times' => settings()['menu_times'], 'dev_exists' => count_dev() > 0, 'dev_pass_set' => settings()['dev_pass'] !== '',
          'bill' => ['address' => $s['address'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'footer' => $s['bill_footer'], 'logo' => $s['logo'] ? 'uploads/' . $s['logo'] : '']]);
 
 // ================= Subscription =================
@@ -1314,6 +1319,24 @@ case 'purchase_delete':   // a wrong entry: takes the stock back off
 case 'items':
     require_staff('waiter');
     out(array_map('item_row', q('SELECT * FROM pb_items ORDER BY cat, sort, name')->fetchAll()));
+
+case 'menu_times_save':   // time-based menus (breakfast 7–11, snacks 4–7 …)
+    require_staff('menu');
+    if ($method !== 'POST') fail('POST only', 405);
+    $clean = [];
+    foreach (array_slice(is_array($b['menus'] ?? null) ? $b['menus'] : [], 0, 12) as $m) {
+        $name = mb_substr(trim((string)($m['name'] ?? '')), 0, 30);
+        $from = (string)($m['from'] ?? ''); $to = (string)($m['to'] ?? '');
+        if ($name === '') fail('Give each menu a name, e.g. Breakfast.');
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $from) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $to) || $from === $to) fail("Set the start and end time for {$name}.");
+        $cats = array_values(array_unique(array_filter(array_map(fn($c) => mb_substr(trim((string)$c), 0, 40), (array)($m['cats'] ?? [])))));
+        if (!$cats) fail("Choose the categories in the {$name} menu.");
+        $days = array_values(array_unique(array_filter(array_map('intval', (array)($m['days'] ?? [])), fn($d) => $d >= 0 && $d <= 6)));
+        $clean[] = ['id' => preg_match('/^[a-z0-9]{1,16}$/', (string)($m['id'] ?? '')) ? $m['id'] : bin2hex(random_bytes(4)), 'name' => $name, 'from' => $from, 'to' => $to, 'days' => count($days) === 7 ? [] : $days, 'cats' => array_slice($cats, 0, 60)];
+    }
+    save_settings(['menu_times' => $clean]); bump_menu();
+    audit('menu_times', '', $clean ? 'Menu timings: ' . implode(', ', array_map(fn($m) => "{$m['name']} {$m['from']}–{$m['to']}", $clean)) : 'Menu timings switched off');
+    out(['menu_times' => $clean, 'off_now' => cats_off_now()]);
 
 case 'item_save':
     require_staff('menu');

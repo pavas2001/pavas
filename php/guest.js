@@ -93,6 +93,7 @@
         <div class="title">${esc(p.title || 'Menu')}</div>
         <h1 class="welcome">${esc((p.welcome || 'Welcome to {cafe}').replace('{cafe}', c.cafe.name))}</h1>
         ${p.tagline ? `<p class="tagline">${esc(p.tagline)}</p>` : ''}
+        ${(c.menus_now || []).length ? `<p class="tagline"><b>Now serving:</b> ${c.menus_now.map(m => `${esc(m.name)} menu (till ${esc(m.to)})`).join(' · ')}</p>` : ''}
         <div class="chips"><span>${c.table.kind === 'counter' ? ICON.bag + 'Takeaway' : ICON.pin + `Table ${esc(c.table.label)}`}</span>${c.table.floor && c.table.kind !== 'counter' ? `<span>${esc(c.table.floor)}</span>` : ''}<span>${c.table.kind === 'counter' ? 'Pickup at counter' : ICON.dine + 'Dine-in'}</span>${p.instagram ? `<a class="ig" href="https://instagram.com/${esc(String(p.instagram).replace(/^@/, '').replace(/[^\w.]/g, ''))}" target="_blank" rel="noopener">${ICON.ig}${esc(p.instagram)}</a>` : ''}</div></div>
         ${!c.ordering.enabled ? `<div class="loc bad" style="width:100%"><div class="t"><b>Ordering here is not available</b>${esc(c.ordering.why)} You can still browse the menu.</div></div>` : ''}
         ${c.ordering.prepay && c.ordering.enabled ? '<div class="loc idle" style="width:100%"><div class="t"><b>Takeaway is paid online</b>Pay by UPI when you place the order. No cash on delivery.</div></div>' : ''}

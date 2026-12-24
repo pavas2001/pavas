@@ -32,6 +32,8 @@ const PB_DEFAULTS = [
     'loyalty_per_100' => 1, 'schema_v' => 1, 'license_key' => '', 'license_pub' => '', 'trial_start' => '', 'license_ended' => false, 'hub_key' => '', 'hub_seen' => 0, 'print_key' => '', 'print_seen' => 0,
     // café printers every staff device can use: the print station's printers, shared by the admin (null = each device prints on its own)
     'print_shared' => null, 'station_seen' => 0,
+    // time-based menus: [{id, name, from 'HH:MM', to 'HH:MM', days [0 Sun … 6 Sat] (empty = every day), cats [...]}]
+    'menu_times' => [],
     'inv_prefix' => 'INV', 'fy_start' => 4,   // invoice numbers run in a financial year (April–March in India): INV/26-27/00001
     'disc_limits' => ['cashier' => 10, 'waiter' => 0],
     'owner_wa' => '',   // owner's WhatsApp number for the daily summary
@@ -672,4 +674,32 @@ function shared_printers(array $u): ?array {
     if (!is_array($sh) || empty($sh['station'])) return null;
     if (!in_array('setup', PB_ROLES[$u['role']] ?? [], true)) unset($sh['station']);
     return $sh;
+}
+
+// ---------- time-based menus: categories in a timed menu are served only while one of their menus is on ----------
+function menu_on(array $m, ?int $ts = null): bool {
+    $ts = $ts ?? time(); $now = (int)date('G', $ts) * 60 + (int)date('i', $ts);
+    $mins = fn($t) => preg_match('/^(\d{1,2}):(\d{2})$/', (string)$t, $x) ? (int)$x[1] * 60 + (int)$x[2] : 0;
+    $from = $mins($m['from'] ?? '00:00'); $to = $mins($m['to'] ?? '23:59');
+    $days = array_map('intval', (array)($m['days'] ?? []));
+    $today = (int)date('w', $ts); $yday = ($today + 6) % 7;
+    if ($from <= $to) return (!$days || in_array($today, $days, true)) && $now >= $from && $now < $to;
+    // past midnight (e.g. 22:00 – 02:00): tonight's part, or the part left over from yesterday
+    return ($now >= $from && (!$days || in_array($today, $days, true))) || ($now < $to && (!$days || in_array($yday, $days, true)));
+}
+/** Categories not served right now => when they are served (e.g. "Breakfast 7:00 am – 11:00 am"). */
+function cats_off_now(?int $ts = null): array {
+    $times = (array)(settings()['menu_times'] ?? []); $on = []; $when = [];
+    $fmt = fn($t) => date('g:i a', strtotime('2000-01-01 ' . $t));
+    foreach ($times as $m) foreach ((array)($m['cats'] ?? []) as $c) {
+        $when[$c][] = ($m['name'] ?? 'Menu') . ' ' . $fmt($m['from'] ?? '00:00') . ' – ' . $fmt($m['to'] ?? '23:59');
+        if (menu_on($m, $ts)) $on[$c] = true;
+    }
+    $off = [];
+    foreach ($when as $c => $w) if (empty($on[$c])) $off[$c] = implode(', ', $w);
+    return $off;
+}
+function menus_now(?int $ts = null): array {
+    return array_values(array_map(fn($m) => ['name' => (string)($m['name'] ?? ''), 'to' => date('g:i a', strtotime('2000-01-01 ' . ($m['to'] ?? '23:59')))],
+        array_filter((array)(settings()['menu_times'] ?? []), fn($m) => menu_on($m, $ts))));
 }

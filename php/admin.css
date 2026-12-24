@@ -147,6 +147,8 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--surface-2); 
 .cats { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
 .cats button { flex: none; border: 1px solid var(--line-2); background: var(--surface); color: var(--muted); padding: 7px 13px; border-radius: 999px; font: 700 13px var(--font); cursor: pointer; }
 .cats button.on { background: var(--violet); color: #fff; border-color: var(--violet); }
+.cats button.off { opacity: .5; border-style: dashed; }
+.mt-day { display: inline-flex; align-items: center; gap: 4px; }
 :root[data-theme="dark"] .cats button.on { color: #08111f; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .tile { position: relative; display: grid; grid-template-rows: 96px auto; border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: var(--surface); cursor: pointer; text-align: left; padding: 0; color: var(--fg); font: inherit; transition: transform .08s, box-shadow .15s; }

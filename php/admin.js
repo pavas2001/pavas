@@ -16,6 +16,20 @@
   // where an order goes: the table, the platform (Swiggy #1234) or the order type
   const whereOf = o => o.kind === 'dine_in' ? o.table : o.kind === 'online' ? `${o.platform || o.table}${o.ext_ref ? ' #' + o.ext_ref : ''}` : kindLabel(o.kind);
 
+  // time-based menus (Menu → Menu timings): categories in a timed menu show only while one of their menus is on
+  const tmin = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+  const ampm = t => { const m = tmin(t), h = Math.floor(m / 60) % 24; return `${h % 12 || 12}${m % 60 ? ':' + String(m % 60).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
+  function menuOn(M, d = new Date()) {
+    const now = d.getHours() * 60 + d.getMinutes(), from = tmin(M.from), to = tmin(M.to), days = M.days || [], day = d.getDay(), yday = (day + 6) % 7, okDay = x => !days.length || days.includes(x);
+    return from <= to ? okDay(day) && now >= from && now < to : (now >= from && okDay(day)) || (now < to && okDay(yday));
+  }
+  function catsOff(d = new Date()) {
+    const on = {}, when = {}, off = {};
+    for (const M of (ME && ME.menu_times) || []) for (const c of M.cats || []) { (when[c] = when[c] || []).push(`${M.name} ${ampm(M.from)}–${ampm(M.to)}`); if (menuOn(M, d)) on[c] = true; }
+    for (const c in when) if (!on[c]) off[c] = when[c].join(', ');
+    return off;
+  }
+
   let routeGen = 0;   // bumps on every screen change: data that arrives for an earlier screen is dropped
   async function api(a, body, { form, query = '' } = {}) {
     const opt = { credentials: 'same-origin', headers: {} }, gen = routeGen;
@@ -1009,6 +1023,9 @@
     if (S.order_id) { try { S.order = await api('order_get', null, { query: '&id=' + S.order_id }); S.kind = S.order.kind; S.table = S.order.table; } catch { S.order = null; } S.order_id = null; }
     else if (S.kind === 'dine_in' && S.table && !S.order) S.order = tables.find(t => t.label === S.table)?.order || null;
     const cats = [...new Set(ITEMS.map(i => i.cat))];
+    let offKey = JSON.stringify(catsOff());
+    const catsHtml = () => { const off = catsOff(), cs = [...new Set(ITEMS.map(i => i.cat))];
+      return `<button data-c="" class="${S.cat ? '' : 'on'}">All <span class="n">${ITEMS.filter(i => !off[i.cat]).length}</span></button>${cs.map(c => `<button data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''} ${off[c] ? 'off' : ''}" style="--cc:${catColor(c)}" ${off[c] ? `title="Not now: ${esc(off[c])}"` : ''}><i></i>${esc(c)}${off[c] ? ' ⏱' : ''} <span class="n">${ITEMS.filter(i => i.cat === c).length}</span></button>`).join('')}`; };
     const canPay = ME.areas.includes('counter');
     const canQuick = ME.quick ?? ME.user.role === 'cashier';   // Setup → Billing chooses which staff may quick-bill
     if (S.kind === 'quick' && !canQuick) S.kind = 'dine_in';
@@ -1021,20 +1038,22 @@
       <div class="grid" style="gap:12px">
         <div class="row pos-tools" style="gap:8px;flex-wrap:nowrap"><div class="pos-search" style="flex:1">${icon('search')}<input id="pq" placeholder="Search dishes… (press / to focus, Enter to add)" value="${esc(S.q)}" autocomplete="off"></div>
           <div class="seg vmode" role="group" aria-label="Show dishes as">${[['grid', '▦', 'Grid'], ['list', '☰', 'List']].map(([k, g, t]) => `<button data-vm="${k}" class="${(store.get('pb.posView', 'grid')) === k ? 'on' : ''}" title="${t} view" aria-label="${t} view">${g}<span> ${t}</span></button>`).join('')}</div></div>
-        <div class="cats" id="pcats"><button data-c="" class="${S.cat ? '' : 'on'}">All <span class="n">${ITEMS.length}</span></button>${cats.map(c => `<button data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}" style="--cc:${catColor(c)}"><i></i>${esc(c)} <span class="n">${ITEMS.filter(i => i.cat === c).length}</span></button>`).join('')}</div>
+        <div class="cats" id="pcats">${catsHtml()}</div>
         <div class="tiles ${store.get('pb.posView', 'grid') === 'list' ? 'list' : ''}" id="tiles"></div>
       </div>
       <aside class="card ticket-panel" id="ticket"></aside><button class="btn primary lg" id="jumpBill" hidden></button></div>`;
     $('#jumpBill').onclick = () => $('#ticket').scrollIntoView({ behavior: 'smooth' });
     slideBar($('#pcats'));
+    every(() => { const k = JSON.stringify(catsOff()); if (k !== offKey) { offKey = k; $('#pcats').innerHTML = catsHtml(); drawTiles(); } }, 30000);   // breakfast ends, snacks start
     $$('[data-vm]').forEach(b => b.onclick = () => { store.set('pb.posView', b.dataset.vm); $$('[data-vm]').forEach(x => x.classList.toggle('on', x === b)); $('#tiles').classList.toggle('list', b.dataset.vm === 'list'); });
     const tileHtml = i => { const n = S.cart.get(i.id)?.qty || 0, cc = catColor(i.cat); const out = i.sold_out || (i.stock !== null && i.stock <= 0);
       return `<button class="tile ${out ? 'out' : ''}" data-add="${i.id}" style="--cc:${cc}" ${out ? 'disabled' : ''}><div class="ph">${pic(i)}</div><div class="bd"><div class="nm">${diet(i.diet)}<span>${esc(i.name)}</span></div><div class="pr">${money(i.price)}</div></div>
         ${n ? `<span class="qty">${n}</span>` : ''}${i.stock !== null ? `<span class="stk">${out ? 'Out' : i.stock + ' left'}</span>` : ''}</button>`; };
-    const visible = () => { const q = S.q.trim().toLowerCase(); return ITEMS.filter(i => (!S.cat || i.cat === S.cat) && (!q || i.name.toLowerCase().includes(q))); };
+    // under All, dishes from a menu that is not on now (e.g. breakfast after 11) are left out; tapping that category or searching still finds them
+    const visible = () => { const q = S.q.trim().toLowerCase(), off = catsOff(); return ITEMS.filter(i => (!S.cat || i.cat === S.cat) && (!q || i.name.toLowerCase().includes(q)) && (S.cat || q || !off[i.cat])); };
     // under "All", dishes are grouped under a coloured heading for each category
-    const drawTiles = () => { const vis = visible(); let last = null;
-      $('#tiles').innerHTML = vis.map(i => { const h = !S.cat && !S.q.trim() && i.cat !== last ? `<div class="cat-head" style="--cc:${catColor(i.cat)}"><i></i>${esc(i.cat)}</div>` : ''; last = i.cat; return h + tileHtml(i); }).join('') || '<div class="empty" style="grid-column:1/-1">No dishes found. Add them in Menu.</div>'; };
+    const drawTiles = () => { const vis = visible(), off = catsOff(); let last = null;
+      $('#tiles').innerHTML = (S.cat && off[S.cat] ? `<p class="banner warn" style="grid-column:1/-1;margin:0">Not on the menu now: ${esc(off[S.cat])}. You can still bill these dishes.</p>` : '') + vis.map(i => { const h = !S.cat && !S.q.trim() && i.cat !== last ? `<div class="cat-head" style="--cc:${catColor(i.cat)}"><i></i>${esc(i.cat)}</div>` : ''; last = i.cat; return h + tileHtml(i); }).join('') || '<div class="empty" style="grid-column:1/-1">No dishes found. Add them in Menu.</div>'; };
     const drawTicket = () => {
       const o = S.order, sent = o ? o.items : [];
       const newLines = [...S.cart].map(([id, v]) => cartLine(id, v));
@@ -1705,8 +1724,9 @@
   // =========================================================== MENU
   function menu() {
     const mtab = new URLSearchParams(location.hash.split('?')[1] || '').get('t') || 'bill';
-    const tabs = `<div class="card"><div class="seg" id="mTab"><button data-t="bill" class="${mtab === 'bill' ? 'on' : ''}">Billing menu</button><button data-t="qr" class="${mtab === 'qr' ? 'on' : ''}">QR menu (guests)</button></div></div>`;
+    const tabs = `<div class="card"><div class="seg" id="mTab"><button data-t="bill" class="${mtab === 'bill' ? 'on' : ''}">Billing menu</button><button data-t="qr" class="${mtab === 'qr' ? 'on' : ''}">QR menu (guests)</button><button data-t="times" class="${mtab === 'times' ? 'on' : ''}">Menu timings</button></div></div>`;
     if (mtab === 'qr') return qrMenu(tabs);
+    if (mtab === 'times') return menuTimes(tabs);
     $('#view').innerHTML = tabs + `<div class="split"><div class="card"><div class="card-h"><h2>Dishes</h2><div class="row mfind" style="gap:8px;flex-wrap:nowrap"><select id="mcf" aria-label="Category" style="max-width:200px"><option value="">All categories</option></select><input id="mq" placeholder="Search…" style="max-width:200px"></div></div><div class="cats mcats" id="mchips"></div><div class="tbl" id="ml"></div></div>
       <div class="grid"><form class="card" id="mf"><h2 id="mt">Add a dish</h2><input type="hidden" id="mid">
         <label>Name<input id="mname" required maxlength="80"></label><label>Description<input id="mdesc" maxlength="200" placeholder="Shown on the guest menu"></label>
@@ -1777,6 +1797,41 @@
     $('#mphotoDel').onclick = guard(async () => { const fd = new FormData(); fd.append('id', $('#mid').value); fd.append('remove', '1'); await api('item_photo', null, { form: fd }); await draw(); edit(items.find(i => i.id === Number($('#mid').value))); });
     $('#impBtn').onclick = guard(async () => { const r = await api('items_import', { csv: $('#imp').value }); toast(`Imported: ${r.added} new, ${r.updated} updated`, 'ok'); if (r.errors.length) toast(r.errors.join(' · '), 'bad'); if (r.added || r.updated) $('#imp').value = ''; draw(); });
     draw();
+  }
+
+  // Menu timings: breakfast 7–11, snacks 4–7 … the POS and the QR menu switch by themselves
+  function menuTimes(tabs) {
+    const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const PRESETS = [['Breakfast', '07:00', '11:00'], ['Lunch', '12:00', '15:30'], ['Snacks', '16:00', '19:00'], ['Dinner', '19:00', '23:00']];
+    let L = JSON.parse(JSON.stringify(ME.menu_times || [])), CATS = [], dirty = false;
+    const draw = () => {
+      const off = catsOff();
+      $('#view').innerHTML = tabs + `<div class="grid"><div class="card"><div class="card-h"><div><h2>Menu timings</h2><p class="hint" style="margin:0">Serve some categories only at certain times, e.g. <b>Breakfast 7–11 am</b> or <b>Snacks 4–7 pm</b>. Outside those times the QR menu hides them and the POS leaves them out of <b>All</b> (staff can still tap the category to bill them). Categories not in any timed menu are always served.</p></div>
+          <span class="row" style="gap:6px">${PRESETS.map(([n]) => `<button class="btn sm" data-mtadd="${n}">${icon('plus')} ${n}</button>`).join('')}<button class="btn sm" data-mtadd="">${icon('plus')} Other</button></span></div></div>
+        ${L.map((M, i) => `<div class="card" data-mi="${i}"><div class="card-h"><h2>${esc(M.name || 'New menu')}</h2><span class="row" style="gap:6px">${M.from && M.to && M.cats?.length ? (menuOn(M) ? '<span class="chip ok">On now</span>' : '<span class="chip">Off now</span>') : ''}<button class="btn sm danger" data-mtdel="1">Remove</button></span></div>
+          <div class="g2"><label>Menu name<input data-mf="name" maxlength="30" value="${esc(M.name)}" placeholder="e.g. Breakfast"></label>
+            <div class="g2"><label>From<input type="time" data-mf="from" value="${esc(M.from)}"></label><label>Till<input type="time" data-mf="to" value="${esc(M.to)}"></label></div></div>
+          <div><div class="hint" style="margin-bottom:6px">Days (none ticked = every day)</div><div class="row" style="gap:6px">${DAYS.map((d, k) => `<label class="chipck mt-day"><input type="checkbox" data-md="${k}" ${(M.days || []).includes(k) ? 'checked' : ''}> ${d}</label>`).join('')}</div></div>
+          <div><div class="hint" style="margin-bottom:6px">Categories in this menu</div><div class="row" style="gap:6px">${CATS.map(c => `<label class="chipck"><input type="checkbox" data-mc="${esc(c)}" ${(M.cats || []).includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('') || '<span class="faint">Add dishes with categories first.</span>'}</div></div></div>`).join('')}
+        ${L.length ? '' : '<p class="empty">No timed menus yet: every dish is served all day. Add Breakfast, Lunch, Snacks or Dinner above.</p>'}
+        <div class="row"><button class="btn violet" id="mtSave" ${dirty ? '' : 'disabled'}>Save menu timings</button>${Object.keys(off).length ? `<span class="hint">Not served now: ${Object.keys(off).map(esc).join(', ')}</span>` : ''}</div></div>`;
+    };
+    api('items').then(r => { CATS = [...new Set(r.map(i => i.cat))]; draw(); }).catch(() => draw());
+    draw();
+    const at = e => L[Number(e.target.closest('[data-mi]')?.dataset.mi)];
+    cleanup.push(() => { $('#view').onclick = null; $('#view').onchange = null; $('#view').oninput = null; });
+    $('#view').oninput = e => { const M = at(e), f = e.target.dataset.mf; if (!M || !f) return; M[f] = e.target.value; dirty = true; $('#mtSave').disabled = false; };
+    $('#view').onchange = e => { const M = at(e); if (!M) return; const t = e.target;
+      if (t.dataset.md !== undefined) { const k = Number(t.dataset.md); M.days = t.checked ? [...new Set([...(M.days || []), k])].sort() : (M.days || []).filter(x => x !== k); }
+      else if (t.dataset.mc !== undefined) { const c = t.dataset.mc; M.cats = t.checked ? [...new Set([...(M.cats || []), c])] : (M.cats || []).filter(x => x !== c); }
+      else if (t.dataset.mf) M[t.dataset.mf] = t.value;
+      dirty = true; draw(); };
+    $('#view').onclick = guard(async e => {
+      const t = e.target.closest('[data-t]'); if (t && t.closest('#mTab')) { if (dirty && !confirm('Leave without saving the menu timings?')) return; location.hash = 'menu?t=' + t.dataset.t; return; }
+      const a = e.target.closest('[data-mtadd]'); if (a) { const p = PRESETS.find(x => x[0] === a.dataset.mtadd) || ['', '', '']; L.push({ name: p[0], from: p[1], to: p[2], days: [], cats: CATS.filter(c => p[0] && c.toLowerCase().includes(p[0].toLowerCase())) }); dirty = true; draw(); return; }
+      if (e.target.closest('[data-mtdel]')) { const M = at(e); if (!confirm(`Remove the ${M.name || 'new'} menu? Its dishes will be served all day.`)) return; L.splice(L.indexOf(M), 1); dirty = true; draw(); return; }
+      if (e.target.closest('#mtSave')) { const r = await api('menu_times_save', { menus: L }); ME.menu_times = L = r.menu_times; dirty = false; toast('Menu timings saved. The POS and QR menu switch by themselves.', 'ok'); draw(); }
+    });
   }
 
   // QR menu: what guests see. Billing is not affected: a dish can be off the QR menu but still billed at the counter.
