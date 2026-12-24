@@ -2931,6 +2931,7 @@
       const keyed = !['trial', 'ended'].includes(l.status) && l.id;
       $('#view').innerHTML = `<div class="split">
         <div class="grid">
+          <p class="hint" style="margin:0">PIXBN checks in with Pixberry once a day with this website's address, café name, PIXBN version and subscription status, so renewals and updates can be arranged on time. Bills, customers and sales are never sent.</p>
           <div class="card"><div class="card-h"><h2>Subscription details</h2><span class="chip ${tone}">${esc(l.status === 'expiring' ? 'Renew soon' : l.status === 'grace' ? 'Grace period' : l.status[0].toUpperCase() + l.status.slice(1))}</span></div>
             <div class="kpis">
               <div class="kpi hero"><div class="l">${l.status === 'trial' ? 'Trial days left' : 'Days left'}</div><div class="v">${['ended', 'expired'].includes(l.status) ? 0 : Math.max(0, l.days_left)}</div><div class="d">${esc(licText(l))}</div></div>

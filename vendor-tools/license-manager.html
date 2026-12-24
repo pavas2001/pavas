@@ -91,6 +91,14 @@ th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line);
     <div class="kpis" id="kpis"></div>
     <div class="tbl" id="list"></div>
   </section>
+
+  <section class="card">
+    <h2>4. Partner portal</h2>
+    <p class="hint">Connect your Pixberry partner portal (for example <code>https://partner.pixberry.in</code>). <b>Sync</b> sends your café list there and collects the sales and renewals your resellers sent. Only licence keys go to the portal, never your signing key.</p>
+    <div class="g2"><label>Portal address<input id="ppUrl" placeholder="https://partner.pixberry.in/api.php"></label><label>Sync code (portal → Settings)<input id="ppTok" type="password" autocomplete="off"></label></div>
+    <div class="row"><button class="btn primary" type="button" id="ppSync">Sync with partner portal</button><span class="hint" id="ppState"></span></div>
+    <div id="ppReqs"></div>
+  </section>
 </main>
 <div id="toast" hidden></div>
 <script>
@@ -166,6 +174,7 @@ th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line);
     if (old) { rec.history = [...(old.history || []), { exp: old.exp, iat: old.iat, amount: old.amount }]; Object.assign(old, rec, { amount: Number($('#famount').value) || 0 }); }
     else state.licences.push({ ...rec, amount: Number($('#famount').value) || 0 });
     save(); drawList(); drawKeys();
+    if (state.reqFor) { state.portalDone = [...(state.portalDone || []), { id: state.reqFor, key }]; state.reqFor = null; save(); portalSync().catch(err => toast('Partner portal: ' + err.message)); }
     const msg = `Hello ${payload.cafe}! Your PIXBN Plus ERP & POS ${payload.plan} subscription is active until ${payload.exp}.\n\nOpen your admin page → Setup → Subscription, paste this licence key and press Activate:\n\n${key}`;
     $('#issueOut').hidden = false;
     $('#issueOut').innerHTML = `<p class="banner ok">${old ? 'Renewal' : 'Licence'} key for <b>${esc(payload.cafe)}</b> · ${esc(payload.domain)} · valid until <b>${esc(payload.exp)}</b></p><div class="out" id="keyOut">${esc(key)}</div>
@@ -173,7 +182,7 @@ th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line);
     $('#cpKey').onclick = () => copy(key); $('#cpMsg').onclick = () => copy(msg);
     $('#newOne').onclick = resetForm;
   };
-  function resetForm() { $('#issueForm').reset(); $('#fid').value = ''; $('#fstart').value = today(); syncExp(); $('#issueOut').hidden = true; $('#issueBtn').textContent = 'Create licence key'; $('#fdomain').readOnly = false; }
+  function resetForm() { state.reqFor = null; $('#issueForm').reset(); $('#fid').value = ''; $('#fstart').value = today(); syncExp(); $('#issueOut').hidden = true; $('#issueBtn').textContent = 'Create licence key'; $('#fdomain').readOnly = false; }
   function startRenew(l) {
     $('#fid').value = l.lid; $('#fcafe').value = l.cafe; $('#fdomain').value = l.domain; $('#fdomain').readOnly = true; $('#fplan').value = l.plan; $('#fphone').value = l.phone || ''; $('#famount').value = '';
     // the new period starts the day after the current end, or today if it has already ended
@@ -205,6 +214,36 @@ th, td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line);
     if (d && confirm('Remove this café from your list? (Their current key keeps working until it ends.)')) { state.licences = state.licences.filter(l => l.lid !== d.dataset.del); save(); drawList(); }
   };
   $('#search').oninput = drawList;
+
+  // ---------- partner portal ----------
+  let portalReqs = [];
+  const ppSet = () => { state.portal = { url: $('#ppUrl').value.trim(), token: $('#ppTok').value.trim() }; save(); };
+  $('#ppUrl').value = state.portal?.url || ''; $('#ppTok').value = state.portal?.token || '';
+  $('#ppUrl').onchange = $('#ppTok').onchange = ppSet;
+  async function portalSync() {
+    ppSet(); const P = state.portal;
+    if (!P.url || !P.token) throw new Error('Enter the portal address and the sync code first.');
+    const url = (/api\.php$/.test(P.url) ? P.url : P.url.replace(/\/+$/, '') + '/api.php') + '?a=sync';
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token },
+      body: JSON.stringify({ licences: state.licences.map(l => ({ key: l.key, phone: l.phone || '' })), done: state.portalDone || [] }) }).catch(() => { throw new Error("Can't reach the portal. Check the address and the internet."); });
+    const d = await r.json().catch(() => ({ error: 'Unexpected reply. Check the portal address.' }));
+    if (!r.ok) throw new Error(d.error || 'Sync failed');
+    state.portalDone = []; save(); portalReqs = d.requests;
+    $('#ppState').textContent = `Synced ${new Date().toLocaleTimeString()}: ${d.saved} café(s) sent${d.done ? `, ${d.done} key(s) delivered` : ''}${d.bad ? `, ${d.bad} key(s) not accepted (portal has a different public key?)` : ''}.`;
+    drawReqs();
+  }
+  function drawReqs() {
+    $('#ppReqs').innerHTML = portalReqs.length ? `<h3 style="margin:10px 0 6px">Waiting for a key (${portalReqs.length})</h3><table><thead><tr><th>Café</th><th>Website</th><th>Plan</th><th>Paid</th><th></th></tr></thead><tbody>${portalReqs.map(r => `<tr><td><b>${esc(r.cafe)}</b><div class="hint">${r.kind === 'renew' ? 'Renewal' : 'New café'}${r.note ? ' · ' + esc(r.note) : ''}</div></td><td>${esc(r.domain)}</td><td>${esc(r.plan)} · ${r.months} months</td><td>₹${Number(r.amount).toLocaleString('en-IN')}${r.pay_ref ? '<div class="hint">' + esc(r.pay_ref) + '</div>' : ''}</td><td><button class="btn sm primary" type="button" data-ppmake="${r.id}">Make key</button></td></tr>`).join('')}</tbody></table>`
+      : '<p class="hint">No sales or renewals waiting in the portal.</p>';
+  }
+  $('#ppSync').onclick = () => portalSync().catch(e => toast(e.message));
+  $('#ppReqs').onclick = e => { const b = e.target.closest('[data-ppmake]'); if (!b) return; const r = portalReqs.find(x => x.id === Number(b.dataset.ppmake));
+    const l = r.lid && state.licences.find(x => x.lid === r.lid) || state.licences.find(x => x.domain === r.domain);
+    if (l) startRenew(l); else { resetForm(); $('#fcafe').value = r.cafe; $('#fdomain').value = r.domain; }
+    if ([...$('#fplan').options].some(o => o.value === r.plan)) $('#fplan').value = r.plan;
+    if ([...$('#flen').options].some(o => Number(o.value) === r.months)) { $('#flen').value = String(r.months); syncExp(); }
+    $('#fphone').value = r.phone || $('#fphone').value; $('#famount').value = r.amount || '';
+    state.reqFor = r.id; $('#issueBtn').textContent = `Create key for ${r.cafe} (portal request)`; $('#issueForm').scrollIntoView({ behavior: 'smooth' }); };
   if (window.crypto?.subtle) drawKeys();
   drawList();
 })();

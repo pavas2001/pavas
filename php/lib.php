@@ -34,6 +34,7 @@ const PB_DEFAULTS = [
     'print_shared' => null, 'station_seen' => 0,
     // time-based menus: [{id, name, from 'HH:MM', to 'HH:MM', days [0 Sun … 6 Sat] (empty = every day), cats [...]}]
     'menu_times' => [],
+    'partner_seen' => 0,   // last daily check-in with the Pixberry partner portal
     'inv_prefix' => 'INV', 'fy_start' => 4,   // invoice numbers run in a financial year (April–March in India): INV/26-27/00001
     'disc_limits' => ['cashier' => 10, 'waiter' => 0],
     'owner_wa' => '',   // owner's WhatsApp number for the daily summary
@@ -49,7 +50,7 @@ const PB_DEFAULTS = [
 const PB_FEATURES = ['qr_ordering' => true, 'qr_takeaway' => true, 'qr_confirm' => true, 'loyalty' => true, 'cleaning' => true, 'sold_out' => true, 'online_orders' => true, 'khata' => true];
 const PB_PAY_METHODS = ['Cash', 'UPI', 'Card'];
 const PB_PRODUCT = 'PIXBN Plus';   // product name shown on screens
-const PB_VERSION = '4.8.7';  // shown in the back office sidebar
+const PB_VERSION = '4.9.0';  // shown in the back office sidebar
 // every file PIXBN needs, all side by side in one folder (no sub-folders to forget)
 const PB_FILES = ['admin.php', 'api.php', 'menu.php', 'lib.php', 'admin.js', 'admin.css', 'guest.js', 'guest.css', 'art.js', 'qrcode.js', 'offline.html', 'offline.js', 'sw.js', 'manifest.php'];
 function pb_missing_files(): array { return array_values(array_filter(PB_FILES, fn($f) => !is_file(__DIR__ . '/' . $f))); }
@@ -179,7 +180,7 @@ function save_settings(array $patch): void {
     $st = db()->prepare('INSERT INTO pb_settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)');
     foreach ($patch as $k => $v) if (array_key_exists($k, PB_DEFAULTS)) $st->execute([$k, json_encode($v, JSON_UNESCAPED_UNICODE)]);
     // a real settings change: stamp it so every open screen reloads its settings within seconds (busy counters are not changes)
-    if (array_diff(array_keys($patch), ['hub_seen', 'print_seen', 'station_seen', 'cfg_v', 'menu_v', 'schema_v', 'license_ended', 'trial_start']))
+    if (array_diff(array_keys($patch), ['hub_seen', 'print_seen', 'station_seen', 'partner_seen', 'cfg_v', 'menu_v', 'schema_v', 'license_ended', 'trial_start']))
         $st->execute(['cfg_v', json_encode((int)round(microtime(true) * 1000))]);
 }
 /** The menu changed (dish, price, stock, sold out): every POS screen refreshes its dishes. */
@@ -702,4 +703,18 @@ function cats_off_now(?int $ts = null): array {
 function menus_now(?int $ts = null): array {
     return array_values(array_map(fn($m) => ['name' => (string)($m['name'] ?? ''), 'to' => date('g:i a', strtotime('2000-01-01 ' . ($m['to'] ?? '23:59')))],
         array_filter((array)(settings()['menu_times'] ?? []), fn($m) => menu_on($m, $ts))));
+}
+
+// ---------- daily check-in with the Pixberry partner portal: website, café name, version and licence status only ----------
+// (no bills, customers or sales). Change the address in config.php with: const PB_PARTNER_URL = 'https://…/api.php';  or '' to switch it off.
+function partner_url(): string { return defined('PB_PARTNER_URL') ? (string)PB_PARTNER_URL : 'https://partner.pixberry.in/api.php'; }
+function partner_ping_due(): bool { $u = partner_url(); return $u !== '' && function_exists('curl_init') && time() - (int)(settings()['partner_seen'] ?? 0) > 86400; }
+function partner_ping(): void {
+    if (!partner_ping_due()) return;
+    save_settings(['partner_seen' => time()]);   // once a day, even if the portal is down
+    $s = settings(); $l = license_state();
+    $body = json_encode(['domain' => site_host(), 'cafe' => $s['cafe_name'], 'version' => PB_VERSION, 'status' => $l['status'], 'days_left' => $l['days_left'], 'key' => $s['license_key']], JSON_UNESCAPED_UNICODE);
+    $c = curl_init(partner_url() . '?a=ping');
+    curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4]);
+    @curl_exec($c); curl_close($c);
 }

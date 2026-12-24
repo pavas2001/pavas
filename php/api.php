@@ -509,6 +509,7 @@ case 'logout':
     $_SESSION = []; session_destroy(); out(['ok' => true]);
 
 case 'me':
+    if (partner_ping_due()) register_shutdown_function(function () { if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) litespeed_finish_request(); partner_ping(); });   // after the reply, so nobody waits
     $u = staff(); if (!$u) fail('Please sign in.', 401);
     $s = settings();
     out(['user' => $u, 'areas' => PB_ROLES[$u['role']], 'csrf' => $_SESSION['csrf'], 'cafe' => $s['cafe_name'], 'currency' => $s['currency'], 'late_min' => (int)$s['late_min'], 'clock_geo' => (bool)$s['clock_geo'], 'stock_track' => (bool)$s['stock_track'], 'stamp' => change_stamp(), 'disc_limit' => disc_limit($u['role']), 'fy' => fy_label(), 'aggregators' => aggregators(),
