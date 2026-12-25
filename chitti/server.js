@@ -4,10 +4,12 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BrainError, createBrain } from './src/brain.js';
 import { LANGUAGES } from './public/strings.js';
+import { createMind } from './src/mind.js';
 import { CareError, createCare } from './src/care.js';
 
 const PUBLIC = fileURLToPath(new URL('./public', import.meta.url));
 const CARE_FILE = fileURLToPath(new URL('./data/care.json', import.meta.url));
+const MIND_FILE = fileURLToPath(new URL('./data/mind.json', import.meta.url));
 const THREE = fileURLToPath(new URL('./node_modules/three/build', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const MAX_TEXT = 2000;
@@ -58,7 +60,7 @@ async function serveFile(path, res) {
   }
 }
 
-export function createApp({ brain = createBrain(), care = createCare(CARE_FILE) } = {}) {
+export function createApp({ mind = createMind(MIND_FILE), brain = createBrain({ mind }), care = createCare(CARE_FILE) } = {}) {
   return createServer(async (req, res) => {
     try {
       // Chitti only answers this computer, whatever name a request came in under.
@@ -66,6 +68,13 @@ export function createApp({ brain = createBrain(), care = createCare(CARE_FILE) 
       if (host !== 'localhost' && host !== '127.0.0.1') return send(res, 403, { error: 'Open Chitti at localhost.' });
       const path = decodeURIComponent(req.url.split('?')[0]);
       if (req.method === 'POST' && path === '/api/chat') return await chat(req, res, brain, care);
+      if (path === '/api/mind') {
+        if (req.method === 'POST') {
+          mind.forget((await readJson(req)).forget);
+          brain.clear();
+        }
+        return send(res, 200, mind.view());
+      }
       if (path === '/api/care') {
         if (req.method === 'PUT') care.update(await readJson(req));
         if (req.method === 'POST') {

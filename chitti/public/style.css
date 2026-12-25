@@ -37,7 +37,8 @@ select { padding: 4px 8px; }
 #care-panel { position: fixed; top: 16px; left: 16px; z-index: 1; }
 #care-panel[open] { width: 340px; max-width: calc(100vw - 32px); }
 #care-panel > button { margin: 0 14px 14px; }
-aside { position: fixed; top: 16px; right: 16px; max-width: calc(100vw - 32px); }
+#mood { margin: 4px 14px 8px; }
+aside { position: fixed; top: 16px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: calc(100vw - 32px); }
 details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 summary { padding: 11px 14px; cursor: pointer; }
 details[open] { width: 290px; max-width: 100%; max-height: max(200px, calc(100dvh - 290px)); overflow: auto; }
@@ -46,8 +47,8 @@ details[open] { width: 290px; max-width: 100%; max-height: max(200px, calc(100dv
 dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; margin: 0; padding: 0 14px 14px; font-size: 13px; }
 dt { color: var(--soft); }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-#doses { list-style: none; margin: 0; padding: 0 14px 8px; }
-#doses li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+#doses, #memories { list-style: none; margin: 0; padding: 0 14px 8px; }
+#doses li, #memories li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 #doses li:only-child:not(:has(button, small)) { border: 0; }
 #doses small { display: block; color: var(--soft); font-size: 14px; }
 #doses .late small { color: var(--accent); }

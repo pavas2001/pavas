@@ -8,13 +8,14 @@ import { chunks, languageOf, voicesFor } from '../public/voice.js';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createMind } from '../src/mind.js';
 import { CareError, createCare } from '../src/care.js';
 import { STRINGS } from '../public/strings.js';
 import { isUrgent } from '../public/urgent.js';
 import { createApp } from '../server.js';
 
 const message = (content, stop_reason = 'end_turn') => ({ content, stop_reason });
-const answer = (reply) => ({ type: 'text', text: JSON.stringify({ say: 'Hi', emotion: 'happy', motion: 'wave', urgent: false, ...reply }) });
+const answer = (reply) => ({ type: 'text', text: JSON.stringify({ say: 'Hi', emotion: 'happy', motion: 'wave', urgent: false, why: 'a new friend', remember: [], forget: [], ...reply }) });
 const careFile = () => join(mkdtempSync(join(tmpdir(), 'chitti-')), 'care.json');
 const clock = (h, m = 0, day = 10) => new Date(2027, 0, day, h, m);
 const plan = (times, extra) => ({ medicines: [{ name: 'Metformin', amount: '1 tablet', times, ...extra }], contact: {}, emergency: '112' });
@@ -86,7 +87,7 @@ test('offline replies always use real motions and emotions', () => {
 test('the brain remembers the conversation and sends replies back unchanged', async () => {
   const first = [{ type: 'thinking', thinking: '', signature: 'x' }, answer({})];
   const client = fakeClient(message(first), message([answer({ say: 'Asha' })]));
-  const brain = createBrain({ client });
+  const brain = createBrain({ mind: createMind(careFile()), client });
   assert.deepEqual(await brain.reply('a', 'My name is Asha'), { say: 'Hi', emotion: 'happy', motion: 'wave', urgent: false, mode: 'ai' });
   await brain.reply('a', 'What is my name?');
   const sent = client.requests[1].messages;
@@ -98,7 +99,7 @@ test('the brain remembers the conversation and sends replies back unchanged', as
 test('failed turns are not remembered', async () => {
   const client = fakeClient(message([], 'refusal'), message([{ type: 'text', text: '{"say":' }], 'max_tokens'),
     message([answer({ motion: 'fly' })]), message([answer({})]));
-  const brain = createBrain({ client });
+  const brain = createBrain({ mind: createMind(careFile()), client });
   assert.equal((await brain.reply('a', 'one')).motion, 'shake_head');
   await assert.rejects(brain.reply('a', 'two'), /train of thought/);
   await assert.rejects(brain.reply('a', 'three'), /scrambled/);
@@ -108,7 +109,7 @@ test('failed turns are not remembered', async () => {
 
 test('missing credentials fall back to offline, a rejected key does not', async () => {
   const rejected = new Anthropic.AuthenticationError(401, {}, 'invalid x-api-key', new Headers());
-  const brain = createBrain({ client: fakeClient(new Anthropic.AnthropicError('no credentials'), rejected) });
+  const brain = createBrain({ mind: createMind(careFile()), client: fakeClient(new Anthropic.AnthropicError('no credentials'), rejected) });
   assert.equal((await brain.reply('a', 'dance')).mode, 'offline');
   const log = console.error;
   console.error = () => {};
@@ -117,7 +118,7 @@ test('missing credentials fall back to offline, a rejected key does not', async 
 });
 
 test('the server serves the app, answers chat and refuses bad requests', async (t) => {
-  const app = createApp({ brain: createBrain({ client: fakeClient(message([answer({})])) }), care: createCare(careFile()) });
+  const app = createApp({ mind: createMind(careFile()), brain: createBrain({ mind: createMind(careFile()), client: fakeClient(message([answer({})])) }), care: createCare(careFile()) });
   await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
   t.after(() => app.close());
   const base = `http://127.0.0.1:${app.address().port}`;
@@ -195,7 +196,7 @@ test('the AI is told about today\'s medicines, and offline answers use them too'
   const care = createCare(careFile());
   care.update(plan(['08:00']), clock(7));
   const client = fakeClient(message([answer({ urgent: true })]));
-  const reply = await createBrain({ client }).reply('a', 'hello', { doses: care.doses(clock(8)) });
+  const reply = await createBrain({ mind: createMind(careFile()), client }).reply('a', 'hello', { doses: care.doses(clock(8)) });
   assert.equal(reply.urgent, true);
   assert.match(client.requests[0].messages[0].content, /08:00 Metformin, 1 tablet: due now, not marked as taken/);
   assert.match(offlineReply('did I take my tablet?', { doses: care.doses(clock(8)) }).say, /Due now and not marked as taken: Metformin/);
@@ -219,10 +220,36 @@ test('Malayalam works without the AI, and the AI is told the usual language', as
   assert.equal(offlineReply('ഹലോ').motion, 'wave');
   assert.match(offlineReply('hmm', { lang: 'ml-IN' }).say, /[\u0D00-\u0D7F]/);
   const client = fakeClient(message([answer({})]));
-  await createBrain({ client }).reply('a', 'ഹലോ', { doses, lang: 'ml-IN', person: 'അമ്മൂമ്മേ' });
+  await createBrain({ mind: createMind(careFile()), client }).reply('a', 'ഹലോ', { doses, lang: 'ml-IN', person: 'അമ്മൂമ്മേ' });
   assert.match(client.requests[0].messages[0].content, /Usual language: Malayalam\. Address them as: അമ്മൂമ്മേ\./);
   assert.match(offlineReply('ഹലോ', { person: 'അമ്മൂമ്മേ' }).say, /^നമസ്കാരം, അമ്മൂമ്മേ!/);
   assert.match(offlineReply('hello').say, /^Hello! /);
   care.update({ ...plan(['08:00']), person: ' അമ്മൂമ്മേ ' });
   assert.equal(care.person(), 'അമ്മൂമ്മേ');
+});
+
+test('memories and mood last between conversations, and can be forgotten', async () => {
+  const file = careFile();
+  const likes = 'She loves jackfruit.';
+  const first = fakeClient(message([answer({ emotion: 'loving', why: 'a sweet story', remember: [likes, likes, ' '] })]));
+  await createBrain({ client: first, mind: createMind(file) }).reply('a', 'hello');
+  assert.match(first.requests[0].messages[0].content, /nothing yet/);
+
+  const mind = createMind(file); // as after a restart
+  const second = fakeClient(message([answer({})]), message([answer({ forget: [likes] })]));
+  const brain = createBrain({ client: second, mind });
+  await brain.reply('b', 'hello');
+  assert.match(second.requests[0].messages[0].content, /Your mood: loving \(a sweet story\)[^]*\n- She loves jackfruit\.\]/);
+  await brain.reply('b', 'forget that');
+  assert.doesNotMatch(second.requests[1].messages[2].content, /What you remember/);
+  assert.deepEqual(mind.memories(), []);
+});
+
+test('a mood fades overnight and memory has a limit', () => {
+  const mind = createMind(careFile());
+  mind.update({ emotion: 'sad', why: 'x', forget: [], remember: Array.from({ length: 200 }, (_, i) => `fact ${i}`) }, 1000);
+  assert.equal(mind.mood(1000 + 3_600_000).emotion, 'sad');
+  assert.equal(mind.mood(1000 + 9 * 3_600_000).emotion, 'neutral');
+  assert.equal(mind.memories().length, 150);
+  assert.equal(mind.memories().at(-1), 'fact 199');
 });

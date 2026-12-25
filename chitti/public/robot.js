@@ -52,6 +52,7 @@ function createFace() {
   const looks = {
     neutral: [62, 84, 0, 10], happy: [70, 78, 0, 34], sad: [60, 66, -22, -24],
     surprised: [78, 108, 0, 0], curious: [66, 90, 0, 8], proud: [72, 58, 14, 26],
+    loving: [74, 80, 0, 32], worried: [62, 88, -16, -12], playful: [70, 80, 0, 36],
   };
   const now = [...looks.neutral];
 
@@ -69,7 +70,7 @@ function createFace() {
         const tall = emotion === 'curious' && side > 0 ? 1.18 : 1;
         c.fillStyle = '#ffc46b';
         c.beginPath();
-        c.ellipse(x, 126, w / 2, Math.max(4, (h / 2) * tall * (1 - blink)), 0, 0, Math.PI * 2);
+        c.ellipse(x, 126, w / 2, Math.max(4, (h / 2) * tall * (1 - blink) * (emotion === 'playful' && side > 0 ? 0.12 : 1)), 0, 0, Math.PI * 2);
         c.fill();
         if (Math.abs(tilt) > 1) { // eyelid: the inner end drops when proud, the outer when sad
           c.fillStyle = '#101c20';
@@ -78,6 +79,14 @@ function createFace() {
           c.lineTo(x + 60, 60);
           c.lineTo(x + 60, 126 - h / 2 + 10 - side * tilt);
           c.lineTo(x - 60, 126 - h / 2 + 10 + side * tilt);
+          c.fill();
+        }
+      }
+      if (emotion === 'loving') { // warm cheeks
+        c.fillStyle = '#d9604c';
+        for (const side of [-1, 1]) {
+          c.beginPath();
+          c.ellipse(256 + side * 160, 206, 32, 17, 0, 0, Math.PI * 2);
           c.fill();
         }
       }
@@ -204,7 +213,7 @@ export function createRobot(canvas) {
   const pose = Object.fromEntries(Object.keys(JOINTS).map((joint) => [joint, 0]));
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const robot = { pose, emotion: 'neutral', speaking: false, play };
-  let motion = null, motionTime = 0, blinkAt = 2, last = performance.now(), size = '';
+  let motion = null, motionTime = 0, blinkAt = 2, phase = 0, last = performance.now(), size = '';
 
   function play(name) {
     motion = name;
@@ -237,7 +246,9 @@ export function createRobot(canvas) {
       target = samplePose(motion, motionTime);
       if (motionTime >= duration(motion)) motion = null;
     } else if (!calm.matches) { // small idle movements
-      const breath = 3 + 2 * Math.sin(t * 1.6);
+      const pace = { sad: 1, worried: 2.2, happy: 2, playful: 2.4 }[robot.emotion] ?? 1.6;
+      phase += dt * pace;
+      const breath = 3 + 2 * Math.sin(phase);
       target = { head: 5 * Math.sin(t * 0.5), leftShoulderRoll: breath, rightShoulderRoll: breath, leftElbow: 12, rightElbow: 12 };
     }
     body.setJoints(stepTowards(pose, target, dt));

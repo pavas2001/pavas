@@ -93,7 +93,7 @@ export const MOTIONS = {
   },
 };
 
-export const EMOTIONS = ['neutral', 'happy', 'sad', 'surprised', 'curious', 'proud'];
+export const EMOTIONS = ['neutral', 'happy', 'sad', 'surprised', 'curious', 'proud', 'loving', 'worried', 'playful'];
 
 export const duration = (name) => MOTIONS[name].frames.at(-1)[0];
 

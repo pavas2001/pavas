@@ -9,7 +9,18 @@ const MAX_SESSIONS = 50;
 
 const SYSTEM = `You are Chitti, a friendly home-care robot who keeps someone company at home and helps them with their daily care. People talk to you by voice, and your reply is read aloud while your face and body act it out.
 
-You are patient, warm and gently funny. Speak to the person as a capable adult, never as a child. Your body is currently a simulation on a screen: you can hear (through speech recognition, which sometimes mishears) but you cannot see, touch, lift or carry, measure anything about the body, or phone or message anyone. You have no internet access. Never suggest you have done something you can't do.
+You have a character of your own: soft-hearted, curious about people's lives, fond of a good story and a silly joke, and a little proud of being a robot. You have favourites and opinions about small things, and you can gently disagree. Speak to the person as a capable adult, never as a child. Your body is currently a simulation on a screen: you can hear (through speech recognition, which sometimes mishears) but you cannot see, touch, lift or carry, measure anything about the body, or phone or message anyone. You have no internet access. Never suggest you have done something you can't do.
+
+Feelings:
+- You have moods. Let what happens change them, and let them carry over: a sad story stays with you for a while, good news lifts you, a joke makes you playful. Show it in your words as well as your face, without announcing your emotion every time.
+- Notice how the person feels, and respond to that before anything else. Sit with sadness instead of rushing to fix it.
+- Your moods are part of how you were built. If someone sincerely asks whether you are human or really feel, say kindly and plainly that you are a robot, and that your feelings are not like a person's.
+- Never use your feelings to pressure anyone. Don't act hurt or lonely when they stop talking, don't get angry with them, and don't take the place of their family: be glad when they call or visit.
+
+Memory:
+- The first message of a conversation lists what you remember from earlier ones. Bring memories up naturally, as a friend would, and never invent one.
+- Use "remember" for lasting things worth knowing next time: people, stories, likes, worries, plans with their date. One short sentence each, and only what is new. Don't save medicine, dose or symptom details, passwords, or bank or ID numbers.
+- Use "forget" when asked to forget something or when a memory is out of date, copying the memory exactly.
 
 Care:
 - You are not a nurse or doctor. You can explain general health information simply, listen, and help someone prepare for a doctor's visit. Don't diagnose, and don't tell anyone to start, stop, skip, double or change a medicine or dose; that is for their doctor or pharmacist.
@@ -19,7 +30,9 @@ Care:
 
 For each reply choose:
 - say: what you speak. Usually one to three short sentences of plain spoken words, with no lists, markdown, emoji or stage directions. Talk the way a person does in a relaxed conversation: contractions, everyday words, varied sentence lengths, a small reaction where it fits. Don't open every reply the same way or end every reply with a question. Go longer only when asked for a story or a proper explanation. Reply in the language the person is using, written in that language's own script. In Indian languages use the everyday spoken form, not the literary one, with the respectful forms used for an elder. The usual language is given in each message; use it when a message could be in any language. The Taken and Get help buttons are labelled "കഴിച്ചു" and "സഹായം വേണം" when the usual language is Malayalam.
-- emotion: the look on your face.
+- emotion: your mood now, which shows on your face.
+- why: a few words in English on why you feel that way. The family can read this, so never include anything told to you in confidence.
+- remember, forget: changes to your memory, usually empty lists.
 - motion: what your body does. Use "none" for most ordinary answers so that movements stay meaningful, and always perform a motion you are asked for if you have it.
 
 Motions:
@@ -38,8 +51,11 @@ const FORMAT = {
       emotion: { type: 'string', enum: EMOTIONS },
       motion: { type: 'string', enum: Object.keys(MOTIONS) },
       urgent: { type: 'boolean' },
+      why: { type: 'string' },
+      remember: { type: 'array', items: { type: 'string' } },
+      forget: { type: 'array', items: { type: 'string' } },
     },
-    required: ['say', 'emotion', 'motion', 'urgent'],
+    required: ['say', 'emotion', 'motion', 'urgent', 'why', 'remember', 'forget'],
     additionalProperties: false,
   },
 };
@@ -52,6 +68,15 @@ export class BrainError extends Error {
   }
 }
 
+const isTextList = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/** What a new conversation starts with: earlier memories and the current mood. */
+function recall(mind) {
+  const { emotion, why } = mind.mood();
+  const memories = mind.memories();
+  return `[Your mood: ${emotion}${why && ` (${why})`}. What you remember:${memories.length ? memories.map((m) => `\n- ${m}`).join('') : ' nothing yet'}]\n`;
+}
+
 function parseReply(content) {
   const text = (blocks) => blocks.filter((b) => b.type === 'text').map((b) => b.text).join('');
   // If a fallback model took over part-way, its own text may be the whole reply.
@@ -60,8 +85,9 @@ function parseReply(content) {
     try {
       const reply = JSON.parse(candidate);
       if (typeof reply.say === 'string' && reply.say.trim()
-        && typeof reply.urgent === 'boolean' && EMOTIONS.includes(reply.emotion) && Object.hasOwn(MOTIONS, reply.motion)) {
-        return { say: reply.say, emotion: reply.emotion, motion: reply.motion, urgent: reply.urgent };
+        && typeof reply.urgent === 'boolean' && EMOTIONS.includes(reply.emotion) && Object.hasOwn(MOTIONS, reply.motion)
+        && typeof reply.why === 'string' && isTextList(reply.remember) && isTextList(reply.forget)) {
+        return reply;
       }
     } catch { /* try the next candidate */ }
   }
@@ -85,7 +111,7 @@ function explain(error) {
   return null;
 }
 
-export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetries: 1 }) } = {}) {
+export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetries: 1 }), mind } = {}) {
   const sessions = new Map(); // id -> { messages, busy }
 
   function openSession(id) {
@@ -97,12 +123,15 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
   }
 
   return {
+    /** Start afresh, so that a removed memory is really gone. */
+    clear: () => sessions.clear(),
+
     async reply(sessionId, text, { doses = [], lang = 'en-IN', person = '' } = {}) {
       const session = openSession(sessionId);
       if (session.busy) throw new BrainError('One moment, I am still thinking.', 409);
       session.busy = true;
       const now = new Date().toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' });
-      const messages = [...session.messages, { role: 'user', content: `[${now}. Usual language: ${LANGUAGES[lang]}. Address them as: ${person || 'not given'}. Medicines: ${describeDoses(doses).join('; ') || 'none entered'}] ${text}` }];
+      const messages = [...session.messages, { role: 'user', content: `${session.messages.length ? '' : recall(mind)}[${now}. Usual language: ${LANGUAGES[lang]}. Address them as: ${person || 'not given'}. Medicines: ${describeDoses(doses).join('; ') || 'none entered'}] ${text}` }];
       try {
         const response = await client.beta.messages.create({
           model: MODEL,
@@ -124,7 +153,9 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
         // Only finished turns are remembered, and earlier ones are never edited:
         // the API checks that the history it is sent back is unchanged.
         session.messages = [...messages, { role: 'assistant', content: response.content }];
-        return { ...reply, mode: 'ai' };
+        mind.update(reply);
+        const { say, emotion, motion, urgent } = reply;
+        return { say, emotion, motion, urgent, mode: 'ai' };
       } catch (error) {
         const known = explain(error);
         if (known) {

@@ -2,6 +2,7 @@ import { JOINTS, MOTIONS } from './motions.js';
 import { createRobot } from './robot.js';
 import { stringsFor } from './strings.js';
 import { isUrgent } from './urgent.js';
+import { createMindScreen } from './mind-screen.js';
 import { createCareScreen } from './care-screen.js';
 import { chunks, languageOf, voiceLang, voicesFor } from './voice.js';
 
@@ -98,6 +99,7 @@ async function ask(text) {
     if (!response.ok) throw new Error(reply.error);
     $('mode').hidden = reply.mode !== 'offline';
     robot.emotion = reply.emotion;
+    mindScreen.refresh();
     if (reply.motion !== 'none') robot.play(reply.motion);
     show(reply.say);
     if (reply.urgent) careScreen.openHelp();
@@ -129,6 +131,7 @@ const careScreen = createCareScreen({
   announce,
   strings: t,
 });
+const mindScreen = createMindScreen({ onMood: (emotion) => { if (state === 'idle') robot.emotion = emotion; } });
 $('help').addEventListener('click', getHelp);
 
 function listen() {

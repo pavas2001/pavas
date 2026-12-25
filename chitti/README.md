@@ -31,20 +31,28 @@ To set a key: `export ANTHROPIC_API_KEY=...` on macOS or Linux, `$env:ANTHROPIC_
 
 Use of the Claude API is billed to your account. The default model is `claude-opus-5-6`, which requires 30-day data retention; set `CHITTI_MODEL` to use another. If the model declines a question, the API automatically tries a suitable fallback model.
 
+### Chitti's mind
+
+Chitti has a character, moods that carry over between conversations, and a memory. It remembers things like names, stories and favourites, and brings them up later. All of this needs the AI brain.
+
+Open **Mind** to see its mood and memories, and to remove a memory. You can also ask Chitti to forget something. Tell the person that their family can read this list.
+
+The emotions are simulated. They shape what Chitti says and how it looks, but it does not feel things as a person does, and it is told to say so if asked.
+
 ### Home care
 
 - **Medicines:** open **Medicines**, then **Edit**, and copy each one from the prescription. Chitti speaks up when a dose is due and asks again every 10 minutes until someone presses **Taken**. After 2 hours it stops asking, marks the dose as missed, and says to check with a doctor or pharmacist before taking it late.
 - **Get help:** this button, or words like "chest pain" or "I fell", opens a screen with the emergency number (112, India's, unless you change it) and your family contact. Chitti can't place the call. On a computer you dial from your own phone.
 - **Language:** pick one under **Language** and Chitti remembers it. Buttons, reminders, the help screen and built-in replies are in English or Malayalam (`public/strings.js`). Have a Malayalam speaker check the wording. Other languages work for conversation, with English buttons and reminders.
 - **Reminders need** the computer awake, Chitti open in the browser, and the sound on. Click the page once after opening it, because browsers block speech until you do. Keep a second reminder, such as a phone alarm, for important medicines.
-- **Privacy:** medicines and contacts are saved in `data/care.json` on this computer. With the AI brain connected, the medicine list and everything said to Chitti go to the Claude API, along with what Chitti calls the person. Contacts don't.
+- **Privacy:** medicines and contacts are saved in `data/care.json` on this computer. With the AI brain connected, the medicine list and everything said to Chitti go to the Claude API, along with what Chitti calls the person and what it remembers. Memories are saved in `data/mind.json`. Contacts don't.
 
 ### Good to know
 
 - Chrome and Edge normally send microphone audio to their own online speech service to turn it into text.
 - For the most human voice, use **Microsoft Edge**: its "Natural" voices are free and need the internet, which means replies are sent to Microsoft to be spoken. Chitti picks the best voice it finds, and you can choose another under **Voice**.
 - If your browser has no voice for a language, the reply appears as text only.
-- The conversation is forgotten when you reload the page.
+- Reloading the page starts a new conversation. Chitti keeps its memories, but not every word.
 - Only this computer can open Chitti. Don't put it on the internet as it is: it has no login, and anyone who found it could spend your API credit.
 
 ## How it fits together
@@ -53,6 +61,7 @@ Use of the Claude API is billed to your account. The default model is `claude-op
 | --- | --- |
 | `src/brain.js` | Personality and the call to Claude. Each reply is words, an emotion and a movement. |
 | `public/strings.js` | Everything Chitti shows or says by itself, in each language. |
+| `src/mind.js` | Moods and memories. |
 | `src/care.js` | The medicine list, and which doses are due, taken or missed. |
 | `public/care-screen.js` | Medicine list, reminders and the help screen. |
 | `public/urgent.js` | Phrases that open the help screen at once. |
