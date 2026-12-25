@@ -1,0 +1,71 @@
+# Chitti
+
+A talking robot, built in stages. Today Chitti is a voice, a face and a simulated body on your screen. The simulated body has the same 17 joints as the robot it is meant to become, so its movements can be reused on real servos.
+
+This is separate from the café software in the rest of this repository.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 22.13 or newer.
+
+```bash
+cd chitti
+npm install
+npm start        # then open http://localhost:4000 in Chrome or Edge
+```
+
+Press **Talk** and speak, or type. Open **Body** to try each movement and watch the joint angles.
+
+### Connect the AI brain
+
+Without this, Chitti only knows a few built-in replies. Sign in or set a key in the terminal, then start Chitti from that same terminal:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+npm start
+```
+
+To set a key: `export ANTHROPIC_API_KEY=...` on macOS or Linux, `$env:ANTHROPIC_API_KEY="..."` in Windows PowerShell. Never put the key in a file in this repository.
+
+Use of the Claude API is billed to your account. The default model is `claude-opus-5-6`, which requires 30-day data retention; set `CHITTI_MODEL` to use another. If the model declines a question, the API automatically tries a suitable fallback model.
+
+### Good to know
+
+- Chrome and Edge normally send microphone audio to their own online speech service to turn it into text.
+- Chitti speaks with the voices installed on your computer. If there is none for a language, the reply appears as text only.
+- The conversation is forgotten when you reload the page.
+- Only this computer can open Chitti. Don't put it on the internet as it is: it has no login, and anyone who found it could spend your API credit.
+
+## How it fits together
+
+| File | Job |
+| --- | --- |
+| `src/brain.js` | Personality and the call to Claude. Each reply is words, an emotion and a movement. |
+| `src/offline.js` | Built-in replies for when there is no key. |
+| `public/motions.js` | The 17 joints, their limits, and every movement. |
+| `public/robot.js` | Draws the face and body. |
+| `public/app.js` | Listening, speaking and the buttons. |
+
+`npm test` checks, among other things, that no movement passes a joint's limit or 240° per second. It does **not** check balance, servo strength or parts colliding: those need the real robot.
+
+To add a movement, add an entry to `MOTIONS` in `public/motions.js`. The AI and the Body panel pick it up by themselves.
+
+## The road to a walking Chitti
+
+Buy one stage at a time. Prices are rough guesses, so check them before ordering.
+
+| Stage | What you build | Main parts | Rough cost |
+| --- | --- | --- | --- |
+| 1. Software (done) | Voice, face, simulated body | Your computer | ₹0 |
+| 2. First servo | One servo follows Chitti's head on screen | ESP32, 1 MG90S servo, 5 V supply | ₹900 |
+| 3. Upper body | Real head and arms, 7 servos | 6 more MG90S, PCA9685 servo board, 5 V 5 A supply, printed parts | ₹2,500 |
+| 4. Legs | Standing, squatting, then stepping, 10 servos | 10 MG996R-class metal-gear servos, 6 V high-current supply, MPU6050 balance sensor, printed parts | ₹5,500 |
+| 5. Untethered | Runs on a battery | 2S battery with protection, matching charger, high-current voltage regulator, fuse, switch | ₹2,500 |
+
+That is about ₹9,000 up to a robot powered from the wall, and a little over ₹10,000 with the battery. Your computer stays the brain and talks to the ESP32 over Wi-Fi. Walking is the hard part: cheap servos are weak and imprecise, so expect slow, careful steps and a lot of tuning.
+
+Safety:
+
+- Never power servos from the ESP32's own pins. Give them a separate supply, and connect the grounds together.
+- Test one servo at a time, with nothing attached to it, before fitting it to the robot.
+- Leave the battery until last. Lithium batteries can catch fire if shorted, crushed or charged with the wrong charger. If you are new to them, have someone experienced check your wiring.

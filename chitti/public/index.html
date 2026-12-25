@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chitti</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "/three/three.module.js" } }</script>
+</head>
+<body>
+  <canvas id="stage" aria-label="Chitti, a small humanoid robot"></canvas>
+
+  <aside>
+    <details id="body-panel">
+      <summary>Body</summary>
+      <div id="motions"></div>
+      <dl id="joints"></dl>
+    </details>
+  </aside>
+
+  <main>
+    <p id="mode" hidden>Basic replies only. Add a Claude API key to connect the AI brain.</p>
+    <p id="heard"></p>
+    <p id="said" aria-live="polite">Press Talk and say hello.</p>
+    <form id="form">
+      <button type="button" id="talk">Talk</button>
+      <input id="text" autocomplete="off" maxlength="2000" placeholder="Or type to Chitti" aria-label="Message to Chitti">
+      <button type="submit" id="send">Send</button>
+    </form>
+    <div id="options">
+      <label>Language
+        <select id="lang">
+          <option value="en-IN">English</option>
+          <option value="ta-IN">தமிழ்</option>
+          <option value="hi-IN">हिन्दी</option>
+          <option value="te-IN">తెలుగు</option>
+          <option value="ml-IN">മലയാളം</option>
+          <option value="kn-IN">ಕನ್ನಡ</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="handsfree"> Keep listening after each reply</label>
+    </div>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -5,6 +5,7 @@ backups
 *.db-*
 mobile
 firmware
+chitti
 test
 .git
 .github
