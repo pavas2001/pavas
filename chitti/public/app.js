@@ -1,5 +1,6 @@
 import { JOINTS, MOTIONS } from './motions.js';
 import { createRobot } from './robot.js';
+import { stringsFor } from './strings.js';
 import { isUrgent } from './urgent.js';
 import { createCareScreen } from './care-screen.js';
 import { chunks, languageOf, voiceLang, voicesFor } from './voice.js';
@@ -7,6 +8,8 @@ import { chunks, languageOf, voiceLang, voicesFor } from './voice.js';
 const $ = (id) => document.getElementById(id);
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 const sessionId = crypto.randomUUID();
+
+const t = () => stringsFor($('lang').value);
 
 let robot;
 try {
@@ -23,7 +26,7 @@ let speech = 0; // identifies the current reply, so an interrupted one can't cha
 
 function setState(next) {
   state = next;
-  $('talk').textContent = { idle: 'Talk', listening: 'Listening', thinking: 'Thinking', speaking: 'Stop' }[next];
+  $('talk').textContent = t()[{ idle: 'talk', speaking: 'stop' }[next] ?? next];
   $('talk').disabled = !Recognition && next !== 'speaking' || next === 'thinking';
   $('send').disabled = next === 'thinking';
   robot.speaking = next === 'speaking';
@@ -46,6 +49,7 @@ function listVoices() {
   const voices = voicesFor(window.speechSynthesis?.getVoices() ?? [], lang);
   $('voice').replaceChildren(...voices.map((v) => new Option(v.name, v.voiceURI)));
   $('voice').disabled = !voices.length;
+  $('voice-note').hidden = voices.length > 0;
   if (!voices.length) $('voice').add(new Option('None installed', ''));
   else if (voices.some((v) => v.voiceURI === savedVoice(lang))) $('voice').value = savedVoice(lang);
 }
@@ -79,7 +83,7 @@ function speak(text) {
 async function ask(text) {
   stopSpeaking();
   recognition?.abort();
-  $('heard').textContent = `You: ${text}`;
+  $('heard').textContent = `${t().you}: ${text}`;
   if (isUrgent(text)) return getHelp();
   setState('thinking');
   show('…');
@@ -88,7 +92,7 @@ async function ask(text) {
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session: sessionId, text }),
+      body: JSON.stringify({ session: sessionId, text, lang: $('lang').value }),
     });
     const reply = await response.json();
     if (!response.ok) throw new Error(reply.error);
@@ -100,7 +104,7 @@ async function ask(text) {
     speak(reply.say);
   } catch (error) {
     robot.emotion = 'sad';
-    show(error instanceof TypeError ? "I can't reach my server. Is it still running?" : error.message, true);
+    show(error instanceof TypeError ? t().noServer : t().problem(error.message), true);
     setState('idle');
   }
 }
@@ -123,6 +127,7 @@ function getHelp() {
 const careScreen = createCareScreen({
   canInterrupt: () => state === 'idle' || (state === 'listening' && !$('heard').textContent),
   announce,
+  strings: t,
 });
 $('help').addEventListener('click', getHelp);
 
@@ -133,17 +138,17 @@ function listen() {
   let final = '';
   session.onresult = (event) => {
     const results = [...event.results];
-    $('heard').textContent = `You: ${results.map((r) => r[0].transcript).join('')}`;
+    $('heard').textContent = `${t().you}: ${results.map((r) => r[0].transcript).join('')}`;
     final = results.filter((r) => r.isFinal).map((r) => r[0].transcript).join('').trim();
   };
   session.onerror = ({ error }) => {
     if (session !== recognition || error === 'aborted' || error === 'no-speech') return;
     show({
-      'not-allowed': 'I need permission to use the microphone. Allow it in the browser, then press Talk.',
-      'audio-capture': "I can't find a microphone. You can type to me instead.",
-      network: 'Speech recognition needs the internet. You can type to me instead.',
-      'language-not-supported': "This browser can't listen in that language. You can type to me instead.",
-    }[error] ?? 'I could not hear that. Try again, or type to me.', true);
+      'not-allowed': t().micBlocked,
+      'audio-capture': t().micMissing,
+      network: t().micNetwork,
+      'language-not-supported': t().micLanguage,
+    }[error] ?? t().micOther, true);
   };
   session.onend = () => {
     if (session !== recognition) return;
@@ -190,20 +195,29 @@ setInterval(() => {
   for (const [joint, dd] of readouts) dd.textContent = `${Math.round(robot.pose[joint] ?? 0)}°`;
 }, 100);
 
-listVoices();
+function translate() {
+  document.documentElement.lang = $('lang').value;
+  for (const node of document.querySelectorAll('[data-t]')) node.textContent = t()[node.dataset.t];
+  $('text').placeholder = t().type;
+  careScreen.render();
+  listVoices();
+  setState(state);
+}
+if (localStorage.getItem('lang')) $('lang').value = localStorage.getItem('lang');
+translate();
+show(Recognition ? t().start : t().typeOnly);
 window.speechSynthesis?.addEventListener('voiceschanged', listVoices); // the list loads late
-$('lang').addEventListener('change', listVoices);
+$('lang').addEventListener('change', () => {
+  localStorage.setItem('lang', $('lang').value);
+  translate();
+  if (state === 'idle') show(Recognition ? t().start : t().typeOnly);
+});
 $('voice').addEventListener('change', () => {
   localStorage.setItem(`voice:${$('lang').value}`, $('voice').value);
   if (state === 'listening' || state === 'thinking') return;
   stopSpeaking();
   speak({
-    'en-IN': "Hi, I'm Chitti. How does this voice sound?", 'ta-IN': 'வணக்கம், நான் சிட்டி.', 'hi-IN': 'नमस्ते, मैं चिट्टी हूँ।',
-    'te-IN': 'నమస్కారం, నేను చిట్టి.', 'ml-IN': 'നമസ്കാരം, ഞാൻ ചിട്ടി.', 'kn-IN': 'ನಮಸ್ಕಾರ, ನಾನು ಚಿಟ್ಟಿ.',
-  }[$('lang').value]);
+    'ta-IN': 'வணக்கம், நான் சிட்டி.', 'hi-IN': 'नमस्ते, मैं चिट्टी हूँ।', 'te-IN': 'నమస్కారం, నేను చిట్టి.', 'kn-IN': 'ನಮಸ್ಕಾರ, ನಾನು ಚಿಟ್ಟಿ.',
+  }[$('lang').value] ?? t().hello);
 });
-if (!Recognition) {
-  $('talk').title = 'Voice input needs Chrome or Edge';
-  show('Type to me below. To talk by voice, open me in Chrome or Edge.');
-}
-setState('idle');
+if (!Recognition) $('talk').title = 'Voice input needs Chrome or Edge';

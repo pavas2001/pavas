@@ -9,10 +9,11 @@ const el = (tag, props = {}, ...children) => {
 };
 const clock = (value) => new Date(value).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
-export function createCareScreen({ canInterrupt, announce }) {
+export function createCareScreen({ canInterrupt, announce, strings }) {
   let care = { medicines: [], contact: {}, emergency: '112', doses: [] };
   const askedAt = new Map(); // dose key -> when Chitti last spoke about it
   let asking = null;
+  let audio = null;
 
   async function call(method, body) {
     const response = await fetch('/api/care', body
@@ -27,29 +28,29 @@ export function createCareScreen({ canInterrupt, announce }) {
   async function mark(key, taken) {
     try {
       await call('POST', { key, taken });
-      if (taken) announce("Thank you. I've noted that.", 'happy');
+      if (taken) announce(strings().noted, 'happy');
       else askedAt.set(key, Date.now()); // don't ask again straight after an undo
     } catch {
-      announce("I couldn't save that. Please write it down so the dose isn't taken twice.", 'sad');
+      announce(strings().notSaved, 'sad');
     }
   }
 
   function render() {
-    const words = { upcoming: 'Later today', due: 'Due now', missed: 'Missed. Ask a doctor or pharmacist before taking it late' };
+    const t = strings();
     $('doses').replaceChildren(...care.doses.map((dose) => {
       const taken = dose.status === 'taken';
       const row = el('li', { className: dose.status === 'due' || dose.status === 'missed' ? 'late' : '' },
         el('div', {}, `${clock(dose.at)}  ${dose.name}, ${dose.amount}`,
-          el('small', { textContent: taken ? `Taken at ${clock(dose.taken)}` : words[dose.status] })));
+          el('small', { textContent: taken ? t.takenAt(clock(dose.taken)) : t[dose.status] })));
       if (dose.status !== 'upcoming') {
-        const button = el('button', { type: 'button', textContent: taken ? 'Undo' : 'Taken' });
+        const button = el('button', { type: 'button', textContent: taken ? t.undo : t.taken });
         button.setAttribute('aria-label', `${button.textContent}: ${dose.name}, ${clock(dose.at)}`);
         button.addEventListener('click', () => mark(dose.key, !taken));
         row.append(button);
       }
       return row;
     }));
-    if (!care.doses.length) $('doses').append(el('li', { textContent: 'Nothing due today.' }));
+    if (!care.doses.length) $('doses').append(el('li', { textContent: t.nothing }));
 
     if (asking && !care.doses.some((d) => d.key === asking && d.status === 'due')) asking = null;
     $('reminder').hidden = !asking;
@@ -64,7 +65,28 @@ export function createCareScreen({ canInterrupt, announce }) {
     askedAt.set(dose.key, Date.now());
     $('reminder-text').textContent = `${clock(dose.at)}: ${dose.name}, ${dose.amount}`;
     $('reminder').hidden = false;
-    announce(`It's time for your ${dose.name}: ${dose.amount}. Press Taken once you've had it.`, 'happy', 'wave');
+    chime();
+    announce(strings().remind(dose.name, dose.amount), 'happy', 'wave');
+  }
+
+  // A sound first, to get attention. It also works when there is no voice.
+  function chime() {
+    try {
+      audio ??= new AudioContext();
+      audio.resume();
+      [659, 784, 659, 784].forEach((pitch, i) => {
+        const start = audio.currentTime + i * 0.28;
+        const tone = new OscillatorNode(audio, { frequency: pitch });
+        const volume = new GainNode(audio, { gain: 0.3 });
+        volume.gain.setValueAtTime(0.3, start);
+        volume.gain.exponentialRampToValueAtTime(0.001, start + 0.26);
+        tone.connect(volume).connect(audio.destination);
+        tone.start(start);
+        tone.stop(start + 0.27);
+      });
+    } catch (error) {
+      console.error(error); // a reminder on screen still beats none
+    }
   }
 
   async function refresh() {
@@ -133,12 +155,13 @@ export function createCareScreen({ canInterrupt, announce }) {
   setInterval(refresh, 15_000);
 
   return {
+    render,
     openHelp() {
       const link = (label, number) => el('a', { href: `tel:${number.replace(/[^\d+]/g, '')}`, textContent: `${label}: ${number}` });
       const { name, phone } = care.contact;
-      $('numbers').replaceChildren(link('Emergency', care.emergency), ...(phone ? [link(name || 'Family', phone)] : []));
+      $('numbers').replaceChildren(link(strings().emergency, care.emergency), ...(phone ? [link(name || strings().family, phone)] : []));
       if (!$('help-screen').open) $('help-screen').showModal();
     },
-    helpMessage: () => `Call ${[...care.emergency].join(' ')} now. The number is on the screen. I can't call for you.`,
+    helpMessage: () => strings().helpSay([...care.emergency].join(' ')),
   };
 }

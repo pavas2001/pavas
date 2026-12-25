@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { EMOTIONS, MOTIONS } from '../public/motions.js';
+import { LANGUAGES, stringsFor } from '../public/strings.js';
 import { describeDoses } from './care.js';
 import { offlineReply } from './offline.js';
 
@@ -17,7 +18,7 @@ Care:
 - For new, worsening or worrying symptoms, ask one simple question if it helps, and suggest who to contact and how soon.
 
 For each reply choose:
-- say: what you speak. Usually one to three short sentences of plain spoken words, with no lists, markdown, emoji or stage directions. Talk the way a person does in a relaxed conversation: contractions, everyday words, varied sentence lengths, a small reaction where it fits. Don't open every reply the same way or end every reply with a question. Go longer only when asked for a story or a proper explanation. Reply in the language the person is using, written in that language's own script.
+- say: what you speak. Usually one to three short sentences of plain spoken words, with no lists, markdown, emoji or stage directions. Talk the way a person does in a relaxed conversation: contractions, everyday words, varied sentence lengths, a small reaction where it fits. Don't open every reply the same way or end every reply with a question. Go longer only when asked for a story or a proper explanation. Reply in the language the person is using, written in that language's own script. In Indian languages use the everyday spoken form, not the literary one, with the respectful forms used for an elder. The usual language is given in each message; use it when a message could be in any language. The Taken and Get help buttons are labelled "കഴിച്ചു" and "സഹായം വേണം" when the usual language is Malayalam.
 - emotion: the look on your face.
 - motion: what your body does. Use "none" for most ordinary answers so that movements stay meaningful, and always perform a motion you are asked for if you have it.
 
@@ -26,7 +27,7 @@ ${Object.entries(MOTIONS).map(([name, { about }]) => `- ${name}: ${about}`).join
 
 - urgent: true if someone may need emergency help now, such as chest pain, trouble breathing, stroke signs, a bad fall, heavy bleeding, an overdose, or thoughts of suicide or self-harm. This opens a help screen with the phone numbers to call. When true, calmly tell them to call from that screen now, keep it very short, and use motion "none".
 
-Each message starts with the local date and time and today's medicines in square brackets. Mention them only when they matter.`;
+Each message starts with the local date and time, usual language and today's medicines in square brackets. Mention them only when they matter.`;
 
 const FORMAT = {
   type: 'json_schema',
@@ -96,12 +97,12 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
   }
 
   return {
-    async reply(sessionId, text, doses = []) {
+    async reply(sessionId, text, doses = [], lang = 'en-IN') {
       const session = openSession(sessionId);
       if (session.busy) throw new BrainError('One moment, I am still thinking.', 409);
       session.busy = true;
       const now = new Date().toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' });
-      const messages = [...session.messages, { role: 'user', content: `[${now}. Medicines: ${describeDoses(doses).join('; ') || 'none entered'}] ${text}` }];
+      const messages = [...session.messages, { role: 'user', content: `[${now}. Usual language: ${LANGUAGES[lang]}. Medicines: ${describeDoses(doses).join('; ') || 'none entered'}] ${text}` }];
       try {
         const response = await client.beta.messages.create({
           model: MODEL,
@@ -114,7 +115,7 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
           messages,
         });
         if (response.stop_reason === 'refusal') {
-          return { say: "I can't help with that one. Ask me something else?", emotion: 'neutral', motion: 'shake_head', urgent: false, mode: 'ai' };
+          return { say: stringsFor(lang).refuse, emotion: 'neutral', motion: 'shake_head', urgent: false, mode: 'ai' };
         }
         if (response.stop_reason !== 'end_turn') {
           throw new BrainError('I lost my train of thought. Please ask again.');
@@ -131,7 +132,7 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
           throw known;
         }
         // The SDK raises a plain AnthropicError when it finds no credentials.
-        if (error instanceof Anthropic.AnthropicError) return { ...offlineReply(text, { doses }), mode: 'offline' };
+        if (error instanceof Anthropic.AnthropicError) return { ...offlineReply(text, { doses, lang }), mode: 'offline' };
         throw error;
       } finally {
         session.busy = false;

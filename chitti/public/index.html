@@ -12,7 +12,7 @@
   <canvas id="stage" aria-label="Chitti, a small humanoid robot"></canvas>
 
   <details id="care-panel">
-    <summary>Medicines</summary>
+    <summary data-t="medicines">Medicines</summary>
     <ul id="doses"></ul>
     <button type="button" id="edit">Edit medicines and contacts</button>
   </details>
@@ -26,19 +26,20 @@
   </aside>
 
   <main>
+    <p id="voice-note" hidden>This browser has no voice for the chosen language, so Chitti can't speak it aloud. Try Microsoft Edge.</p>
     <p id="mode" hidden>Basic replies only. Add a Claude API key to connect the AI brain.</p>
     <section id="reminder" hidden>
       <p id="reminder-text"></p>
-      <button type="button" id="taken">Taken</button>
-      <button type="button" id="later">Remind me in 10 minutes</button>
+      <button type="button" id="taken" data-t="taken">Taken</button>
+      <button type="button" id="later" data-t="later">Remind me in 10 minutes</button>
     </section>
     <p id="heard"></p>
     <p id="said" aria-live="polite">Press Talk and say hello.</p>
     <form id="form">
       <button type="button" id="talk">Talk</button>
       <input id="text" autocomplete="off" maxlength="2000" placeholder="Or type to Chitti" aria-label="Message to Chitti">
-      <button type="submit" id="send">Send</button>
-      <button type="button" id="help">Get help</button>
+      <button type="submit" id="send" data-t="send">Send</button>
+      <button type="button" id="help" data-t="help">Get help</button>
     </form>
     <div id="options">
       <label>Language
@@ -52,20 +53,20 @@
         </select>
       </label>
       <label>Voice <select id="voice"></select></label>
-      <label><input type="checkbox" id="handsfree"> Keep listening after each reply</label>
+      <label><input type="checkbox" id="handsfree"> <span data-t="keepListening">Keep listening after each reply</span></label>
     </div>
   </main>
   <dialog id="help-screen" aria-labelledby="help-title">
-    <h1 id="help-title">Call for help now</h1>
-    <p>Chitti can't make the call. Use a phone, or shout for someone nearby.</p>
+    <h1 id="help-title" data-t="helpTitle">Call for help now</h1>
+    <p data-t="helpNote">Chitti can't make the call. Use a phone, or shout for someone nearby.</p>
     <div id="numbers"></div>
-    <form method="dialog"><button>I'm okay, close this</button></form>
+    <form method="dialog"><button data-t="okay">I'm okay, close this</button></form>
   </dialog>
 
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="care-form">
       <h1 id="editor-title">Medicines and contacts</h1>
-      <p>Copy these exactly from the prescription.</p>
+      <p>Copy these exactly from the prescription. Chitti reads the name and amount aloud as you type them here, in any language.</p>
       <div id="rows"></div>
       <button type="button" id="add">Add a medicine</button>
       <h2>If help is needed</h2>

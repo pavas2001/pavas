@@ -9,6 +9,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CareError, createCare } from '../src/care.js';
+import { STRINGS } from '../public/strings.js';
 import { isUrgent } from '../public/urgent.js';
 import { createApp } from '../server.js';
 
@@ -179,10 +180,13 @@ test('bad care details are refused and an unreadable file is never overwritten',
 });
 
 test('urgent phrases open the help screen, everyday ones do not', () => {
-  for (const text of ['I have chest pain', 'I can’t breathe', 'I fell down', "I've fallen", 'help', 'Help me!', 'I took too many tablets', 'I want to die', 'நெஞ்சு வலி', 'सीने में दर्द है', 'my husband is not breathing']) {
+  for (const text of ['I have chest pain', 'I can’t breathe', 'I fell down', "I've fallen", 'help', 'Help me!', 'I took too many tablets', 'I want to die', 'நெஞ்சு வலி', 'सीने में दर्द है', 'my husband is not breathing',
+    'എനിക്ക് നെഞ്ചുവേദന', 'നെഞ്ച് വേദനിക്കുന്നു', 'നെഞ്ചിൽ വേദന', 'ശ്വാസം മുട്ടുന്നു', 'ശ്വാസം കിട്ടുന്നില്ല', 'ഞാൻ വീണു', 'ഞാൻ വീണുപോയി', 'എഴുന്നേൽക്കാൻ പറ്റുന്നില്ല',
+    'എഴുന്നേല്\u200Dക്കാന്\u200D വയ്യ', 'രക്ഷിക്കണേ', 'സഹായിക്കൂ', 'എന്നെ സഹായിക്കണേ', 'ചോര വരുന്നു', 'ബോധം പോയി', 'ഗുളിക കൂടുതൽ കഴിച്ചു', 'എനിക്ക് മരിക്കണം']) {
     assert.ok(isUrgent(text), text);
   }
-  for (const text of ['hello', 'help me write a letter', 'what time is it', 'tell me about autumn', 'I slept well', 'did I take my tablet']) {
+  for (const text of ['hello', 'help me write a letter', 'what time is it', 'tell me about autumn', 'I slept well', 'did I take my tablet',
+    'നമസ്കാരം', 'സമയം എത്രയായി', 'ഗുളിക കഴിച്ചു', 'വീണ്ടും പറയൂ', 'ഞാൻ ഊണു കഴിച്ചു', 'ഒരു കഥ പറയാമോ']) {
     assert.ok(!isUrgent(text), text);
   }
 });
@@ -196,4 +200,25 @@ test('the AI is told about today\'s medicines, and offline answers use them too'
   assert.match(client.requests[0].messages[0].content, /08:00 Metformin, 1 tablet: due now, not marked as taken/);
   assert.match(offlineReply('did I take my tablet?', { doses: care.doses(clock(8)) }).say, /Due now and not marked as taken: Metformin/);
   assert.match(offlineReply('my medicine', { doses: care.doses(clock(11)) }).say, /ask your doctor or pharmacist/);
+});
+
+test('every Malayalam string exists and matches the English one', () => {
+  const [en, ml] = [STRINGS['en-IN'], STRINGS['ml-IN']];
+  assert.deepEqual(Object.keys(ml), Object.keys(en));
+  for (const key of Object.keys(en)) {
+    assert.equal(typeof ml[key], typeof en[key], key);
+    assert.match(typeof ml[key] === 'function' ? `${ml[key]}` : ml[key], /[\u0D00-\u0D7F]/, key);
+  }
+});
+
+test('Malayalam works without the AI, and the AI is told the usual language', async () => {
+  const care = createCare(careFile());
+  care.update(plan(['08:00']), clock(7));
+  const doses = care.doses(clock(8));
+  assert.match(offlineReply('മരുന്ന് കഴിച്ചോ', { doses }).say, /ഇപ്പോൾ കഴിക്കാനുള്ളത്: Metformin/);
+  assert.equal(offlineReply('ഹലോ').motion, 'wave');
+  assert.match(offlineReply('hmm', { lang: 'ml-IN' }).say, /[\u0D00-\u0D7F]/);
+  const client = fakeClient(message([answer({})]));
+  await createBrain({ client }).reply('a', 'ഹലോ', doses, 'ml-IN');
+  assert.match(client.requests[0].messages[0].content, /Usual language: Malayalam/);
 });

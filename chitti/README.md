@@ -35,7 +35,7 @@ Use of the Claude API is billed to your account. The default model is `claude-op
 
 - **Medicines:** open **Medicines**, then **Edit**, and copy each one from the prescription. Chitti speaks up when a dose is due and asks again every 10 minutes until someone presses **Taken**. After 2 hours it stops asking, marks the dose as missed, and says to check with a doctor or pharmacist before taking it late.
 - **Get help:** this button, or words like "chest pain" or "I fell", opens a screen with the emergency number (112, India's, unless you change it) and your family contact. Chitti can't place the call. On a computer you dial from your own phone.
-- **Language:** reminders and the help message are spoken in English for now.
+- **Language:** pick one under **Language** and Chitti remembers it. Buttons, reminders, the help screen and built-in replies are in English or Malayalam (`public/strings.js`). Have a Malayalam speaker check the wording. Other languages work for conversation, with English buttons and reminders.
 - **Reminders need** the computer awake, Chitti open in the browser, and the sound on. Click the page once after opening it, because browsers block speech until you do. Keep a second reminder, such as a phone alarm, for important medicines.
 - **Privacy:** medicines and contacts are saved in `data/care.json` on this computer. With the AI brain connected, the medicine list and everything said to Chitti go to the Claude API. Contacts don't.
 
@@ -52,6 +52,7 @@ Use of the Claude API is billed to your account. The default model is `claude-op
 | File | Job |
 | --- | --- |
 | `src/brain.js` | Personality and the call to Claude. Each reply is words, an emotion and a movement. |
+| `public/strings.js` | Everything Chitti shows or says by itself, in each language. |
 | `src/care.js` | The medicine list, and which doses are due, taken or missed. |
 | `public/care-screen.js` | Medicine list, reminders and the help screen. |
 | `public/urgent.js` | Phrases that open the help screen at once. |

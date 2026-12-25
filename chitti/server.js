@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BrainError, createBrain } from './src/brain.js';
+import { LANGUAGES } from './public/strings.js';
 import { CareError, createCare } from './src/care.js';
 
 const PUBLIC = fileURLToPath(new URL('./public', import.meta.url));
@@ -33,11 +34,12 @@ async function readJson(req) {
 }
 
 async function chat(req, res, brain, care) {
-  const { session, text } = await readJson(req);
+  const { session, text, lang = 'en-IN' } = await readJson(req);
   if (typeof session !== 'string' || !session || session.length > 100) throw new BrainError('Missing session.', 400);
+  if (!Object.hasOwn(LANGUAGES, lang)) throw new BrainError('Unknown language.', 400);
   if (typeof text !== 'string' || !text.trim()) throw new BrainError('Say something first.', 400);
   if (text.length > MAX_TEXT) throw new BrainError('That message is too long.', 413);
-  send(res, 200, await brain.reply(session, text.trim(), care.doses()));
+  send(res, 200, await brain.reply(session, text.trim(), care.doses(), lang));
 }
 
 async function serveFile(path, res) {
