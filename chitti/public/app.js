@@ -1,5 +1,7 @@
 import { JOINTS, MOTIONS } from './motions.js';
 import { createRobot } from './robot.js';
+import { isUrgent } from './urgent.js';
+import { createCareScreen } from './care-screen.js';
 import { chunks, languageOf, voiceLang, voicesFor } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -77,8 +79,9 @@ function speak(text) {
 async function ask(text) {
   stopSpeaking();
   recognition?.abort();
-  setState('thinking');
   $('heard').textContent = `You: ${text}`;
+  if (isUrgent(text)) return getHelp();
+  setState('thinking');
   show('…');
   robot.emotion = 'curious';
   try {
@@ -93,6 +96,7 @@ async function ask(text) {
     robot.emotion = reply.emotion;
     if (reply.motion !== 'none') robot.play(reply.motion);
     show(reply.say);
+    if (reply.urgent) careScreen.openHelp();
     speak(reply.say);
   } catch (error) {
     robot.emotion = 'sad';
@@ -100,6 +104,27 @@ async function ask(text) {
     setState('idle');
   }
 }
+
+/** Say something Chitti decided to say, rather than an answer from the brain. */
+function announce(text, emotion, motion) {
+  stopSpeaking();
+  recognition?.abort();
+  robot.emotion = emotion;
+  if (motion) robot.play(motion);
+  show(text);
+  speak(text);
+}
+
+function getHelp() {
+  careScreen.openHelp();
+  announce(careScreen.helpMessage(), 'neutral');
+}
+
+const careScreen = createCareScreen({
+  canInterrupt: () => state === 'idle' || (state === 'listening' && !$('heard').textContent),
+  announce,
+});
+$('help').addEventListener('click', getHelp);
 
 function listen() {
   const session = recognition = new Recognition();

@@ -5,10 +5,19 @@ import { EMOTIONS, JOINTS, MAX_SPEED, MOTIONS, duration, samplePose, stepTowards
 import { createBrain } from '../src/brain.js';
 import { offlineReply } from '../src/offline.js';
 import { chunks, languageOf, voicesFor } from '../public/voice.js';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CareError, createCare } from '../src/care.js';
+import { isUrgent } from '../public/urgent.js';
 import { createApp } from '../server.js';
 
 const message = (content, stop_reason = 'end_turn') => ({ content, stop_reason });
-const answer = (reply) => ({ type: 'text', text: JSON.stringify({ say: 'Hi', emotion: 'happy', motion: 'wave', ...reply }) });
+const answer = (reply) => ({ type: 'text', text: JSON.stringify({ say: 'Hi', emotion: 'happy', motion: 'wave', urgent: false, ...reply }) });
+const careFile = () => join(mkdtempSync(join(tmpdir(), 'chitti-')), 'care.json');
+const clock = (h, m = 0, day = 10) => new Date(2027, 0, day, h, m);
+const plan = (times, extra) => ({ medicines: [{ name: 'Metformin', amount: '1 tablet', times, ...extra }], contact: {}, emergency: '112' });
+
 function fakeClient(...responses) {
   const requests = [];
   return {
@@ -77,7 +86,7 @@ test('the brain remembers the conversation and sends replies back unchanged', as
   const first = [{ type: 'thinking', thinking: '', signature: 'x' }, answer({})];
   const client = fakeClient(message(first), message([answer({ say: 'Asha' })]));
   const brain = createBrain({ client });
-  assert.deepEqual(await brain.reply('a', 'My name is Asha'), { say: 'Hi', emotion: 'happy', motion: 'wave', mode: 'ai' });
+  assert.deepEqual(await brain.reply('a', 'My name is Asha'), { say: 'Hi', emotion: 'happy', motion: 'wave', urgent: false, mode: 'ai' });
   await brain.reply('a', 'What is my name?');
   const sent = client.requests[1].messages;
   assert.equal(sent.length, 3);
@@ -107,7 +116,7 @@ test('missing credentials fall back to offline, a rejected key does not', async 
 });
 
 test('the server serves the app, answers chat and refuses bad requests', async (t) => {
-  const app = createApp({ brain: createBrain({ client: fakeClient(message([answer({})])) }) });
+  const app = createApp({ brain: createBrain({ client: fakeClient(message([answer({})])) }), care: createCare(careFile()) });
   await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
   t.after(() => app.close());
   const base = `http://127.0.0.1:${app.address().port}`;
@@ -122,4 +131,69 @@ test('the server serves the app, answers chat and refuses bad requests', async (
   assert.equal((await post('null')).status, 400);
   assert.equal((await post('nope')).status, 400);
   assert.equal((await post('{"session":"a","text":" "}')).status, 400);
+});
+
+test('doses go from upcoming to due to missed, and can be marked taken once due', () => {
+  const file = careFile();
+  const care = createCare(file);
+  care.update(plan(['08:00', '20:00']), clock(7));
+  const status = (now) => care.doses(now).map((d) => d.status);
+  assert.deepEqual(status(clock(7, 59)), ['upcoming', 'upcoming']);
+  assert.deepEqual(status(clock(8)), ['due', 'upcoming']);
+  assert.deepEqual(status(clock(9, 59)), ['due', 'upcoming']);
+  assert.deepEqual(status(clock(10)), ['missed', 'upcoming']);
+  const [morning, evening] = care.doses(clock(8, 5));
+  assert.throws(() => care.mark(evening.key, true, clock(8, 5)), /isn't due/);
+  care.mark(morning.key, true, clock(8, 5));
+  assert.deepEqual(createCare(file).doses(clock(12)).map((d) => d.status), ['taken', 'upcoming']);
+  care.mark(morning.key, false, clock(8, 6));
+  assert.equal(status(clock(8, 6))[0], 'due');
+  assert.deepEqual(status(clock(8, 0, 11)), ['due', 'upcoming'], 'the next day starts fresh');
+});
+
+test('a late-night dose stays due after midnight', () => {
+  const care = createCare(careFile());
+  care.update(plan(['23:30']), clock(12));
+  assert.deepEqual(care.doses(clock(0, 30, 11)).map((d) => d.status), ['due', 'upcoming']);
+  assert.deepEqual(care.doses(clock(2, 0, 11)).map((d) => d.status), ['upcoming']);
+});
+
+test('adding a medicine does not ask for doses from earlier in the day, and editing keeps records', () => {
+  const care = createCare(careFile());
+  care.update(plan(['08:00', '20:00']), clock(9));
+  assert.deepEqual(care.doses(clock(9)).map((d) => d.time), ['20:00']);
+  care.mark(care.doses(clock(20))[0].key, true, clock(20));
+  const { id } = care.view(clock(20)).medicines[0];
+  care.update(plan(['20:00', '21:00'], { id }), clock(20, 5));
+  assert.deepEqual(care.doses(clock(20, 5)).map((d) => d.status), ['taken', 'upcoming']);
+});
+
+test('bad care details are refused and an unreadable file is never overwritten', () => {
+  const file = careFile();
+  const care = createCare(file);
+  for (const bad of [plan([]), plan(['8am']), plan(['25:00']), plan(['08:00'], { amount: '' }), { ...plan(['08:00']), emergency: '' }, {}]) {
+    assert.throws(() => care.update(bad), CareError);
+  }
+  writeFileSync(file, '{broken');
+  assert.throws(() => createCare(file), /Can't read/);
+});
+
+test('urgent phrases open the help screen, everyday ones do not', () => {
+  for (const text of ['I have chest pain', 'I can’t breathe', 'I fell down', "I've fallen", 'help', 'Help me!', 'I took too many tablets', 'I want to die', 'நெஞ்சு வலி', 'सीने में दर्द है', 'my husband is not breathing']) {
+    assert.ok(isUrgent(text), text);
+  }
+  for (const text of ['hello', 'help me write a letter', 'what time is it', 'tell me about autumn', 'I slept well', 'did I take my tablet']) {
+    assert.ok(!isUrgent(text), text);
+  }
+});
+
+test('the AI is told about today\'s medicines, and offline answers use them too', async () => {
+  const care = createCare(careFile());
+  care.update(plan(['08:00']), clock(7));
+  const client = fakeClient(message([answer({ urgent: true })]));
+  const reply = await createBrain({ client }).reply('a', 'hello', care.doses(clock(8)));
+  assert.equal(reply.urgent, true);
+  assert.match(client.requests[0].messages[0].content, /08:00 Metformin, 1 tablet: due now, not marked as taken/);
+  assert.match(offlineReply('did I take my tablet?', { doses: care.doses(clock(8)) }).say, /Due now and not marked as taken: Metformin/);
+  assert.match(offlineReply('my medicine', { doses: care.doses(clock(11)) }).say, /ask your doctor or pharmacist/);
 });

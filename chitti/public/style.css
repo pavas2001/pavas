@@ -1,6 +1,6 @@
 :root {
   --ink: #17262b; --soft: #4b6066; --ground: #d5e0df; --panel: #f3f7f6;
-  --line: #a9bbbb; --accent: #b3261e; --on-accent: #fff;
+  --line: #a9bbbb; --accent: #b3261e; --on-accent: #fff; --go: #17525e;
 }
 * { box-sizing: border-box; }
 body {
@@ -17,13 +17,15 @@ main { width: min(680px, 100%); margin: 0 auto; padding: 0 20px 20px; }
   min-height: 2.7em; max-height: 28dvh; overflow: auto; overflow-wrap: anywhere;
 }
 #said.error { color: var(--accent); }
-form { display: flex; gap: 8px; }
+#form { display: flex; gap: 8px; }
 button, input, select { font: inherit; color: inherit; }
 button, #text, select { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-button { padding: 10px 16px; cursor: pointer; }
+button { padding: 10px 16px; min-height: 48px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--ink); }
 button:disabled { opacity: .55; cursor: default; }
-#talk { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; min-width: 104px; }
+#talk, .primary, #taken { background: var(--go); border-color: var(--go); color: var(--on-accent); font-weight: 600; }
+#talk { min-width: 104px; }
+#help { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 #text { flex: 1; min-width: 0; padding: 10px 12px; }
 #text::placeholder { color: var(--soft); opacity: 1; }
 :focus-visible { outline: 3px solid #17626f; outline-offset: 2px; }
@@ -31,13 +33,39 @@ button:disabled { opacity: .55; cursor: default; }
 #options label { display: flex; align-items: center; gap: 8px; }
 select { padding: 4px 8px; }
 #voice { width: 200px; }
+#care-panel { position: fixed; top: 16px; left: 16px; z-index: 1; }
+#care-panel[open] { width: 340px; max-width: calc(100vw - 32px); }
+#care-panel > button { margin: 0 14px 14px; }
 aside { position: fixed; top: 16px; right: 16px; max-width: calc(100vw - 32px); }
 details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-summary { padding: 8px 14px; cursor: pointer; }
+summary { padding: 11px 14px; cursor: pointer; }
 details[open] { width: 290px; max-width: 100%; max-height: max(200px, calc(100dvh - 290px)); overflow: auto; }
 #motions { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 14px 12px; }
-#motions button { padding: 5px 10px; font-size: 14px; }
+#motions button { min-height: 0; padding: 5px 10px; font-size: 14px; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; margin: 0; padding: 0 14px 14px; font-size: 13px; }
 dt { color: var(--soft); }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-@media (max-width: 480px) { #said { font-size: 19px; } }
+#doses { list-style: none; margin: 0; padding: 0 14px 8px; }
+#doses li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+#doses li:only-child:not(:has(button, small)) { border: 0; }
+#doses small { display: block; color: var(--soft); font-size: 14px; }
+#doses .late small { color: var(--accent); }
+#reminder { background: var(--panel); border: 2px solid var(--go); border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+#reminder button { margin: 0 6px 6px 0; }
+#reminder p { margin: 0 0 10px; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+dialog { border: 0; border-radius: 12px; padding: 24px; width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); background: var(--panel); color: var(--ink); }
+dialog::backdrop { background: rgb(23 38 43 / .6); }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 18px; margin: 24px 0 8px; }
+#numbers a { display: block; margin: 12px 0; padding: 16px 20px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 26px; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
+.row label { flex: 1 1 150px; font-size: 14px; color: var(--soft); }
+.row input { display: block; width: 100%; padding: 10px; font-size: 16px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.actions { display: flex; gap: 10px; }
+#care-error { color: var(--accent); min-height: 1.45em; margin: 4px 0; }
+@media (max-width: 560px) {
+  #said { font-size: 19px; }
+  #form { flex-wrap: wrap; }
+  #text { flex-basis: 60%; }
+  #talk, #help { flex: 1; }
+}

@@ -1,6 +1,8 @@
 # Chitti
 
-A talking robot, built in stages. Today Chitti is a voice, a face and a simulated body on your screen. The simulated body has the same 17 joints as the robot it is meant to become, so its movements can be reused on real servos.
+> **Chitti is a companion and reminder, not a nurse or a medical device.** It can mishear, be wrong, or stop working. It can't check on someone, measure anything or call for help. Someone must still be responsible for the person's care and medicines.
+
+A talking home-care robot, built in stages. Today Chitti is a voice, a face and a simulated body on your screen. The simulated body has the same 17 joints as the robot it is meant to become, so its movements can be reused on real servos.
 
 This is separate from the café software in the rest of this repository.
 
@@ -29,6 +31,14 @@ To set a key: `export ANTHROPIC_API_KEY=...` on macOS or Linux, `$env:ANTHROPIC_
 
 Use of the Claude API is billed to your account. The default model is `claude-opus-5-6`, which requires 30-day data retention; set `CHITTI_MODEL` to use another. If the model declines a question, the API automatically tries a suitable fallback model.
 
+### Home care
+
+- **Medicines:** open **Medicines**, then **Edit**, and copy each one from the prescription. Chitti speaks up when a dose is due and asks again every 10 minutes until someone presses **Taken**. After 2 hours it stops asking, marks the dose as missed, and says to check with a doctor or pharmacist before taking it late.
+- **Get help:** this button, or words like "chest pain" or "I fell", opens a screen with the emergency number (112, India's, unless you change it) and your family contact. Chitti can't place the call. On a computer you dial from your own phone.
+- **Language:** reminders and the help message are spoken in English for now.
+- **Reminders need** the computer awake, Chitti open in the browser, and the sound on. Click the page once after opening it, because browsers block speech until you do. Keep a second reminder, such as a phone alarm, for important medicines.
+- **Privacy:** medicines and contacts are saved in `data/care.json` on this computer. With the AI brain connected, the medicine list and everything said to Chitti go to the Claude API. Contacts don't.
+
 ### Good to know
 
 - Chrome and Edge normally send microphone audio to their own online speech service to turn it into text.
@@ -42,6 +52,9 @@ Use of the Claude API is billed to your account. The default model is `claude-op
 | File | Job |
 | --- | --- |
 | `src/brain.js` | Personality and the call to Claude. Each reply is words, an emotion and a movement. |
+| `src/care.js` | The medicine list, and which doses are due, taken or missed. |
+| `public/care-screen.js` | Medicine list, reminders and the help screen. |
+| `public/urgent.js` | Phrases that open the help screen at once. |
 | `src/offline.js` | Built-in replies for when there is no key. |
 | `public/motions.js` | The 17 joints, their limits, and every movement. |
 | `public/robot.js` | Draws the face and body. |
@@ -65,6 +78,8 @@ Buy one stage at a time. Prices are rough guesses, so check them before ordering
 | 5. Untethered | Runs on a battery | 2S battery with protection, matching charger, high-current voltage regulator, fuse, switch | ₹2,500 |
 
 That is about ₹9,000 up to a robot powered from the wall, and a little over ₹10,000 with the battery. Your computer stays the brain and talks to the ESP32 over Wi-Fi. Walking is the hard part: cheap servos are weak and imprecise, so expect slow, careful steps and a lot of tuning.
+
+A small robot like this can talk, remind and gesture. It must never lift or support a person, or handle their medicines.
 
 Safety:
 

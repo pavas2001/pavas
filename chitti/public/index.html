@@ -11,6 +11,12 @@
 <body>
   <canvas id="stage" aria-label="Chitti, a small humanoid robot"></canvas>
 
+  <details id="care-panel">
+    <summary>Medicines</summary>
+    <ul id="doses"></ul>
+    <button type="button" id="edit">Edit medicines and contacts</button>
+  </details>
+
   <aside>
     <details id="body-panel">
       <summary>Body</summary>
@@ -21,12 +27,18 @@
 
   <main>
     <p id="mode" hidden>Basic replies only. Add a Claude API key to connect the AI brain.</p>
+    <section id="reminder" hidden>
+      <p id="reminder-text"></p>
+      <button type="button" id="taken">Taken</button>
+      <button type="button" id="later">Remind me in 10 minutes</button>
+    </section>
     <p id="heard"></p>
     <p id="said" aria-live="polite">Press Talk and say hello.</p>
     <form id="form">
       <button type="button" id="talk">Talk</button>
       <input id="text" autocomplete="off" maxlength="2000" placeholder="Or type to Chitti" aria-label="Message to Chitti">
       <button type="submit" id="send">Send</button>
+      <button type="button" id="help">Get help</button>
     </form>
     <div id="options">
       <label>Language
@@ -43,6 +55,29 @@
       <label><input type="checkbox" id="handsfree"> Keep listening after each reply</label>
     </div>
   </main>
+  <dialog id="help-screen" aria-labelledby="help-title">
+    <h1 id="help-title">Call for help now</h1>
+    <p>Chitti can't make the call. Use a phone, or shout for someone nearby.</p>
+    <div id="numbers"></div>
+    <form method="dialog"><button>I'm okay, close this</button></form>
+  </dialog>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="care-form">
+      <h1 id="editor-title">Medicines and contacts</h1>
+      <p>Copy these exactly from the prescription.</p>
+      <div id="rows"></div>
+      <button type="button" id="add">Add a medicine</button>
+      <h2>If help is needed</h2>
+      <div class="row">
+        <label>Family or carer<input id="contact-name" maxlength="80"></label>
+        <label>Their phone<input id="contact-phone" type="tel" maxlength="20"></label>
+        <label>Emergency number<input id="emergency" type="tel" maxlength="20" required></label>
+      </div>
+      <p id="care-error" role="alert"></p>
+      <div class="actions"><button type="submit" class="primary">Save</button><button type="button" id="cancel">Cancel</button></div>
+    </form>
+  </dialog>
   <script type="module" src="app.js"></script>
 </body>
 </html>

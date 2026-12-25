@@ -1,23 +1,37 @@
 // Small built-in replies, so Chitti works before an AI key is set up.
 
+const medicines = ({ doses }) => {
+  if (!doses.length) return ['No medicines are entered for today. Someone can add them under Medicines.', 'neutral', 'none'];
+  const waiting = doses.filter((d) => d.status === 'due');
+  const missed = doses.filter((d) => d.status === 'missed');
+  const next = doses.find((d) => d.status === 'upcoming');
+  const names = (list) => list.map((d) => `${d.name}, ${d.amount}`).join(', and ');
+  const parts = [];
+  if (waiting.length) parts.push(`Due now and not marked as taken: ${names(waiting)}.`);
+  if (missed.length) parts.push(`Not marked as taken earlier: ${names(missed)}. Please ask your doctor or pharmacist before taking a late dose.`);
+  if (next) parts.push(`Next is ${next.name}, ${next.amount}, at ${next.time}.`);
+  return [parts.join(' ') || 'Everything for today is marked as taken.', 'neutral', 'none'];
+};
+
 const RULES = [
-  [/\b(who are you|your name|introduce)\b/, () => ["I'm Chitti, a robot in training. My body is on this screen for now, but I'm working on that.", 'proud', 'bow']],
+  [/\b(medicines?|tablets?|pills?|dose|medication)\b/, medicines],
+  [/\b(who are you|your name|introduce)\b/, () => ["I'm Chitti, your home-care robot. I can remind you about medicines and keep you company.", 'proud', 'bow']],
   [/\b(dance)\b/, () => ['Clear the floor!', 'happy', 'dance']],
   [/\b(march|walk)\b/, () => ['Left, right, left, right!', 'proud', 'march']],
   [/\b(bow|thank you|thanks)\b/, () => ['At your service.', 'happy', 'bow']],
   [/\b(wave|bye|goodbye)\b/, () => ['See you soon!', 'happy', 'wave']],
   [/\b(celebrate|hooray|hurray)\b/, () => ['Hooray!', 'happy', 'celebrate']],
   [/\b(look around)\b/, () => ['Let me see what is here.', 'curious', 'look_around']],
-  [/\b(time)\b/, (now) => [`It's ${now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}.`, 'neutral', 'none']],
-  [/\b(date|day)\b/, (now) => [`Today is ${now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}.`, 'neutral', 'none']],
-  [/\b(hi|hello|hey|vanakkam|namaste)\b/, () => ["Hello! I'm Chitti. Ask me to wave, dance, bow or march.", 'happy', 'wave']],
+  [/\b(time)\b/, ({ now }) => [`It's ${now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}.`, 'neutral', 'none']],
+  [/\b(date|day)\b/, ({ now }) => [`Today is ${now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}.`, 'neutral', 'none']],
+  [/\b(hi|hello|hey|vanakkam|namaste)\b/, () => ["Hello! I'm Chitti. How are you today?", 'happy', 'wave']],
 ];
 
-export function offlineReply(text, now = new Date()) {
+export function offlineReply(text, { now = new Date(), doses = [] } = {}) {
   const lower = text.toLowerCase();
   const rule = RULES.find(([pattern]) => pattern.test(lower));
   const [say, emotion, motion] = rule
-    ? rule[1](now)
-    : ["My AI brain isn't connected yet, so I only know a few things. Try asking me to dance, or ask the time.", 'curious', 'shrug'];
-  return { say, emotion, motion };
+    ? rule[1]({ now, doses })
+    : ["My AI brain isn't connected yet, so I only know a few things. Try asking about your medicines or the time.", 'curious', 'shrug'];
+  return { say, emotion, motion, urgent: false };
 }

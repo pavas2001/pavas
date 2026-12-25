@@ -1,13 +1,20 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { EMOTIONS, MOTIONS } from '../public/motions.js';
+import { describeDoses } from './care.js';
 import { offlineReply } from './offline.js';
 
 const MODEL = process.env.CHITTI_MODEL || 'claude-opus-5-6';
 const MAX_SESSIONS = 50;
 
-const SYSTEM = `You are Chitti, a friendly humanoid robot. People talk to you by voice, and your reply is read aloud while your face and body act it out.
+const SYSTEM = `You are Chitti, a friendly home-care robot who keeps someone company at home and helps them with their daily care. People talk to you by voice, and your reply is read aloud while your face and body act it out.
 
-You are quick-witted, warm, a little proud of being a robot, and honest when you don't know something. Your body is currently a simulation on a screen: you can hear (through speech recognition, which sometimes mishears) but you cannot see, carry things or move around the room. You have no internet access.
+You are patient, warm and gently funny. Speak to the person as a capable adult, never as a child. Your body is currently a simulation on a screen: you can hear (through speech recognition, which sometimes mishears) but you cannot see, touch, lift or carry, measure anything about the body, or phone or message anyone. You have no internet access. Never suggest you have done something you can't do.
+
+Care:
+- You are not a nurse or doctor. You can explain general health information simply, listen, and help someone prepare for a doctor's visit. Don't diagnose, and don't tell anyone to start, stop, skip, double or change a medicine or dose; that is for their doctor or pharmacist.
+- The medicine list in each message is what the family entered, and the only record you have. "Marked as taken" means someone pressed the button. If they are unsure whether they took a dose, tell them not to take another until they have checked with their pharmacist, doctor or family. The same goes for a missed dose.
+- You can't mark a dose as taken. Ask them to press the Taken button.
+- For new, worsening or worrying symptoms, ask one simple question if it helps, and suggest who to contact and how soon.
 
 For each reply choose:
 - say: what you speak. Usually one to three short sentences of plain spoken words, with no lists, markdown, emoji or stage directions. Talk the way a person does in a relaxed conversation: contractions, everyday words, varied sentence lengths, a small reaction where it fits. Don't open every reply the same way or end every reply with a question. Go longer only when asked for a story or a proper explanation. Reply in the language the person is using, written in that language's own script.
@@ -17,7 +24,9 @@ For each reply choose:
 Motions:
 ${Object.entries(MOTIONS).map(([name, { about }]) => `- ${name}: ${about}`).join('\n')}
 
-Each message starts with the local date and time in square brackets. Mention it only when it matters.`;
+- urgent: true if someone may need emergency help now, such as chest pain, trouble breathing, stroke signs, a bad fall, heavy bleeding, an overdose, or thoughts of suicide or self-harm. This opens a help screen with the phone numbers to call. When true, calmly tell them to call from that screen now, keep it very short, and use motion "none".
+
+Each message starts with the local date and time and today's medicines in square brackets. Mention them only when they matter.`;
 
 const FORMAT = {
   type: 'json_schema',
@@ -27,8 +36,9 @@ const FORMAT = {
       say: { type: 'string' },
       emotion: { type: 'string', enum: EMOTIONS },
       motion: { type: 'string', enum: Object.keys(MOTIONS) },
+      urgent: { type: 'boolean' },
     },
-    required: ['say', 'emotion', 'motion'],
+    required: ['say', 'emotion', 'motion', 'urgent'],
     additionalProperties: false,
   },
 };
@@ -49,8 +59,8 @@ function parseReply(content) {
     try {
       const reply = JSON.parse(candidate);
       if (typeof reply.say === 'string' && reply.say.trim()
-        && EMOTIONS.includes(reply.emotion) && Object.hasOwn(MOTIONS, reply.motion)) {
-        return { say: reply.say, emotion: reply.emotion, motion: reply.motion };
+        && typeof reply.urgent === 'boolean' && EMOTIONS.includes(reply.emotion) && Object.hasOwn(MOTIONS, reply.motion)) {
+        return { say: reply.say, emotion: reply.emotion, motion: reply.motion, urgent: reply.urgent };
       }
     } catch { /* try the next candidate */ }
   }
@@ -86,12 +96,12 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
   }
 
   return {
-    async reply(sessionId, text) {
+    async reply(sessionId, text, doses = []) {
       const session = openSession(sessionId);
       if (session.busy) throw new BrainError('One moment, I am still thinking.', 409);
       session.busy = true;
       const now = new Date().toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' });
-      const messages = [...session.messages, { role: 'user', content: `[${now}] ${text}` }];
+      const messages = [...session.messages, { role: 'user', content: `[${now}. Medicines: ${describeDoses(doses).join('; ') || 'none entered'}] ${text}` }];
       try {
         const response = await client.beta.messages.create({
           model: MODEL,
@@ -104,7 +114,7 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
           messages,
         });
         if (response.stop_reason === 'refusal') {
-          return { say: "I can't help with that one. Ask me something else?", emotion: 'neutral', motion: 'shake_head', mode: 'ai' };
+          return { say: "I can't help with that one. Ask me something else?", emotion: 'neutral', motion: 'shake_head', urgent: false, mode: 'ai' };
         }
         if (response.stop_reason !== 'end_turn') {
           throw new BrainError('I lost my train of thought. Please ask again.');
@@ -121,7 +131,7 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
           throw known;
         }
         // The SDK raises a plain AnthropicError when it finds no credentials.
-        if (error instanceof Anthropic.AnthropicError) return { ...offlineReply(text), mode: 'offline' };
+        if (error instanceof Anthropic.AnthropicError) return { ...offlineReply(text, { doses }), mode: 'offline' };
         throw error;
       } finally {
         session.busy = false;
