@@ -1,5 +1,6 @@
 import { JOINTS, MOTIONS } from './motions.js';
 import { createRobot } from './robot.js';
+import { chunks, languageOf, voiceLang, voicesFor } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -36,6 +37,17 @@ function stopSpeaking() {
   window.speechSynthesis?.cancel();
 }
 
+const savedVoice = (lang) => localStorage.getItem(`voice:${lang}`);
+
+function listVoices() {
+  const lang = $('lang').value;
+  const voices = voicesFor(window.speechSynthesis?.getVoices() ?? [], lang);
+  $('voice').replaceChildren(...voices.map((v) => new Option(v.name, v.voiceURI)));
+  $('voice').disabled = !voices.length;
+  if (!voices.length) $('voice').add(new Option('None installed', ''));
+  else if (voices.some((v) => v.voiceURI === savedVoice(lang))) $('voice').value = savedVoice(lang);
+}
+
 function speak(text) {
   const id = ++speech;
   const synth = window.speechSynthesis;
@@ -44,24 +56,19 @@ function speak(text) {
     setState('idle');
     if ($('handsfree').checked && Recognition) listen();
   };
-  // Match the voice to the script of the reply, not only the menu.
-  const scripts = { 'ta-IN': /[\u0B80-\u0BFF]/, 'hi-IN': /[\u0900-\u097F]/, 'te-IN': /[\u0C00-\u0C7F]/, 'ml-IN': /[\u0D00-\u0D7F]/, 'kn-IN': /[\u0C80-\u0CFF]/ };
-  const lang = Object.keys(scripts).find((key) => scripts[key].test(text)) ?? 'en-IN';
-  const voices = synth?.getVoices() ?? [];
-  const norm = (v) => v.lang.replace('_', '-');
-  const voice = voices.find((v) => norm(v) === lang) ?? voices.find((v) => norm(v).startsWith(lang.slice(0, 2)));
+  const options = voicesFor(synth?.getVoices() ?? [], languageOf(text));
+  const voice = options.find((v) => v.voiceURI === savedVoice(languageOf(text))) ?? options[0];
 
   setState('speaking');
   if (!voice) { // this computer can't say it, so hold the caption for reading time
     setTimeout(finish, Math.min(12_000, 1200 + text.length * 55));
     return;
   }
-  // Browsers cut off long utterances, so speak sentence by sentence.
-  const sentences = text.match(/[^.!?।]+[.!?।]*\s*/g) ?? [text];
-  sentences.forEach((sentence, i) => {
-    const utterance = new SpeechSynthesisUtterance(sentence);
-    Object.assign(utterance, { voice, lang: norm(voice), pitch: 0.8, rate: 1.02 });
-    if (i === sentences.length - 1) utterance.onend = finish;
+  const parts = chunks(text);
+  parts.forEach((part, i) => {
+    const utterance = new SpeechSynthesisUtterance(part);
+    Object.assign(utterance, { voice, lang: voiceLang(voice) });
+    if (i === parts.length - 1) utterance.onend = finish;
     utterance.onerror = finish;
     synth.speak(utterance);
   });
@@ -158,7 +165,18 @@ setInterval(() => {
   for (const [joint, dd] of readouts) dd.textContent = `${Math.round(robot.pose[joint] ?? 0)}°`;
 }, 100);
 
-window.speechSynthesis?.getVoices(); // starts loading the voice list
+listVoices();
+window.speechSynthesis?.addEventListener('voiceschanged', listVoices); // the list loads late
+$('lang').addEventListener('change', listVoices);
+$('voice').addEventListener('change', () => {
+  localStorage.setItem(`voice:${$('lang').value}`, $('voice').value);
+  if (state === 'listening' || state === 'thinking') return;
+  stopSpeaking();
+  speak({
+    'en-IN': "Hi, I'm Chitti. How does this voice sound?", 'ta-IN': 'வணக்கம், நான் சிட்டி.', 'hi-IN': 'नमस्ते, मैं चिट्टी हूँ।',
+    'te-IN': 'నమస్కారం, నేను చిట్టి.', 'ml-IN': 'നമസ്കാരം, ഞാൻ ചിട്ടി.', 'kn-IN': 'ನಮಸ್ಕಾರ, ನಾನು ಚಿಟ್ಟಿ.',
+  }[$('lang').value]);
+});
 if (!Recognition) {
   $('talk').title = 'Voice input needs Chrome or Edge';
   show('Type to me below. To talk by voice, open me in Chrome or Edge.');

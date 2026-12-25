@@ -30,6 +30,7 @@ button:disabled { opacity: .55; cursor: default; }
 #options { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 12px; font-size: 14px; color: var(--soft); }
 #options label { display: flex; align-items: center; gap: 8px; }
 select { padding: 4px 8px; }
+#voice { width: 200px; }
 aside { position: fixed; top: 16px; right: 16px; max-width: calc(100vw - 32px); }
 details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 summary { padding: 8px 14px; cursor: pointer; }

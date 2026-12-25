@@ -32,7 +32,8 @@ Use of the Claude API is billed to your account. The default model is `claude-op
 ### Good to know
 
 - Chrome and Edge normally send microphone audio to their own online speech service to turn it into text.
-- Chitti speaks with the voices installed on your computer. If there is none for a language, the reply appears as text only.
+- For the most human voice, use **Microsoft Edge**: its "Natural" voices are free and need the internet, which means replies are sent to Microsoft to be spoken. Chitti picks the best voice it finds, and you can choose another under **Voice**.
+- If your browser has no voice for a language, the reply appears as text only.
 - The conversation is forgotten when you reload the page.
 - Only this computer can open Chitti. Don't put it on the internet as it is: it has no login, and anyone who found it could spend your API credit.
 
@@ -44,6 +45,7 @@ Use of the Claude API is billed to your account. The default model is `claude-op
 | `src/offline.js` | Built-in replies for when there is no key. |
 | `public/motions.js` | The 17 joints, their limits, and every movement. |
 | `public/robot.js` | Draws the face and body. |
+| `public/voice.js` | Picks the most human-sounding voice. |
 | `public/app.js` | Listening, speaking and the buttons. |
 
 `npm test` checks, among other things, that no movement passes a joint's limit or 240° per second. It does **not** check balance, servo strength or parts colliding: those need the real robot.

@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { EMOTIONS, JOINTS, MAX_SPEED, MOTIONS, duration, samplePose, stepTowards } from '../public/motions.js';
 import { createBrain } from '../src/brain.js';
 import { offlineReply } from '../src/offline.js';
+import { chunks, languageOf, voicesFor } from '../public/voice.js';
 import { createApp } from '../server.js';
 
 const message = (content, stop_reason = 'end_turn') => ({ content, stop_reason });
@@ -49,6 +50,19 @@ test('stepTowards limits speed and clamps to the joint range', () => {
   assert.equal(pose.head, MAX_SPEED * 0.1);
   for (let i = 0; i < 50; i++) stepTowards(pose, { head: 500 }, 0.1);
   assert.equal(pose.head, JOINTS.head[1]);
+});
+
+test('the most human-sounding voice for the language comes first', () => {
+  const voices = [['Microsoft Ravi', 'en-IN'], ['Google US English', 'en-US'], ['Microsoft Aria Online (Natural)', 'en-US'],
+    ['Microsoft Pallavi Online (Natural)', 'ta-IN'], ['Microsoft Neerja Online (Natural)', 'en_IN']].map(([name, lang]) => ({ name, lang }));
+  assert.deepEqual(voicesFor(voices, 'en-IN').map((v) => v.name.split(' ')[1]), ['Neerja', 'Aria', 'US', 'Ravi']);
+  assert.equal(voicesFor(voices, languageOf('வணக்கம்'))[0].name, 'Microsoft Pallavi Online (Natural)');
+  assert.deepEqual(voicesFor(voices, 'hi-IN'), []);
+});
+
+test('speech is split between sentences, not inside numbers', () => {
+  assert.deepEqual(chunks('Pi is 3.14. Neat!'), ['Pi is 3.14. Neat!']);
+  assert.deepEqual(chunks('One two. Three four.', 12), ['One two.', 'Three four.']);
 });
 
 test('offline replies always use real motions and emotions', () => {
