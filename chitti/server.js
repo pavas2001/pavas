@@ -39,7 +39,7 @@ async function chat(req, res, brain, care) {
   if (!Object.hasOwn(LANGUAGES, lang)) throw new BrainError('Unknown language.', 400);
   if (typeof text !== 'string' || !text.trim()) throw new BrainError('Say something first.', 400);
   if (text.length > MAX_TEXT) throw new BrainError('That message is too long.', 413);
-  send(res, 200, await brain.reply(session, text.trim(), care.doses(), lang));
+  send(res, 200, await brain.reply(session, text.trim(), { doses: care.doses(), lang, person: care.person() }));
 }
 
 async function serveFile(path, res) {

@@ -26,7 +26,7 @@ function phone(value, field, required) {
 
 /** Medicines, contacts and which doses were taken, kept in one local file. */
 export function createCare(file) {
-  let data = { medicines: [], contact: { name: '', phone: '' }, emergency: '112', taken: {} };
+  let data = { person: '', medicines: [], contact: { name: '', phone: '' }, emergency: '112', taken: {} };
   try {
     data = JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
@@ -65,7 +65,9 @@ export function createCare(file) {
 
   return {
     doses,
+    person: () => data.person ?? '',
     view: (now) => ({
+      person: data.person ?? '',
       medicines: data.medicines.map(({ id, name, amount, times }) => ({ id, name, amount, times: times.map((t) => t.time) })),
       contact: data.contact,
       emergency: data.emergency,
@@ -90,6 +92,7 @@ export function createCare(file) {
       });
       save({
         ...data,
+        person: text(input.person, 'the name Chitti uses', 40, false),
         medicines,
         contact: {
           name: text(input.contact?.name, 'the contact name', 80, false),

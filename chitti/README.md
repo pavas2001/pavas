@@ -37,7 +37,7 @@ Use of the Claude API is billed to your account. The default model is `claude-op
 - **Get help:** this button, or words like "chest pain" or "I fell", opens a screen with the emergency number (112, India's, unless you change it) and your family contact. Chitti can't place the call. On a computer you dial from your own phone.
 - **Language:** pick one under **Language** and Chitti remembers it. Buttons, reminders, the help screen and built-in replies are in English or Malayalam (`public/strings.js`). Have a Malayalam speaker check the wording. Other languages work for conversation, with English buttons and reminders.
 - **Reminders need** the computer awake, Chitti open in the browser, and the sound on. Click the page once after opening it, because browsers block speech until you do. Keep a second reminder, such as a phone alarm, for important medicines.
-- **Privacy:** medicines and contacts are saved in `data/care.json` on this computer. With the AI brain connected, the medicine list and everything said to Chitti go to the Claude API. Contacts don't.
+- **Privacy:** medicines and contacts are saved in `data/care.json` on this computer. With the AI brain connected, the medicine list and everything said to Chitti go to the Claude API, along with what Chitti calls the person. Contacts don't.
 
 ### Good to know
 

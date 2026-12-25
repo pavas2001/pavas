@@ -195,7 +195,7 @@ test('the AI is told about today\'s medicines, and offline answers use them too'
   const care = createCare(careFile());
   care.update(plan(['08:00']), clock(7));
   const client = fakeClient(message([answer({ urgent: true })]));
-  const reply = await createBrain({ client }).reply('a', 'hello', care.doses(clock(8)));
+  const reply = await createBrain({ client }).reply('a', 'hello', { doses: care.doses(clock(8)) });
   assert.equal(reply.urgent, true);
   assert.match(client.requests[0].messages[0].content, /08:00 Metformin, 1 tablet: due now, not marked as taken/);
   assert.match(offlineReply('did I take my tablet?', { doses: care.doses(clock(8)) }).say, /Due now and not marked as taken: Metformin/);
@@ -219,6 +219,10 @@ test('Malayalam works without the AI, and the AI is told the usual language', as
   assert.equal(offlineReply('ഹലോ').motion, 'wave');
   assert.match(offlineReply('hmm', { lang: 'ml-IN' }).say, /[\u0D00-\u0D7F]/);
   const client = fakeClient(message([answer({})]));
-  await createBrain({ client }).reply('a', 'ഹലോ', doses, 'ml-IN');
-  assert.match(client.requests[0].messages[0].content, /Usual language: Malayalam/);
+  await createBrain({ client }).reply('a', 'ഹലോ', { doses, lang: 'ml-IN', person: 'അമ്മൂമ്മേ' });
+  assert.match(client.requests[0].messages[0].content, /Usual language: Malayalam\. Address them as: അമ്മൂമ്മേ\./);
+  assert.match(offlineReply('ഹലോ', { person: 'അമ്മൂമ്മേ' }).say, /^നമസ്കാരം, അമ്മൂമ്മേ!/);
+  assert.match(offlineReply('hello').say, /^Hello! /);
+  care.update({ ...plan(['08:00']), person: ' അമ്മൂമ്മേ ' });
+  assert.equal(care.person(), 'അമ്മൂമ്മേ');
 });

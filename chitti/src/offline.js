@@ -34,7 +34,7 @@ const RULES_ML = [
   [/നന്ദി/, () => ['സന്തോഷം!', 'happy', 'bow']],
   [/സമയം|മണി/, ({ now }) => [`ഇപ്പോൾ സമയം ${now.toLocaleTimeString('ml-IN', { hour: 'numeric', minute: '2-digit' })}.`, 'neutral', 'none']],
   [/തീയതി|തിയതി|ദിവസം|ഇന്ന് എന്ത/, ({ now }) => [`ഇന്ന് ${now.toLocaleDateString('ml-IN', { weekday: 'long', day: 'numeric', month: 'long' })}.`, 'neutral', 'none']],
-  [/ഹലോ|ഹായ്|നമസ്കാരം|നമസ്തേ|സുഖമാണോ/, () => ['നമസ്കാരം! ഞാൻ ചിട്ടി. ഇന്ന് എങ്ങനെയുണ്ട്?', 'happy', 'wave']],
+  [/ഹലോ|ഹായ്|നമസ്കാരം|നമസ്തേ|സുഖമാണോ/, ({ person }) => [`നമസ്കാരം${person && `, ${person}`}! ഞാൻ ചിട്ടി. ഇന്ന് എങ്ങനെയുണ്ട്?`, 'happy', 'wave']],
 ];
 
 const RULES = [
@@ -48,15 +48,15 @@ const RULES = [
   [/\b(look around)\b/, () => ['Let me see what is here.', 'curious', 'look_around']],
   [/\b(time)\b/, ({ now }) => [`It's ${now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}.`, 'neutral', 'none']],
   [/\b(date|day)\b/, ({ now }) => [`Today is ${now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}.`, 'neutral', 'none']],
-  [/\b(hi|hello|hey|vanakkam|namaste)\b/, () => ["Hello! I'm Chitti. How are you today?", 'happy', 'wave']],
+  [/\b(hi|hello|hey|vanakkam|namaste)\b/, ({ person }) => [`Hello${person && `, ${person}`}! I'm Chitti. How are you today?`, 'happy', 'wave']],
 ];
 
-export function offlineReply(text, { now = new Date(), doses = [], lang = 'en-IN' } = {}) {
+export function offlineReply(text, { now = new Date(), doses = [], lang = 'en-IN', person = '' } = {}) {
   const lower = normalise(text);
   const malayalam = lang === 'ml-IN' || languageOf(text) === 'ml-IN';
   const rule = [...(malayalam ? RULES_ML : []), ...RULES].find(([pattern]) => pattern.test(lower));
   const [say, emotion, motion] = rule
-    ? rule[1]({ now, doses })
+    ? rule[1]({ now, doses, person })
     : malayalam ? ['എനിക്ക് ഇപ്പോൾ കുറച്ചു കാര്യങ്ങളേ അറിയൂ. മരുന്നിനെക്കുറിച്ചോ സമയമോ ചോദിക്കൂ.', 'curious', 'shrug']
     : ["My AI brain isn't connected yet, so I only know a few things. Try asking about your medicines or the time.", 'curious', 'shrug'];
   return { say, emotion, motion, urgent: false };

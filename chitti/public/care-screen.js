@@ -10,7 +10,7 @@ const el = (tag, props = {}, ...children) => {
 const clock = (value) => new Date(value).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
 export function createCareScreen({ canInterrupt, announce, strings }) {
-  let care = { medicines: [], contact: {}, emergency: '112', doses: [] };
+  let care = { person: '', medicines: [], contact: {}, emergency: '112', doses: [] };
   const askedAt = new Map(); // dose key -> when Chitti last spoke about it
   let asking = null;
   let audio = null;
@@ -66,7 +66,7 @@ export function createCareScreen({ canInterrupt, announce, strings }) {
     $('reminder-text').textContent = `${clock(dose.at)}: ${dose.name}, ${dose.amount}`;
     $('reminder').hidden = false;
     chime();
-    announce(strings().remind(dose.name, dose.amount), 'happy', 'wave');
+    announce((care.person && `${care.person}, `) + strings().remind(dose.name, dose.amount), 'happy', 'wave');
   }
 
   // A sound first, to get attention. It also works when there is no voice.
@@ -124,6 +124,7 @@ export function createCareScreen({ canInterrupt, announce, strings }) {
     $('rows').replaceChildren();
     care.medicines.forEach(addRow);
     if (!care.medicines.length) addRow();
+    $('person').value = care.person;
     $('contact-name').value = care.contact.name ?? '';
     $('contact-phone').value = care.contact.phone ?? '';
     $('emergency').value = care.emergency;
@@ -141,6 +142,7 @@ export function createCareScreen({ canInterrupt, announce, strings }) {
     });
     try {
       await call('PUT', {
+        person: $('person').value,
         medicines,
         contact: { name: $('contact-name').value, phone: $('contact-phone').value },
         emergency: $('emergency').value,

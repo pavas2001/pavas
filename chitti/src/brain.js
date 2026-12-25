@@ -27,7 +27,7 @@ ${Object.entries(MOTIONS).map(([name, { about }]) => `- ${name}: ${about}`).join
 
 - urgent: true if someone may need emergency help now, such as chest pain, trouble breathing, stroke signs, a bad fall, heavy bleeding, an overdose, or thoughts of suicide or self-harm. This opens a help screen with the phone numbers to call. When true, calmly tell them to call from that screen now, keep it very short, and use motion "none".
 
-Each message starts with the local date and time, usual language and today's medicines in square brackets. Mention them only when they matter.`;
+Each message starts with the local date and time, usual language, what to call the person (use it now and then, as family would, not in every reply) and today's medicines in square brackets. Mention them only when they matter.`;
 
 const FORMAT = {
   type: 'json_schema',
@@ -97,12 +97,12 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
   }
 
   return {
-    async reply(sessionId, text, doses = [], lang = 'en-IN') {
+    async reply(sessionId, text, { doses = [], lang = 'en-IN', person = '' } = {}) {
       const session = openSession(sessionId);
       if (session.busy) throw new BrainError('One moment, I am still thinking.', 409);
       session.busy = true;
       const now = new Date().toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' });
-      const messages = [...session.messages, { role: 'user', content: `[${now}. Usual language: ${LANGUAGES[lang]}. Medicines: ${describeDoses(doses).join('; ') || 'none entered'}] ${text}` }];
+      const messages = [...session.messages, { role: 'user', content: `[${now}. Usual language: ${LANGUAGES[lang]}. Address them as: ${person || 'not given'}. Medicines: ${describeDoses(doses).join('; ') || 'none entered'}] ${text}` }];
       try {
         const response = await client.beta.messages.create({
           model: MODEL,
@@ -132,7 +132,7 @@ export function createBrain({ client = new Anthropic({ timeout: 60_000, maxRetri
           throw known;
         }
         // The SDK raises a plain AnthropicError when it finds no credentials.
-        if (error instanceof Anthropic.AnthropicError) return { ...offlineReply(text, { doses, lang }), mode: 'offline' };
+        if (error instanceof Anthropic.AnthropicError) return { ...offlineReply(text, { doses, lang, person }), mode: 'offline' };
         throw error;
       } finally {
         session.busy = false;
